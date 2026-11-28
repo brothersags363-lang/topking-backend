@@ -1,6 +1,6 @@
 // ADMIN: Creator category verification requests
 // User ne category chuni (white tick ke baad) -> yahan aati hai. Admin uske videos dekhta hai:
-//   Approve -> profile par "🛡 Category" badge (+ chahe to Blue / Creator tick)
+//   Approve -> profile par "🛡 Category" badge (tick nahi badalta)
 //   Reject  -> wajah ke saath (user ko apni screen par dikhti hai)
 import React, { useCallback, useEffect, useState } from "react";
 import {
@@ -9,7 +9,6 @@ import {
   FlatList,
   Platform,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -38,7 +37,6 @@ const fmtDate = (ms) => {
 };
 
 function RequestCard({ r, tab, onDone, router }) {
-  const [giveBlue, setGiveBlue] = useState(true);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const cat = categoryOf(r.category);
@@ -48,7 +46,7 @@ function RequestCard({ r, tab, onDone, router }) {
     const go = async () => {
       setBusy(true);
       try {
-        await callApi("/admin/category-decide", { uid: r.uid, approve, giveBlue, note: note.trim() });
+        await callApi("/admin/category-decide", { uid: r.uid, approve, note: note.trim() });
         onDone(r.uid);
       } catch (e) {
         Alert.alert("Error", e?.message || "Nahi hua");
@@ -59,7 +57,7 @@ function RequestCard({ r, tab, onDone, router }) {
     Alert.alert(
       approve ? "Approve karein?" : "Reject karein?",
       approve
-        ? `@${r.username} ko "${cat?.label || r.category}" badge${giveBlue ? " + Blue tick" : ""} milega.`
+        ? `@${r.username} ko "${cat?.label || r.category}" category badge milega.`
         : `@${r.username} ki request reject hogi.${note.trim() ? "\nWajah: " + note.trim() : ""}`,
       [
         { text: "Cancel", style: "cancel" },
@@ -119,10 +117,6 @@ function RequestCard({ r, tab, onDone, router }) {
 
       {tab === "pending" ? (
         <>
-          <View style={s.blueRow}>
-            <Text style={s.blueTxt}>Approve par Blue (Creator) tick bhi do</Text>
-            <Switch value={giveBlue} onValueChange={setGiveBlue} thumbColor={giveBlue ? "#2FB8FF" : "#888"} />
-          </View>
           <TextInput
             value={note}
             onChangeText={setNote}
@@ -142,7 +136,7 @@ function RequestCard({ r, tab, onDone, router }) {
         </>
       ) : (
         <Text style={[s.done, { color: tab === "approved" ? "#2EE6A6" : "#FF6B6B" }]}>
-          {tab === "approved" ? `Approved${r.giveBlue ? " + Blue tick" : ""}` : `Rejected${r.note ? ": " + r.note : ""}`}
+          {tab === "approved" ? "Approved (category badge)" : `Rejected${r.note ? ": " + r.note : ""}`}
           {r.decidedAt ? `  ·  ${fmtDate(r.decidedAt)}` : ""}
         </Text>
       )}

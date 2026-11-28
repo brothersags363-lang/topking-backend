@@ -24,7 +24,7 @@ const QA = [
       '1. Pehle White tick lo (Creator Verification).\n' +
       '2. Yahan apni category chuno aur Save karo.\n' +
       '3. Admin aapke videos dekhta hai. Jab 60% se zyada videos us category ke aur achhi quality ke hon, ' +
-      'aapko official badge (profile par 🛡 category) aur Creator (Blue) tick milta hai.',
+      'aapke profile par official category badge (🛡 category) lag jata hai. Aapka tick jaisa hai waisa hi rehta hai.',
   },
   {
     q: 'Can I change my category?',

@@ -5,7 +5,7 @@
 //      users/{uid}: creatorCategory, categoryStatus = "pending", categoryVerified = false
 //      categoryRequests/{uid}: admin panel ke liye request
 // 2) Admin (adminCategory screen) user ke videos dekh kar:
-//      Approve -> categoryVerified = true (+ chahe to Blue tick)  -> profile par "🛡 Comedy"
+//      Approve -> categoryVerified = true -> profile par "🛡 Comedy" (tick jaisa tha waisa hi rehta hai)
 //      Reject  -> categoryStatus = "rejected" (+ wajah)
 // Sab likhna sirf server se (client categoryVerified / tick khud set nahi kar sakta).
 //
@@ -138,12 +138,11 @@ module.exports = function creatorCategory({ app, db, admin, verifyUser, generalL
   });
 
   // ADMIN: approve / reject
-  // body: { uid, approve: true|false, giveBlue?: true|false (default true), note? }
+  // body: { uid, approve: true|false, note? }   (tick ko kabhi nahi chhedta)
   app.post("/admin/category-decide", generalLimiter, verifyUser, requireAdminDoc, async (req, res) => {
     try {
       const uid = String((req.body && req.body.uid) || "");
       const approve = !!(req.body && req.body.approve === true);
-      const giveBlue = !(req.body && req.body.giveBlue === false);
       const note = String((req.body && req.body.note) || "").slice(0, 200);
       if (!isValidUid(uid)) return res.status(400).json({ success: false, error: "Invalid user" });
 
@@ -160,18 +159,18 @@ module.exports = function creatorCategory({ app, db, admin, verifyUser, generalL
 
       const batch = db.batch();
       if (approve) {
-        const upd = {
-          categoryVerified: true,
-          categoryStatus: "approved",
-          categoryVerifiedAt: Date.now(),
-          categoryVerifiedBy: req.user.uid,
-          categoryNote: FV.delete(),
-        };
-        if (giveBlue) {
-          upd.verified = true;
-          upd.verifiedColor = "blue"; // Creator (Blue) tick
-        }
-        batch.set(userRef, upd, { merge: true });
+        // Sirf category badge. White / Grey tick jaisa hai waisa hi rehta hai.
+        batch.set(
+          userRef,
+          {
+            categoryVerified: true,
+            categoryStatus: "approved",
+            categoryVerifiedAt: Date.now(),
+            categoryVerifiedBy: req.user.uid,
+            categoryNote: FV.delete(),
+          },
+          { merge: true }
+        );
       } else {
         batch.set(
           userRef,
@@ -181,11 +180,11 @@ module.exports = function creatorCategory({ app, db, admin, verifyUser, generalL
       }
       batch.set(
         reqRef,
-        { status: approve ? "approved" : "rejected", note, giveBlue: approve && giveBlue, decidedBy: req.user.uid, decidedAt: FV.serverTimestamp() },
+        { status: approve ? "approved" : "rejected", note, decidedBy: req.user.uid, decidedAt: FV.serverTimestamp() },
         { merge: true }
       );
       await batch.commit();
-      console.log(`CATEGORY ${approve ? "APPROVE" : "REJECT"}: admin=${req.user.uid} user=${uid} cat=${r.category} blue=${approve && giveBlue}`);
+      console.log(`CATEGORY ${approve ? "APPROVE" : "REJECT"}: admin=${req.user.uid} user=${uid} cat=${r.category}`);
       return res.json({ success: true });
     } catch (e) {
       console.error("ADMIN CATEGORY DECIDE ERROR:", e);

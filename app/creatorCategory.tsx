@@ -1,7 +1,7 @@
 // Creator category verification (Tiki jaisa)
 //  - Sirf WHITE tick (ya grey / blue) wale users category chun sakte hain
 //  - Save -> server (/creator/category-apply) -> admin panel me review ke liye
-//  - Admin approve kare -> profile par "🛡 Category" + Creator (Blue) tick
+//  - Admin approve kare -> profile par "🛡 Category" badge (tick jaisa hai waisa hi rehta hai)
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -155,7 +155,7 @@ export default function CreatorCategoryScreen() {
               </View>
               <Text style={st.rulesTxt}>
                 Apni category chuno aur Save karo. Hamari team aapke videos dekhegi - jab aapke 60% se zyada videos is
-                category se match karenge, aapko official badge aur Creator tick milega.
+                category se match karenge, aapke profile par official category badge lag jayega.
               </Text>
             </View>
 
