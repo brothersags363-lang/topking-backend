@@ -3798,6 +3798,9 @@ try {
   }
 }
 
+// Creator category verification (white tick ke baad category -> admin review -> badge + Blue tick)
+require("./creatorCategory")({ app, db, admin, verifyUser, generalLimiter, requireAdminDoc, isValidUid });
+
 // ADMIN: kisi user ko Verified tick do / hatao
 // body: { uid, verified: true|false, color: "white" | "yellow" }
 const VERIFIED_COLORS = ["white", "yellow"];
@@ -4600,11 +4603,14 @@ function adminListOf(a, l) {
   return Array.from(set);
 }
 
-function frameSpecOf(r) {
+function frameSpecOf(r, agencyAuto) {
   if (!r) return null;
   if (r.o) return "off";
   const c = r.c;
   const owned = adminListOf(r.a, r.l);
+  // AGENCY AUTO FRAME: agency me 10+ host -> owner ke paas agency frame apne aap (admin ke diye frames se pehle rakho,
+  // taaki admin ka diya frame ho to default wahi rahe; user Frames & Entries se agency frame chun sakta hai)
+  if (agencyAuto && !owned.includes(AGENCY_AUTO_FRAME)) owned.unshift(AGENCY_AUTO_FRAME);
   if (c) {
     if (c.indexOf("adm:") === 0) {
       const k = c.slice(4);
@@ -4612,7 +4618,7 @@ function frameSpecOf(r) {
     } else if (c.indexOf("ang:") === 0) {
       const k = c.slice(4);
       if (ANGEL_FRAME_KEYS.includes(k) && Array.isArray(r.g) && r.g.includes(k)) return k;
-    } else if (/^lv(30|40|50)$/.test(c)) {
+    } else if (/^lv\d+$/.test(c) && LEVEL_FRAME_TIERS.includes(Number(c.slice(2)))) {
       // FIX: chuna hua level frame ASLI level (wallet) se bada nahi ho sakta.
       // Pehle users doc ka purana level dekha jata tha -> 30 level wale ko 50 ka frame dikhta tha.
       if (r.v === undefined || r.v === null) return c;
@@ -4674,22 +4680,124 @@ async function loadFrameSpecs(force) {
   return frameSpecCache.loading;
 }
 
+// ---------- AGENCY AUTO FRAME ----------
+// Agency me AGENCY_FRAME_MIN_HOSTS (10) ya zyada host (users.agencyHost == true) hote hi agency OWNER ko
+// agency frame apne aap mil jata hai (koi admin step nahi). Host 10 se kam hue to frame apne aap hat jata hai.
+// COST: har agency ke liye sirf 1 count() query (1 read / 1000 host) + agencies list, 30 min me ek baar.
+// Server se host join / remove / agency delete hote hi us agency ki ginti turant dobara hoti hai.
+const AGENCY_AUTO_FRAME = "agency_ref";
+const AGENCY_FRAME_MIN_HOSTS = 10;
+const AGENCY_FRAME_TTL_MS = 30 * 60 * 1000;
+const agencyFrameCache = { owners: new Map(), byAgency: new Map(), at: 0, loading: null }; // owners: uid -> agencyId
+
+async function countAgencyHosts(agencyId) {
+  const snap = await db.collection("users")
+    .where("agencyId", "==", agencyId)
+    .where("agencyHost", "==", true)
+    .count()
+    .get();
+  return Number(snap.data().count) || 0;
+}
+
+function agencyFrameSet(agencyId, ownerUid, ok) {
+  const prevOwner = agencyFrameCache.byAgency.get(agencyId);
+  if (prevOwner && (!ok || prevOwner !== ownerUid) && agencyFrameCache.owners.get(prevOwner) === agencyId) {
+    agencyFrameCache.owners.delete(prevOwner);
+  }
+  if (ok && ownerUid) {
+    agencyFrameCache.byAgency.set(agencyId, ownerUid);
+    agencyFrameCache.owners.set(ownerUid, agencyId);
+  } else {
+    agencyFrameCache.byAgency.delete(agencyId);
+  }
+}
+
+async function loadAgencyFrameOwners(force) {
+  if (!force && agencyFrameCache.at && Date.now() - agencyFrameCache.at < AGENCY_FRAME_TTL_MS) return;
+  if (agencyFrameCache.loading) return agencyFrameCache.loading;
+  agencyFrameCache.loading = (async () => {
+    const ag = await db.collection("agencies").select("ownerUserId", "status").get();
+    const owners = new Map();
+    const byAgency = new Map();
+    const list = ag.docs.filter((d) => {
+      const x = d.data() || {};
+      return x.status !== "blocked" && typeof x.ownerUserId === "string" && x.ownerUserId;
+    });
+    // 10-10 karke (ek saath bahut saari query nahi)
+    for (let i = 0; i < list.length; i += 10) {
+      await Promise.all(list.slice(i, i + 10).map(async (d) => {
+        try {
+          const n = await countAgencyHosts(d.id);
+          if (n >= AGENCY_FRAME_MIN_HOSTS) {
+            const o = d.data().ownerUserId;
+            owners.set(o, d.id);
+            byAgency.set(d.id, o);
+          }
+        } catch (e) { console.error("AGENCY FRAME COUNT ERROR:", d.id, e && e.message); }
+      }));
+    }
+    agencyFrameCache.owners = owners;
+    agencyFrameCache.byAgency = byAgency;
+    agencyFrameCache.at = Date.now();
+  })()
+    .catch((e) => { console.error("AGENCY FRAME LOAD ERROR:", e && e.message); })
+    .finally(() => { agencyFrameCache.loading = null; });
+  return agencyFrameCache.loading;
+}
+
+// Ek agency ki ginti turant dobara (host join / remove / agency delete ke baad). Kabhi throw nahi karta.
+async function agencyFrameRecheck(agencyId) {
+  try {
+    if (!agencyId || typeof agencyId !== "string") return;
+    const snap = await db.collection("agencies").doc(agencyId).get();
+    if (!snap.exists) { agencyFrameSet(agencyId, null, false); return; }
+    const x = snap.data() || {};
+    if (x.status === "blocked" || !x.ownerUserId) { agencyFrameSet(agencyId, null, false); return; }
+    const n = await countAgencyHosts(agencyId);
+    agencyFrameSet(agencyId, x.ownerUserId, n >= AGENCY_FRAME_MIN_HOSTS);
+  } catch (e) {
+    console.error("AGENCY FRAME RECHECK ERROR:", agencyId, e && e.message);
+  }
+}
+
+const hasAgencyFrame = (uid) => !!uid && agencyFrameCache.owners.has(uid);
+
+// App se host join / remove (jo seedha Firestore se hota hai) ke baad: us agency ki ginti turant dobara.
+// body: { agencyId }  -> { success, agencyFrame: owner ko frame mila ya nahi }
+app.post("/frames/agency-recheck", generalLimiter, verifyUser, async (req, res) => {
+  try {
+    const agencyId = String((req.body && req.body.agencyId) || "");
+    if (!isValidUid(agencyId)) return res.status(400).json({ success: false, error: "Invalid agency" });
+    await agencyFrameRecheck(agencyId);
+    return res.json({ success: true, agencyFrame: agencyFrameCache.byAgency.has(agencyId) });
+  } catch (e) {
+    console.error("AGENCY FRAME RECHECK API ERROR:", e);
+    return res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
 app.post("/frames/admin-map", generalLimiter, verifyUser, async (req, res) => {
   try {
-    await loadFrameSpecs(false);
+    await Promise.all([loadFrameSpecs(false), loadAgencyFrameOwners(false)]);
     const map = {};
     frameSpecCache.raw.forEach((r, uid) => {
-      const sp = frameSpecOf(r);
+      const sp = frameSpecOf(r, hasAgencyFrame(uid));
       if (sp) map[uid] = sp;
     });
+    // agency owner jinka koi aur frame setting nahi hai -> seedha agency frame
+    agencyFrameCache.owners.forEach((_, uid) => {
+      if (!frameSpecCache.raw.has(uid)) map[uid] = AGENCY_AUTO_FRAME;
+    });
     const m = frameSpecCache.raw.get(req.user.uid) || {};
+    const myList = adminListOf(m.a, m.l);
+    if (hasAgencyFrame(req.user.uid) && !myList.includes(AGENCY_AUTO_FRAME)) myList.unshift(AGENCY_AUTO_FRAME);
     res.set("Cache-Control", "no-store");
     return res.json({
       success: true,
       map,
       mine: {
         adminFrame: m.a && ADMIN_FRAME_KEYS.includes(m.a) ? m.a : null,
-        adminFrames: adminListOf(m.a, m.l),
+        adminFrames: myList,
         frameChoice: m.c || null,
         frameOff: m.o === true,
       },
@@ -4791,7 +4899,7 @@ app.post("/admin/set-user-frame", generalLimiter, verifyUser, requireAdminDoc, a
       uid,
       frame: primary || null,
       adminFrames: list,
-      spec: frameSpecOf({ a: primary || null, l: list, c: merged.frameChoice || null, o: merged.frameOff === true, g: angelOwnedOf(merged) }),
+      spec: frameSpecOf({ a: primary || null, l: list, c: merged.frameChoice || null, o: merged.frameOff === true, g: angelOwnedOf(merged) }, hasAgencyFrame(uid)),
     });
   } catch (e) {
     console.error("ADMIN SET FRAME ERROR:", e);
@@ -4944,6 +5052,9 @@ app.post("/wallet/gift", generalLimiter, verifyUser, async (req, res) => {
     const senderRef = db.collection("wallets").doc(uid);
     const receiverRef = db.collection("wallets").doc(receiverUid);
     const FV = admin.firestore.FieldValue;
+    // History me "Received gifts from <username>" dikhane ke liye bhejne wale ka naam
+    const meSnap = await db.collection("users").doc(uid).get().catch(() => null);
+    const me = meSnap && meSnap.exists ? meSnap.data() || {} : {};
 
     const out = await db.runTransaction(async (tx) => {
       const sSnap = await tx.get(senderRef);
@@ -4958,7 +5069,8 @@ app.post("/wallet/gift", generalLimiter, verifyUser, async (req, res) => {
         stars: amount, createdAt: FV.serverTimestamp(),
       });
       tx.set(receiverRef.collection("giftHistory").doc(), {
-        type: "received", fromUserId: uid, stars: amount, createdAt: FV.serverTimestamp(),
+        type: "received", source: "wallet", fromUserId: uid, fromName: me.username || me.name || "User",
+        stars: amount, createdAt: FV.serverTimestamp(),
       });
       return { stars: balance - amount };
     });
@@ -5077,7 +5189,9 @@ app.post("/admin/grant-live-existing-agency", generalLimiter, verifyUser, requir
 //   entryChoice = "slide" | "wing1".."wing5"  ya null (auto = level ke hisaab se)
 // Server check karta hai ki user ke paas wo frame/entry sach me hai.
 // =====================================================
-const LEVEL_FRAME_TIERS = [30, 40, 50]; // app me sirf yehi 3 level frames hain
+// Level frames: 30 Gold Dragon, 40 Purple Crown, 50 SVIP1, 60 SVIP2, 65 SVIP3, 70 SVIP4
+// (jitna level, utna bada frame apne aap - My Privileges page ke hisaab se)
+const LEVEL_FRAME_TIERS = [30, 40, 50, 60, 65, 70];
 // Agency / BD ka frame ab apne aap NAHI milta (sirf admin frame de to). Sirf crown / vip1 (admin set kare).
 const SPECIAL_FRAME_TIER = { crown: 40, vip1: 50 };
 const ENTRY_MIN_LEVEL = { slide: 0, wing1: 10, wing2: 20, wing3: 30, wing4: 40, wing5: 50 };
@@ -5115,6 +5229,11 @@ app.post("/user/set-frame-prefs", generalLimiter, verifyUser, async (req, res) =
     const wLevel = wSnap.exists ? Number((wSnap.data() || {}).level) || 0 : Number(snap.data().level) || 0;
     const d = { ...snap.data(), level: wLevel };
     const owned = ownedFrameInfo(d);
+    await loadAgencyFrameOwners(false);
+    if (hasAgencyFrame(uid) && !owned.adminFrames.includes(AGENCY_AUTO_FRAME)) {
+      owned.adminFrames.unshift(AGENCY_AUTO_FRAME);
+      if (!owned.adminFrame) owned.adminFrame = AGENCY_AUTO_FRAME;
+    }
     const lvl = wLevel;
 
     const update = {};
@@ -5348,6 +5467,7 @@ app.post("/bd/block-agency", generalLimiter, verifyUser, requireBD, async (req, 
     if (!own) return;
     const block = !!(req.body && req.body.block);
     await own.ref.update({ status: block ? "blocked" : "active" });
+    agencyFrameRecheck(own.id);
     return res.json({ success: true });
   } catch (e) {
     console.error("BD BLOCK AGENCY ERROR:", e);
@@ -5375,6 +5495,7 @@ app.post("/bd/delete-agency", generalLimiter, verifyUser, requireBD, async (req,
       await batch.commit();
     }
     await own.ref.delete();
+    agencyFrameRecheck(own.id); // agency frame bhi hata do
     return res.json({ success: true });
   } catch (e) {
     console.error("BD DELETE AGENCY ERROR:", e);
@@ -5410,6 +5531,7 @@ app.post("/admin/delete-agency", generalLimiter, verifyUser, requireOfficialOrAd
       await batch.commit();
     }
     await ref.delete();
+    agencyFrameRecheck(agencyId);
     console.log(`ADMIN DELETE AGENCY: admin=${req.user.uid} agency=${agencyId} bd=${snap.data().bdUserId || "-"}`);
     return res.json({ success: true });
   } catch (e) {
@@ -5450,6 +5572,7 @@ app.post("/admin/remove-agency-host", generalLimiter, verifyUser, requireAdminDo
       tx.update(agencyRef, { totalMembers: members });
     });
 
+    agencyFrameRecheck(agencyId); // host kam hue -> 10 se niche ho to agency frame hat jaye
     console.log(`ADMIN REMOVE HOST: admin=${req.user.uid} agency=${agencyId} user=${userId}`);
     return res.json({ success: true });
   } catch (e) {
@@ -5535,6 +5658,7 @@ app.post("/official/delete-agency", generalLimiter, verifyUser, requireOfficialO
       await batch.commit();
     }
     await ref.delete();
+    agencyFrameRecheck(agencyId);
     console.log(`OFFICIAL DELETE AGENCY: by=${req.user.uid} agency=${agencyId}`);
     return res.json({ success: true });
   } catch (e) {
@@ -6306,7 +6430,7 @@ app.post("/agency/respond-join-request", generalLimiter, verifyUser, async (req,
         totalMembers: admin.firestore.FieldValue.increment(1),
       });
       tx.update(reqRef, { status: "accepted", respondedAt: now });
-      return { joined: true };
+      return { joined: true, agencyId: r.agencyId };
     });
 
     if (result.alreadyInAgency) {
@@ -6315,6 +6439,8 @@ app.post("/agency/respond-join-request", generalLimiter, verifyUser, async (req,
         .json({ success: false, error: "Ye user ab kisi aur agency me hai" });
     }
 
+    // naya host juda -> 10 pure hote hi owner ko agency frame turant
+    if (result && result.joined && result.agencyId) agencyFrameRecheck(result.agencyId);
     console.log(
       `AGENCY JOIN ${accept ? "ACCEPT" : "REJECT"}: owner=${req.user.uid} request=${requestId}`
     );
@@ -6842,6 +6968,12 @@ app.post("/admin/withdrawal-status", generalLimiter, verifyUser, requireAdminDoc
 // NOTE: ye routes 404 handler se PEHLE register hone chahiye (warna /live/list aur /live/gift 404 dete the)
 // Live list: server ek baar rooms sunta hai, phones ko cache se list milti hai (Firestore reads bachte hain)
 require("./liveList")(app, { admin, db });
+// EK ID = EK HI LIVE: ek user 2+ live ki audience me ho to sirf sabse naye me rakho (baaki se hatao)
+try {
+  require("./singleLiveGuard")({ admin, db });
+} catch (e) {
+  console.error("singleLiveGuard load error:", e && e.message);
+}
 // Admin: payment proof (user ko screenshot + push) aur announcement (sabko push)
 require("./adminBroadcast")({ app, db, admin, verifyUser, requireAdminDoc, limiter: generalLimiter });
 // Live gift: stars ka hisaab server transaction me (phone seedha wallet nahi kaat-ta)

@@ -50,6 +50,9 @@ import { scopedBackHandler } from '../../utils/scopedBack';
 import { callApi } from '../../utils/api';
 import TopKingLogo from '../../assets/images/topking-logo.webp';
 import FamilyCell from '../../components/FamilyCell';
+// @ts-ignore (JS file)
+import { categoryOf } from '../../constants/creatorCategories';
+import ProfileIdCard from '../../components/ProfileIdCard';
 import FastImage from '../../components/FastImage';
 import UserTick from '../../components/UserTick';
 import { profileLink } from '../../utils/shareLinks';
@@ -65,6 +68,12 @@ import { auth, db } from '../firebaseConfig';
 
 const { width } = Dimensions.get('window');
 const ITEM_SIZE = width / 3;
+
+// RESPONSIVE: design 400 width ke phone par bana hai; baaki phones par same ratio me chhota/bada hota hai
+// (clamp => bahut chhote/tablet screen par bhi ajeeb na lage)
+const SCALE = Math.min(Math.max(width / 400, 0.82), 1.25);
+const s = (n) => Math.round(n * SCALE);
+const AVATAR = s(78);
 
 // Angels: kitne top gifters dikhane hain
 const ANGEL_SHOW = 3;
@@ -212,6 +221,7 @@ export default function ProfileScreen() {
   const [userRank, setUserRank] = useState(null);
   const [activeTab, setActiveTab] = useState('Videos');
   const [menuVisible, setMenuVisible] = useState(false);
+  const [idCardVisible, setIdCardVisible] = useState(false); // photo dabane par TopKing ID card
   const [isAdmin, setIsAdmin] = useState(false);
   const [hasAgency, setHasAgency] = useState(false);
   const [topGifters, setTopGifters] = useState([]);
@@ -254,6 +264,8 @@ export default function ProfileScreen() {
     following: '0',
     likes: '0',
     profileImg: AVATAR_FALLBACK,
+    publicId: '',
+    joinedAt: 0,
   });
 
   // ================== DATA LOADERS ==================
@@ -283,11 +295,20 @@ export default function ProfileScreen() {
           usernameChangedAt: toMillis(data.usernameChangedAt),
           bioText: cleanBio(data.bioText),
           category: data.category || 'Video Creator',
+          // Creator category verification (pending = grey, approved = 🛡 white, rejected = nahi dikhta)
+          creatorCategory: data.categoryStatus === 'rejected' ? '' : data.creatorCategory || '',
+          categoryVerified: data.categoryVerified === true,
           profileImg: data.profileImg || AVATAR_FALLBACK,
           verified: data.verified || false,
           faceVerified: data.faceStatus === 'submitted' || data.faceStatus === 'approved',
           level: userLevel,
           verifiedColor: data.verifiedColor || 'white',
+          // ID card ke liye: account kab bana (days count) + public ID
+          joinedAt:
+            toMillis(data.createdAt) ||
+            Date.parse(auth.currentUser?.metadata?.creationTime || '') ||
+            0,
+          publicId: String(data.topkingId || data.shortId || data.userNumber || ''),
         })
       );
 
@@ -728,11 +749,12 @@ export default function ProfileScreen() {
     return (
       <View style={styles.profileHeader}>
         <View style={styles.mainInfoSection}>
-          <View style={styles.avatarContainer}>
+          {/* Photo dabao => TopKing ID card */}
+          <TouchableOpacity style={styles.avatarContainer} activeOpacity={0.85} onPress={() => setIdCardVisible(true)}>
             <FastImage uri={profileData.profileImg} fallback={AVATAR_FALLBACK} style={styles.avatar} />
             {/* FRAME: apna frame (level / admin / apni choice) - baaki sab jagah jaisa hi */}
-            <AvatarFrame uid={myUid} level={profileData.level} size={80} />
-          </View>
+            <AvatarFrame uid={myUid} level={profileData.level} size={AVATAR} />
+          </TouchableOpacity>
 
           <View style={styles.infoRight}>
             <View style={styles.usernameRow}>
@@ -743,8 +765,8 @@ export default function ProfileScreen() {
                 verified={profileData.verified}
                 verifiedColor={profileData.verifiedColor}
                 faceVerified={profileData.faceVerified}
-                size={16}
-                style={{ marginLeft: 5 }}
+                size={s(16)}
+                style={{ marginLeft: s(5) }}
               />
               {/* Lv 50+ -> sirf SVIP badge (dabane par SVIP page). Usse kam -> level badge. */}
               {svipForLevel(profileData.level) === 0 && (
@@ -779,6 +801,18 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        {/* Creator category: verified -> 🛡 Comedy (safed), review me -> grey. Dabao -> category screen */}
+        {!!categoryOf(profileData.creatorCategory) && (
+          <TouchableOpacity style={styles.catRow} activeOpacity={0.7} onPress={() => push('/creatorCategory')}>
+            {profileData.categoryVerified && (
+              <Ionicons name="shield-checkmark-outline" size={s(14)} color="#fff" style={{ marginRight: 4 }} />
+            )}
+            <Text style={[styles.catLabel, profileData.categoryVerified && { color: '#fff' }]}>
+              {categoryOf(profileData.creatorCategory).label}
+            </Text>
+          </TouchableOpacity>
+        )}
+
         {(showName || !!bioClean) && (
           <View style={styles.identityBlock}>
             {showName && (
@@ -799,7 +833,7 @@ export default function ProfileScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.instaBtn} onPress={() => push('/Agency-Request')}>
-            <Image source={TopKingLogo} style={{ width: 40, height: 40, resizeMode: 'contain' }} />
+            <Image source={TopKingLogo} style={{ width: s(30), height: s(30), resizeMode: 'contain' }} />
           </TouchableOpacity>
         </View>
 
@@ -902,7 +936,7 @@ export default function ProfileScreen() {
         </TouchableOpacity>
 
         <View style={styles.headerRightActions}>
-          <TouchableOpacity onPress={() => push('/wallet')} activeOpacity={0.7} style={{ marginRight: 15 }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <TouchableOpacity onPress={() => push({ pathname: '/wallet', params: { tab: 'gift' } })} activeOpacity={0.7} style={{ marginRight: 15 }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
             <Ionicons name="wallet-outline" size={28} color="#FFD700" />
           </TouchableOpacity>
 
@@ -920,7 +954,7 @@ export default function ProfileScreen() {
           <View style={styles.menuDropdown}>
             <ScrollView style={styles.menuScroll} showsVerticalScrollIndicator={false}>
               <MenuRow icon="share-social-outline" label="Share Profile" onPress={() => { setMenuVisible(false); handleShareProfile(); }} />
-              <MenuRow icon="wallet-outline" label="Wallet" onPress={() => go('/wallet')} />
+              <MenuRow icon="wallet-outline" label="Wallet" onPress={() => go({ pathname: '/wallet', params: { tab: 'gift' } })} />
               <MenuRow icon="trash-bin-outline" label="Clean Storage" onPress={handleCleanStorage} />
               <MenuRow icon="videocam-outline" label="Quality" onPress={() => go('../hdvideo')} />
               <MenuRow icon="shield-checkmark-outline" label="Creator Verification" onPress={() => go('../creator')} />
@@ -967,6 +1001,18 @@ export default function ProfileScreen() {
       {/* Koi video nahi => "Tap to create your first video" hint */}
       {videosLoaded && videos.length === 0 && !refreshing && <CreateVideoHint />}
 
+      {/* TopKing ID card (photo dabane par) */}
+      <ProfileIdCard
+        visible={idCardVisible}
+        onClose={() => setIdCardVisible(false)}
+        uid={auth.currentUser?.uid}
+        username={profileData.username}
+        profileImg={profileData.profileImg}
+        fans={profileData.followers}
+        publicId={profileData.publicId}
+        joinedAt={profileData.joinedAt}
+      />
+
       {/* Bottom Navigation: components/AppBottomNav.tsx */}
       <AppBottomNav />
     </SafeAreaView>
@@ -988,35 +1034,41 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   headerRightActions: { flexDirection: 'row', alignItems: 'center', gap: 20 },
-  profileHeader: { paddingHorizontal: 16, paddingTop: 5 },
-  mainInfoSection: { flexDirection: 'row', alignItems: 'center', marginTop: 10 },
-  // frame DP ke bahar ~30px tak failta hai -> side me jagah (frame screen ke kinare se na kate)
-  avatarContainer: { width: 80, height: 80, borderRadius: 40, justifyContent: 'center', alignItems: 'center', marginLeft: 12, marginRight: 14 },
-  avatar: { width: 80, height: 80, borderRadius: 40, backgroundColor: '#222' },
-  identityBlock: { marginTop: 10 },
+  // ===== HEADER: screenshot ke naap se, s() => har phone par same ratio =====
+  profileHeader: { paddingHorizontal: s(16), paddingTop: s(4) },
+  mainInfoSection: { flexDirection: 'row', alignItems: 'center', marginTop: s(8) },
+  // frame DP ke bahar failta hai -> left me thodi jagah (frame screen ke kinare se na kate)
+  avatarContainer: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, justifyContent: 'center', alignItems: 'center', marginLeft: s(8) },
+  avatar: { width: AVATAR, height: AVATAR, borderRadius: AVATAR / 2, backgroundColor: '#222' },
+  identityBlock: { marginTop: s(16) },
+  // Username aur Followers dono ek hi left line se start (screenshot jaisa)
   usernameRow: { flexDirection: 'row', alignItems: 'center' },
-  profileName: { fontSize: 18, fontWeight: 'bold', color: '#fff', flexShrink: 1 },
-  profileHandle: { color: '#9a9a9a', fontSize: 13, marginTop: 2 },
-  categoryText: { color: '#FFD700', fontSize: 12, marginTop: 3, fontWeight: '500' },
-  statsRow: { flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', marginTop: 6 },
-  statBox: { alignItems: 'center', paddingHorizontal: 6, paddingVertical: 4, minWidth: 64 },
-  statNum: { fontSize: 17, fontWeight: 'bold', color: '#fff' },
-  statLab: { fontSize: 13, color: '#8a8a8a', marginTop: 2 },
-  bioSection: { marginTop: 4 },
-  bioText: { fontSize: 14, lineHeight: 19, color: '#fff' },
+  profileName: { fontSize: s(20), fontWeight: 'bold', color: '#fff', flexShrink: 1 },
+  profileHandle: { color: '#9a9a9a', fontSize: s(13), marginTop: 2 },
+  categoryText: { color: '#FFD700', fontSize: s(12), marginTop: 3, fontWeight: '500' },
+  catRow: { flexDirection: 'row', alignItems: 'center', marginTop: s(14), alignSelf: 'flex-start' },
+  catLabel: { color: '#8a8a8a', fontSize: s(14) },
+  // Stats: screenshot me ~220 width me phaile hain (Likes ke baad khali jagah).
+  // space-between + maxWidth => bada phone: screenshot jaisa gap; chhota phone: gap khud kam, kabhi bahar nahi jata
+  statsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: s(6), maxWidth: s(220) },
+  statBox: { alignItems: 'center' },
+  statNum: { fontSize: s(16), fontWeight: 'bold', color: '#fff' },
+  statLab: { fontSize: s(12), color: '#8a8a8a', marginTop: s(3) },
+  bioSection: { marginTop: s(6) },
+  bioText: { fontSize: s(14), lineHeight: s(21), color: '#fff' },
   bioMore: { color: '#8e8e8e', fontWeight: '600' },
-  buttonRow: { flexDirection: 'row', marginTop: 16, gap: 10 },
-  editBtn: { flex: 1, backgroundColor: '#2a2a2a', paddingVertical: 12, borderRadius: 8, alignItems: 'center', justifyContent: 'center', flexDirection: 'row' },
-  editBtnText: { fontWeight: '700', color: '#fff', fontSize: 15 },
-  instaBtn: { backgroundColor: '#2a2a2a', paddingHorizontal: 14, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+  buttonRow: { flexDirection: 'row', marginTop: s(18), gap: s(6) },
+  editBtn: { flex: 1, backgroundColor: '#2a2a2a', height: s(40), borderRadius: s(8), alignItems: 'center', justifyContent: 'center', flexDirection: 'row' },
+  editBtnText: { fontWeight: '700', color: '#fff', fontSize: s(15) },
+  instaBtn: { backgroundColor: '#2a2a2a', width: s(46), height: s(40), borderRadius: s(8), justifyContent: 'center', alignItems: 'center' },
 
-  tabContainer: { flexDirection: 'row', marginTop: 18 },
+  tabContainer: { flexDirection: 'row', marginTop: s(14) },
   activeTab: { flex: 1, alignItems: 'center', paddingBottom: 10, borderBottomWidth: 2, borderBottomColor: '#FFD700' },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 8 },
-  activeTabText: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
-  tabText: { color: '#8a8a8a', fontWeight: 'bold', fontSize: 16 },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: s(8) },
+  activeTabText: { color: '#fff', fontWeight: 'bold', fontSize: s(15) },
+  tabText: { color: '#8a8a8a', fontWeight: 'bold', fontSize: s(15) },
 
-  videoList: { flex: 1, marginTop: 4 },
+  videoList: { flex: 1, marginTop: s(4) },
   videoCard: { width: ITEM_SIZE - 2, height: (ITEM_SIZE - 2) * 1.42, margin: 1, backgroundColor: '#111', overflow: 'hidden' },
   video: { width: '100%', height: '100%' },
   videoOverlayViews: { position: 'absolute', bottom: 6, left: 6, flexDirection: 'row', alignItems: 'center' },
@@ -1043,21 +1095,21 @@ const styles = StyleSheet.create({
   levelBadge: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 20, marginLeft: 4, borderWidth: 1 },
   levelBadgeText: { marginLeft: 3, fontSize: 9, fontWeight: 'bold' },
 
-  premiumCard: { marginTop: 14, backgroundColor: '#2a2a2a', borderRadius: 10, flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 12, gap: 14 },
-  premiumItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  premiumSmallText: { color: '#8a8a8a', fontSize: 11 },
-  premiumTitle: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  premiumCard: { marginTop: s(14), backgroundColor: '#2a2a2a', borderRadius: s(8), flexDirection: 'row', alignItems: 'center', minHeight: s(48), paddingVertical: s(8), paddingHorizontal: s(12), gap: s(14) },
+  premiumItem: { flexDirection: 'row', alignItems: 'center', gap: s(6) },
+  premiumSmallText: { color: '#8a8a8a', fontSize: s(11) },
+  premiumTitle: { color: '#fff', fontSize: s(13), fontWeight: '700' },
   premiumDivider: { width: 1, height: 34, backgroundColor: '#333' },
-  shareButton: { backgroundColor: '#D4C700', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6, flexDirection: 'row', alignItems: 'center' },
-  shareText: { color: '#1a1a1a', fontWeight: 'bold', fontSize: 13, marginLeft: 5 },
+  shareButton: { backgroundColor: '#D4C700', paddingHorizontal: s(12), paddingVertical: s(6), borderRadius: s(6), flexDirection: 'row', alignItems: 'center' },
+  shareText: { color: '#1a1a1a', fontWeight: 'bold', fontSize: s(13), marginLeft: s(5) },
   memberRow: { flexDirection: 'row', alignItems: 'center' },
-  angelWrap: { width: 22, height: 22 },
-  angelImg: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#2a2a2a' },
-  infoRight: { flex: 1, marginLeft: 14 },
-  displayName: { color: '#fff', fontSize: 14, fontWeight: '600' },
-  cardsRow: { flexDirection: 'row', gap: 10 },
-  familyCard: { paddingHorizontal: 10 },
-  tabUnderline: { width: 22, height: 3, borderRadius: 2, backgroundColor: '#FFD700', marginTop: 6 },
+  angelWrap: { width: s(22), height: s(22) },
+  angelImg: { width: s(22), height: s(22), borderRadius: s(11), borderWidth: 1.5, borderColor: '#2a2a2a' },
+  infoRight: { flex: 1, marginLeft: s(24) },
+  displayName: { color: '#fff', fontSize: s(14), fontWeight: '600' },
+  cardsRow: { flexDirection: 'row', gap: s(10) },
+  familyCard: { paddingHorizontal: s(10) },
+  tabUnderline: { width: s(20), height: 3, borderRadius: 2, backgroundColor: '#FFD700', marginTop: s(6) },
   pinnedBadge: { position: 'absolute', top: 6, left: 6, backgroundColor: 'rgba(0,0,0,0.55)', paddingHorizontal: 5, paddingVertical: 2, borderRadius: 3 },
   pinnedText: { color: '#fff', fontSize: 10, fontWeight: '600' },
   angelBadge: { position: 'absolute', right: -5, bottom: -5, minWidth: 14, height: 14, paddingHorizontal: 2, borderRadius: 7, borderWidth: 1.5, borderColor: '#181818', justifyContent: 'center', alignItems: 'center' },

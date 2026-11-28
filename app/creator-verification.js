@@ -4,6 +4,7 @@
 //   1) Privileges  : Verified User -> White V -> Grey V -> Blue V timeline + "Creator Hub" bar
 //   2) Creator Hub : levels par swipe, stats, Grey V viral target, Blue V locked
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { categoryOf } from "../constants/creatorCategories";
 import {
   View, Text, StyleSheet, ScrollView, FlatList, TouchableOpacity, Image,
   ActivityIndicator, Animated, Dimensions, Easing, StatusBar,
@@ -183,6 +184,10 @@ export default function CreatorVerification() {
     img: data.profileImg || null,
     wallet: Number(data.coins ?? data.stars ?? 0) || 0,
     fans: Number(data.followersCount ?? 0) || 0,
+    // Creator category (verify -> admin review -> badge). Rejected = phir se chunna hoga
+    category: data.categoryStatus === "rejected" ? "" : data.creatorCategory || "",
+    catVerified: data.categoryVerified === true,
+    catStatus: data.categoryStatus || "",
   };
 
   return (
@@ -383,13 +388,14 @@ const Page = memo(function Page({ lv, index, current, me, vids, greyReady, route
         )}
         {index <= current && (
           <>
-            <View style={[s.tiles, { marginTop: 14 }]}>
+            <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} style={{ marginTop: 14 }} contentContainerStyle={s.tiles}>
               <Tile icon={<MaterialCommunityIcons name="shield-check" size={30} color="#2EE6B6" />} big="Excellent" small="Status" />
+              <CategoryTile me={me} router={router} />
               <Tile icon={<View style={s.coin}><Text style={s.coinT}>T</Text></View>} big={String(me.wallet)} small="Wallet"
                 onPress={() => router.push("/wallet")} />
               <Tile icon={<MaterialCommunityIcons name="trophy" size={30} color="#FFB21E" />} big="Join ›" bigColor={YELLOW}
                 small="Family" onPress={() => router.push("/family")} />
-            </View>
+            </ScrollView>
             <View style={s.panel}>
               <Text style={s.panelTitle}>Data analysis</Text>
               <View style={s.stats}>
@@ -408,13 +414,14 @@ const Page = memo(function Page({ lv, index, current, me, vids, greyReady, route
   if (index <= current) {
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
-        <View style={s.tiles}>
+        <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={s.tiles}>
           <Tile icon={<MaterialCommunityIcons name="shield-check" size={30} color="#2EE6B6" />} big="Excellent" small="Status" />
+          <CategoryTile me={me} router={router} />
           <Tile icon={<View style={s.coin}><Text style={s.coinT}>T</Text></View>} big={String(me.wallet)} small="Wallet"
             onPress={() => router.push("/wallet")} />
           <Tile icon={<MaterialCommunityIcons name="trophy" size={30} color="#FFB21E" />} big="Join ›" bigColor={YELLOW}
             small="Family" onPress={() => router.push("/family")} />
-        </View>
+        </ScrollView>
 
         <View style={s.panel}>
           <Text style={s.panelTitle}>Data analysis <Text style={s.panelHint}>(Latest 7 days)</Text></Text>
@@ -550,9 +557,23 @@ const Tile = memo(function Tile({ icon, big, bigColor, small, onPress }) {
   return (
     <TouchableOpacity activeOpacity={onPress ? 0.8 : 1} onPress={onPress} style={s.tile}>
       {icon}
-      <Text style={[s.tileBig, bigColor && { color: bigColor }]}>{big}</Text>
+      <Text style={[s.tileBig, bigColor && { color: bigColor }]} numberOfLines={1} adjustsFontSizeToFit>{big}</Text>
       <Text style={s.small}>{small}</Text>
     </TouchableOpacity>
+  );
+});
+// Creator category tile (screenshot jaisa: ☀️ Inspiration / Category). Dabao -> category verification
+const CategoryTile = memo(function CategoryTile({ me, router }) {
+  const c = categoryOf(me.category);
+  const small = !c ? "Category" : me.catVerified ? "Category ✓" : me.catStatus === "pending" ? "In review" : "Category";
+  return (
+    <Tile
+      icon={<Text style={{ fontSize: 28 }}>{c ? c.emoji : "🏷️"}</Text>}
+      big={c ? c.label : "Select ›"}
+      bigColor={c ? undefined : YELLOW}
+      small={small}
+      onPress={() => router.push("/creatorCategory")}
+    />
   );
 });
 const Stat = memo(function Stat({ n, l }) {
@@ -620,7 +641,7 @@ const s = StyleSheet.create({
   statusTxt: { color: "#fff", fontSize: 13 },
   idName: { color: "#fff", fontSize: 20, fontWeight: "700", marginTop: 10 },
 
-  tiles: { flexDirection: "row", justifyContent: "space-between" },
+  tiles: { flexDirection: "row", gap: 10, paddingRight: 4 },
   tile: { width: (W - 28 - 20) / 3, backgroundColor: CARD, borderRadius: 12, padding: 14, height: 118, justifyContent: "space-between" },
   tileBig: { color: "#fff", fontSize: 19, fontWeight: "800" },
   coin: { width: 32, height: 32, borderRadius: 16, backgroundColor: "#F5A623", alignItems: "center", justifyContent: "center" },

@@ -22,6 +22,7 @@ const ITEMS = [
   { label: "Add Stars", icon: "star", route: "/addStars", bg: "#FFD700", fg: "#000" },
   { label: "Star History", icon: "time", route: "/starGrants", bg: "#27ae60", fg: "#fff" },
   { label: "Verified Tick", icon: "checkmark-circle", route: "/adminVerify", bg: "#2980b9", fg: "#fff" },
+  { label: "Category Verify", icon: "shield-checkmark", route: "/adminCategory", bg: "#2FB8FF", fg: "#fff" },
   { label: "Live Access", icon: "radio", route: "/adminLiveAccess", bg: "#e84393", fg: "#fff" },
   { label: "Special Frames", icon: "color-palette", route: "/adminFrames", bg: "#c0392b", fg: "#fff" },
   { label: "Withdrawals", icon: "wallet", route: "/withdrawals", bg: "#FFD700", fg: "#000" },

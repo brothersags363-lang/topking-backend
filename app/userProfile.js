@@ -1,7 +1,5 @@
 import { setVideoListCache } from "../utils/videoListCache";
 import LevelBadge from '../components/LevelBadge';
-import { SvipTag } from '../components/SvipBadge';
-import { svipForLevel } from '../utils/svip';
 import { notifyNewFollower } from "../utils/pushNotify";
 import React, {
   useEffect,
@@ -64,6 +62,7 @@ import TopKingLogo from "../assets/images/topking-logo.webp";
 
 import AppBottomNav from "../components/AppBottomNav";
 import FamilyCell from "../components/FamilyCell";
+import { categoryOf } from "../constants/creatorCategories";
 import { AvatarFrame } from "../components/FramedAvatar";
 import { useLiveHost, openLiveRoom } from "../components/liveHosts";
 import { fetchUserVideos, fetchUserVideoTotals, createVideoPager } from "../utils/userVideos";
@@ -1219,7 +1218,6 @@ export default function UserProfile() {
             activeOpacity={liveRoom ? 0.8 : 1}
             disabled={!liveRoom}
             onPress={() => openLive(liveRoom)}
-            style={{ marginLeft: 12, marginRight: 14 }} // frame ke liye side me jagah
           >
             <FastImage
               uri={profileImg}
@@ -1227,7 +1225,7 @@ export default function UserProfile() {
               style={[styles.profileImage, liveRoom && styles.profileImageLive]}
             />
             {/* FRAME: is user ka frame (level / agency / admin / uski apni choice) */}
-            <AvatarFrame uid={userId} level={userLevel} size={80} animated />
+            <AvatarFrame uid={userId} level={userLevel} size={80} ratio={1.3} animated />
             {liveRoom && (
               <View style={styles.liveTagProfile} pointerEvents="none">
                 <Text style={styles.liveTagProfileText}>LIVE</Text>
@@ -1262,6 +1260,18 @@ export default function UserProfile() {
             </View>
           </View>
         </View>
+
+        {/* Creator category: verified -> 🛡 Comedy (safed), review me -> grey */}
+        {userData?.categoryStatus !== "rejected" && !!categoryOf(userData?.creatorCategory) && (
+          <View style={styles.catRow}>
+            {userData?.categoryVerified === true && (
+              <Ionicons name="shield-checkmark-outline" size={14} color="#fff" style={{ marginRight: 4 }} />
+            )}
+            <Text style={[styles.catLabel, userData?.categoryVerified === true && { color: "#fff" }]}>
+              {categoryOf(userData?.creatorCategory).label}
+            </Text>
+          </View>
+        )}
 
         {(showName || !!bioClean) && (
           <View style={styles.identityBlock}>
@@ -1470,12 +1480,7 @@ export default function UserProfile() {
             <UserTick verified={isVerified} verifiedColor={verifiedColor} faceVerified={faceVerified} size={18} style={{ marginLeft: 0 }} />
           </View>
 
-          {/* Lv 50+ -> sirf SVIP badge, usse kam -> level badge */}
-          {svipForLevel(userLevel) > 0 ? (
-            <SvipTag level={userLevel} height={18} style={{ marginLeft: 6 }} />
-          ) : (
-            <LevelBadge level={userLevel || 1} size={10} style={{ marginLeft: 6 }} />
-          )}
+          <LevelBadge level={userLevel || 1} size={10} style={{ marginLeft: 6 }} />
         </View>
 
         {/* 3-line menu icon (share icon ki jagah) */}
@@ -1625,6 +1630,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
 
+  catRow: { flexDirection: "row", alignItems: "center", marginTop: 14, alignSelf: "flex-start" },
+  catLabel: { color: "#8a8a8a", fontSize: 14 },
   identityBlock: {
     marginTop: 10,
   },
@@ -1835,7 +1842,7 @@ const styles = StyleSheet.create({
   profileImage: {
     width: 80,
     height: 80,
-    borderRadius: 40, // gol: frame ka hole gol hai, DP usme bilkul fit
+    borderRadius: 30, // profile.tsx jaisa rounded-square (gol nahi)
     backgroundColor: "#222",
   },
 

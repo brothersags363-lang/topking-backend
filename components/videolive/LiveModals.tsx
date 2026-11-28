@@ -15,6 +15,31 @@ import { GiftPage } from './GiftSheet';
 import { REPORT_REASONS, getLevelTheme } from './helpers';
 import { ProgressRing, giftPendingStore, GiftBalance } from './LiveWidgets';
 import { styles } from './styles';
+import { fmtShort } from './hostStats';
+
+// Beech me chalti safed bars (live ka nishaan) - native driver, smooth
+function LiveBars() {
+  const vals = React.useRef([0, 1, 2, 3, 4].map(() => new Animated.Value(0.4))).current;
+  React.useEffect(() => {
+    const loops = vals.map((v, i) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(v, { toValue: 1, duration: 380 + i * 70, useNativeDriver: true }),
+          Animated.timing(v, { toValue: 0.4, duration: 380 + i * 70, useNativeDriver: true }),
+        ])
+      )
+    );
+    loops.forEach((l) => l.start());
+    return () => loops.forEach((l) => l.stop());
+  }, [vals]);
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", height: 30 }}>
+      {vals.map((v, i) => (
+        <Animated.View key={i} style={[pc.bar, { height: [12, 22, 30, 22, 12][i], transform: [{ scaleY: v }] }]} />
+      ))}
+    </View>
+  );
+}
 
 export function ExitModal({ confirmExit, exitModalVisible, isHost, setExitModalVisible }: any) {
   return (
@@ -161,21 +186,26 @@ export function GiftModal({ closeGiftModal, giftModalAnim, giftModalVisible, gif
   );
 }
 
-export function ViewerListModal({ askKick, audienceArray, audienceSorted, canModerate, chatLocked, deleteAllChats, hostId, hostImg, hostName, isMod, mods, mutedUsers, openHostCard, setProfileCard, setViewerListVisible, toggleChatLock, viewerCount, viewerListVisible }: any) {
+// Viewers online (Tiki jaisa): jisne is live me sabse zyada star bheje wo sabse upar, "+34 ⭐", Follow button
+export function ViewerListModal({ audienceArray, audienceSorted, chatLocked, deleteAllChats, isMod, setProfileCard, setViewerListVisible, toggleChatLock, viewerCount, viewerListVisible, roomGifters, currentUid, iFollowId, followUser }: any) {
+  const starsOf = (uid: string) => Number(roomGifters?.[uid]?.stars || 0);
+  // stable sort: same stars par purana order (SVIP / level) bana rehta hai
+  const list = React.useMemo(
+    () => (audienceSorted || []).slice().sort((a: any, b: any) => starsOf(b.uid) - starsOf(a.uid)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [audienceSorted, roomGifters]
+  );
+  const [justFollowed, setJustFollowed] = React.useState<Record<string, boolean>>({});
   return (
     <>
       {/* ================= VIEWER LIST ================= */}
       <Modal transparent visible={viewerListVisible} animationType="slide" onRequestClose={() => setViewerListVisible(false)}>
         <TouchableOpacity style={styles.sheetOverlay} activeOpacity={1} onPress={() => setViewerListVisible(false)}>
-          <TouchableOpacity activeOpacity={1} style={[styles.sheet, { height: height * 0.6 }]}>
-            <Text style={styles.sheetTitle}>👥 Viewers ({viewerCount})</Text>
-            <Text style={styles.sheetSub}>Tap a person to see their profile.</Text>
+          <TouchableOpacity activeOpacity={1} style={vl.sheet}>
+            <Text style={vl.title}>Viewers online{viewerCount ? ` (${viewerCount})` : ""}</Text>
             {isMod && (
-              <View style={styles.modBar}>
-                <TouchableOpacity
-                  style={[styles.modBarBtn, chatLocked && { backgroundColor: "#F71084" }]}
-                  onPress={toggleChatLock}
-                >
+              <View style={[styles.modBar, { marginTop: 10 }]}>
+                <TouchableOpacity style={[styles.modBarBtn, chatLocked && { backgroundColor: "#F71084" }]} onPress={toggleChatLock}>
                   <Ionicons name={chatLocked ? "lock-closed" : "lock-open-outline"} size={15} color="#fff" />
                   <Text style={styles.modBarTxt}>{chatLocked ? "Chat locked" : "Lock chat"}</Text>
                 </TouchableOpacity>
@@ -185,77 +215,64 @@ export function ViewerListModal({ askKick, audienceArray, audienceSorted, canMod
                 </TouchableOpacity>
               </View>
             )}
-            {hostId ? (
-              <TouchableOpacity
-                style={styles.pkRow}
-                onPress={() => {
-                  setViewerListVisible(false);
-                  openHostCard();
-                }}
-              >
-                <ExpoImage source={{ uri: hostImg }} style={styles.pkRowAva} cachePolicy="memory-disk" transition={0} />
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={styles.pkRowName} numberOfLines={1}>
-                    {hostName}
-                  </Text>
-                </View>
-                <View style={[styles.roleTag, { backgroundColor: "#F71084" }]}>
-                  <Text style={styles.roleTagTxt}>HOST</Text>
-                </View>
-              </TouchableOpacity>
-            ) : null}
             {audienceArray.length === 0 ? (
               <Text style={styles.emptyTxt}>No viewers yet. Share the live to get people in!</Text>
             ) : (
               <FlatList
-                data={audienceSorted}
+                data={list}
                 initialNumToRender={10}
                 maxToRenderPerBatch={8}
                 windowSize={5}
                 removeClippedSubviews
+                contentContainerStyle={{ paddingBottom: 24 }}
                 keyExtractor={(i: any) => i.uid}
                 renderItem={({ item }: any) => {
-                  const th = getLevelTheme(item.level || 1);
+                  const st = starsOf(item.uid);
+                  const me = item.uid === currentUid;
+                  const following = !!justFollowed[item.uid] || (iFollowId ? iFollowId(item.uid) : false);
+                  const open = () => {
+                    setViewerListVisible(false);
+                    setProfileCard({
+                      uid: item.uid,
+                      name: item.name || item.username,
+                      username: item.username,
+                      img: item.img,
+                      level: item.level,
+                      verified: item.verified,
+                      verifiedColor: item.verifiedColor,
+                    });
+                  };
                   return (
-                    <TouchableOpacity
-                      style={styles.pkRow}
-                      onPress={() => {
-                        setViewerListVisible(false);
-                        setProfileCard({
-                          uid: item.uid,
-                          name: item.name || item.username,
-                          username: item.username,
-                          img: item.img,
-                          level: item.level,
-                          verified: item.verified,
-                          verifiedColor: item.verifiedColor,
-                        });
-                      }}
-                    >
-                      <ExpoImage source={{ uri: item.img || STABLE_AVATAR }} style={styles.pkRowAva} cachePolicy="memory-disk" transition={0} />
-                      <View style={{ flex: 1, marginLeft: 12 }}>
-                        <View style={{ flexDirection: "row", alignItems: "center" }}>
-                          <UserLabel level={item.level} name={item.name || item.username || "User"} uid={item.uid || item.userId || item.senderId || item.id} verified={item.verified} verifiedColor={item.verifiedColor} nameStyle={styles.pkRowName} tickSize={14} />
+                    <View style={vl.row}>
+                      <TouchableOpacity style={vl.rowLeft} activeOpacity={0.75} onPress={open}>
+                        <ExpoImage source={{ uri: item.img || STABLE_AVATAR }} style={vl.ava} cachePolicy="memory-disk" transition={0} />
+                        <View style={{ flex: 1, marginLeft: 18 }}>
+                          <View style={{ flexDirection: "row", alignItems: "center" }}>
+                            <Text style={vl.name} numberOfLines={1}>{item.username || item.name || "User"}</Text>
+                            <UserTick uid={item.uid} verified={!!item.verified} verifiedColor={item.verifiedColor} size={14} />
+                          </View>
+                          {st > 0 && (
+                            <Text style={vl.stars}>
+                              +{fmtShort(st)} <Text style={{ fontSize: 14 }}>⭐</Text>
+                            </Text>
+                          )}
                         </View>
-                        {(mods[item.uid] || mutedUsers[item.uid]) && (
-                          <Text style={styles.pkRowSub}>
-                            {mods[item.uid] ? "Moderator" : ""}
-                            {mods[item.uid] && mutedUsers[item.uid] ? " · " : ""}
-                            {mutedUsers[item.uid] ? "Muted" : ""}
-                          </Text>
-                        )}
-                      </View>
-                      {canModerate(item) ? (
+                      </TouchableOpacity>
+                      {!me && (
                         <TouchableOpacity
-                          style={styles.kickBtn}
-                          onPress={() => askKick({ uid: item.uid, name: item.name || item.username, img: item.img, level: item.level, verified: item.verified, verifiedColor: item.verifiedColor })}
+                          style={[vl.follow, following && vl.following]}
+                          activeOpacity={0.85}
+                          disabled={following}
+                          onPress={async () => {
+                            setJustFollowed((m) => ({ ...m, [item.uid]: true }));
+                            const ok = await followUser?.({ uid: item.uid, name: item.name || item.username, img: item.img });
+                            if (ok === false) setJustFollowed((m) => ({ ...m, [item.uid]: false }));
+                          }}
                         >
-                          <Text style={styles.kickBtnTxt}>Kick</Text>
+                          <Text style={[vl.followTxt, following && { color: "#bbb" }]}>{following ? "Following" : "Follow"}</Text>
                         </TouchableOpacity>
-                      ) : (
-                        <Ionicons name="chevron-forward" size={18} color="#6b7280" />
                       )}
-                    </TouchableOpacity>
+                    </View>
                   );
                 }}
               />
@@ -266,6 +283,19 @@ export function ViewerListModal({ askKick, audienceArray, audienceSorted, canMod
     </>
   );
 }
+
+const vl = StyleSheet.create({
+  sheet: { height: height * 0.6, backgroundColor: "#0E0E0E", borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingHorizontal: 18, paddingTop: 18 },
+  title: { color: "#fff", fontSize: 18, fontWeight: "800", textAlign: "center", marginBottom: 6 },
+  row: { flexDirection: "row", alignItems: "center", marginTop: 18 },
+  rowLeft: { flex: 1, flexDirection: "row", alignItems: "center" },
+  ava: { width: 62, height: 62, borderRadius: 18, backgroundColor: "#2a2a2a" },
+  name: { color: "#fff", fontSize: 16, fontWeight: "700", flexShrink: 1, marginRight: 4 },
+  stars: { color: "#ddd", fontSize: 14, marginTop: 6 },
+  follow: { backgroundColor: "#FFE600", minWidth: 82, height: 40, borderRadius: 9, alignItems: "center", justifyContent: "center", paddingHorizontal: 12, marginLeft: 10 },
+  following: { backgroundColor: "#2a2a2a" },
+  followTxt: { color: "#111", fontSize: 16, fontWeight: "700" },
+});
 
 export function RankModal({ rankVisible, rankedGifters, setProfileCard, setRankVisible, stars }: any) {
   return (
@@ -329,27 +359,49 @@ export function RankModal({ rankVisible, rankedGifters, setProfileCard, setRankV
 export function ProfileCardModal({ canModerate, currentUid, goUserProfile, hostId, insets, isHost, kickBlock, kickDlg, kickUser, manageOpen, mods, muteGuest, muteUser, mutedUsers, openGiftModal, params, pcInfo, profileCard, profileFollowing, removeGuest, roomData, router, setKickBlock, setKickDlg, setManageOpen, setProfileCard, setReportTarget, toggleMod, toggleProfileFollow }: any) {
   return (
     <>
-      {/* ================= USER PROFILE CARD (bottom sheet) ================= */}
-      <Modal transparent visible={!!profileCard} animationType="slide" statusBarTranslucent onRequestClose={() => setProfileCard(null)}>
-        <View style={styles.pcOverlay}>
+      {/* ================= USER PROFILE CARD (Tiki jaisa: blur background + neeche card) ================= */}
+      <Modal transparent visible={!!profileCard} animationType="fade" statusBarTranslucent onRequestClose={() => setProfileCard(null)}>
+        <View style={pc.screen}>
+          {/* Upar: user ki photo blur (tap = band) */}
+          <ExpoImage source={{ uri: profileCard?.img || STABLE_AVATAR }} style={StyleSheet.absoluteFill} blurRadius={40} contentFit="cover" />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(15,35,55,0.35)" }]} />
           <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPressIn={() => setProfileCard(null)} />
+          <TouchableOpacity style={[pc.close, { top: (insets?.top || 24) + 16 }]} hitSlop={12} onPress={() => setProfileCard(null)}>
+            <Ionicons name="close" size={30} color="#fff" />
+          </TouchableOpacity>
+          {!!profileCard?.live && (
+            <View pointerEvents="none" style={pc.liveCenter}>
+              <LiveBars />
+              <Text style={pc.liveTxt}>{profileCard.viewers ? `Live · ${fmtShort(profileCard.viewers)} watching` : "Live now"}</Text>
+            </View>
+          )}
+
           {profileCard && (
-            <View style={[styles.pcSheet, { paddingBottom: 16 + insets.bottom }]}>
-              {(canModerate(profileCard) || (isHost && !!profileCard.isGuestCard && profileCard.uid !== currentUid)) && (
-                <TouchableOpacity style={styles.pcManage} activeOpacity={0.7} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} onPress={() => setManageOpen(true)}>
-                  <Text style={styles.pcManageTxt}>Manage</Text>
-                </TouchableOpacity>
-              )}
-              <TouchableOpacity activeOpacity={0.85} style={styles.pcAvaWrap} onPress={() => goUserProfile(profileCard)}>
-                <ExpoImage source={{ uri: profileCard.img || STABLE_AVATAR }} style={styles.pcAva} cachePolicy="memory-disk" transition={0} />
-                {(Number(profileCard.level) >= 10 || !!profileCard.uid) && (
-                  <LevelFrame level={Number(profileCard.level)} uid={profileCard.uid} lookup={false} animated photo={84} style={{ position: "absolute", width: 110, height: 110 }} />
-                )}
+            <View style={[pc.sheet, { paddingBottom: 18 + insets.bottom }]}>
+              {/* Gol-kona photo, card ke upar aadhi bahar */}
+              <TouchableOpacity activeOpacity={0.85} style={pc.avaWrap} onPress={() => goUserProfile(profileCard)}>
+                <ExpoImage source={{ uri: profileCard.img || STABLE_AVATAR }} style={pc.ava} cachePolicy="memory-disk" transition={0} />
               </TouchableOpacity>
 
-              <View style={{ flexDirection: "row", alignItems: "center", marginTop: 10 }}>
-                <Text style={styles.pcName} numberOfLines={1}>{profileCard.name || profileCard.username || "User"}</Text>
-                <UserTick uid={profileCard.uid || profileCard.userId || profileCard.senderId || profileCard.id} verified={!!profileCard.verified} verifiedColor={profileCard.verifiedColor} size={17} />
+              {/* Manage (left, host/mod)  |  Report (right) */}
+              <View style={pc.topLinks}>
+                {canModerate(profileCard) || (isHost && !!profileCard.isGuestCard && profileCard.uid !== currentUid) ? (
+                  <TouchableOpacity hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} onPress={() => setManageOpen(true)}>
+                    <Text style={pc.link}>Manage</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View />
+                )}
+                {profileCard.uid !== currentUid && (
+                  <TouchableOpacity hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} onPress={() => { setReportTarget(profileCard); setProfileCard(null); }}>
+                    <Text style={pc.link}>Report</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              <View style={pc.nameRow}>
+                <Text style={pc.name} numberOfLines={1}>{profileCard.name || profileCard.username || "User"}</Text>
+                <UserTick uid={profileCard.uid || profileCard.userId || profileCard.senderId || profileCard.id} verified={!!profileCard.verified} verifiedColor={profileCard.verifiedColor} size={22} />
                 {profileCard.uid === hostId && (
                   <View style={[styles.roleTag, { backgroundColor: "#F71084", marginLeft: 6 }]}><Text style={styles.roleTagTxt}>HOST</Text></View>
                 )}
@@ -361,79 +413,56 @@ export function ProfileCardModal({ canModerate, currentUid, goUserProfile, hostI
                 )}
               </View>
 
+              {!!pcInfo?.bio && <Text style={pc.bio} numberOfLines={3}>{pcInfo.bio}</Text>}
+
               {/* Followers / Following / Likes */}
-              <View style={styles.pcStats}>
-                <View style={styles.pcStat}><Text style={styles.pcStatN}>{pcInfo ? pcInfo.followers : "—"}</Text><Text style={styles.pcStatL}>Followers</Text></View>
-                <View style={styles.pcStat}><Text style={styles.pcStatN}>{pcInfo ? pcInfo.following : "—"}</Text><Text style={styles.pcStatL}>Following</Text></View>
-                <View style={styles.pcStat}><Text style={styles.pcStatN}>{pcInfo ? pcInfo.likes : "—"}</Text><Text style={styles.pcStatL}>Likes</Text></View>
+              <View style={pc.stats}>
+                {[["Followers", pcInfo?.followers], ["Following", pcInfo?.following], ["Likes", pcInfo?.likes]].map(([lab, val]: any) => (
+                  <View key={lab} style={pc.stat}>
+                    <Text style={pc.statN}>{pcInfo ? fmtShort(val) : "—"}</Text>
+                    <Text style={pc.statL}>{lab}</Text>
+                  </View>
+                ))}
               </View>
 
-              {/* Level card  +  FAMILY card (sirf jab user family me ho) */}
-              <View style={styles.pcCards}>
-                {(() => {
-                  const lv = Number(profileCard.level) || 1;
-                  const th = getLevelTheme(lv);
-                  return (
-                    <TouchableOpacity activeOpacity={0.8} style={styles.pcCard} onPress={() => goUserProfile(profileCard)}>
-                      <View style={[styles.pcLvPill, { backgroundColor: th.bg, borderColor: th.border }]}>
-                        <MaterialCommunityIcons name="diamond-stone" size={13} color={th.icon} />
-                        <Text style={[styles.pcLvTxt, { color: th.text }]}>{lv}LV</Text>
-                      </View>
-                      <Text style={styles.pcLvMore}>Level &gt;</Text>
-                    </TouchableOpacity>
-                  );
-                })()}
-
-                {!!pcInfo?.familyId && (
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    style={[styles.pcCard, { marginLeft: 10 }]}
-                    onPress={() => { const fid = pcInfo.familyId; setProfileCard(null); router.push({ pathname: "/familyDetail", params: { id: fid } } as any); }}
-                  >
-                    <ExpoImage source={{ uri: pcInfo.familyLogo || STABLE_AVATAR }} style={styles.pcFamLogo} cachePolicy="memory-disk" transition={0} />
-                    <View style={{ flex: 1, marginLeft: 10 }}>
-                      <Text style={styles.pcFamName} numberOfLines={1}>{pcInfo.familyName}</Text>
-                      <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2 }}>
-                        <Ionicons name="people" size={12} color="#aaa" />
-                        <Text style={styles.pcFamSub}> {pcInfo.familyMembers || 1}</Text>
-                        <Ionicons name="flame-outline" size={12} color="#aaa" style={{ marginLeft: 8 }} />
-                        <Text style={styles.pcFamSub}> {fmtPoints(pcInfo.familyPoints)}</Text>
-                      </View>
+              {/* FAMILY card (sirf jab user family me ho) */}
+              {!!pcInfo?.familyId && (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  style={[styles.pcCard, { marginTop: 16, flex: 0 }]}
+                  onPress={() => { const fid = pcInfo.familyId; setProfileCard(null); router.push({ pathname: "/familyDetail", params: { id: fid } } as any); }}
+                >
+                  <ExpoImage source={{ uri: pcInfo.familyLogo || STABLE_AVATAR }} style={styles.pcFamLogo} cachePolicy="memory-disk" transition={0} />
+                  <View style={{ flex: 1, marginLeft: 10 }}>
+                    <Text style={styles.pcFamName} numberOfLines={1}>{pcInfo.familyName}</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2 }}>
+                      <Ionicons name="people" size={12} color="#aaa" />
+                      <Text style={styles.pcFamSub}> {pcInfo.familyMembers || 1}</Text>
+                      <Ionicons name="flame-outline" size={12} color="#aaa" style={{ marginLeft: 8 }} />
+                      <Text style={styles.pcFamSub}> {fmtPoints(pcInfo.familyPoints)}</Text>
                     </View>
-                  </TouchableOpacity>
-                )}
-              </View>
+                  </View>
+                </TouchableOpacity>
+              )}
 
-              {/* Profile + Follow */}
-              <View style={styles.pcMainBtns}>
-                <TouchableOpacity style={styles.pcProfileBtn} onPress={() => goUserProfile(profileCard)}>
-                  <Text style={styles.pcProfileTxt}>Profile</Text>
+              {/* Profile (grey) + Follow (yellow) */}
+              <View style={pc.btns}>
+                <TouchableOpacity style={pc.profileBtn} activeOpacity={0.85} onPress={() => goUserProfile(profileCard)}>
+                  <Text style={pc.profileTxt}>Profile</Text>
                 </TouchableOpacity>
                 {profileCard.uid !== currentUid && (
-                  <TouchableOpacity
-                    style={[styles.pcFollowBtn, profileFollowing && { backgroundColor: "#3a3a3a" }]}
-                    onPress={toggleProfileFollow}
-                  >
-                    <Text style={[styles.pcFollowTxt, profileFollowing && { color: "#fff" }]}>{profileFollowing ? "Following" : "Follow"}</Text>
+                  <TouchableOpacity style={[pc.followBtn, profileFollowing && pc.followingBtn]} activeOpacity={0.85} onPress={toggleProfileFollow}>
+                    {!profileFollowing && <Ionicons name="add" size={26} color="#111" />}
+                    <Text style={[pc.followTxt, profileFollowing && { color: "#fff" }]}>{profileFollowing ? "Following" : "Follow"}</Text>
                   </TouchableOpacity>
                 )}
               </View>
 
-              {/* Extra actions (gift / mod / mute / kick / report) */}
-              {profileCard.uid !== currentUid && (
+              {/* Extra: gift (viewer -> host). "Make mod" video live se hata diya */}
+              {profileCard.uid !== currentUid && profileCard.isHostCard && !isHost && (
                 <View style={styles.pcChips}>
-                  {profileCard.isHostCard && !isHost && (
-                    <TouchableOpacity style={[styles.pcChip, { backgroundColor: "#F59E0B" }]} onPress={() => { setProfileCard(null); openGiftModal(); }}>
-                      <Text style={styles.pcChipTxt}>🎁 Send Gift</Text>
-                    </TouchableOpacity>
-                  )}
-                  {isHost && profileCard.uid !== hostId && (
-                    <TouchableOpacity style={[styles.pcChip, { backgroundColor: "#2D9CFF" }]} onPress={() => toggleMod(profileCard)}>
-                      <Text style={styles.pcChipTxt}>{mods[profileCard.uid] ? "Remove mod" : "🛡 Make mod"}</Text>
-                    </TouchableOpacity>
-                  )}
-                  <TouchableOpacity style={[styles.pcChip, { backgroundColor: "transparent", borderWidth: 1, borderColor: "#4b5563" }]} onPress={() => { setReportTarget(profileCard); setProfileCard(null); }}>
-                    <Text style={[styles.pcChipTxt, { color: "#f87171" }]}>⚑ Report</Text>
+                  <TouchableOpacity style={[styles.pcChip, { backgroundColor: "#F59E0B" }]} onPress={() => { setProfileCard(null); openGiftModal(); }}>
+                    <Text style={styles.pcChipTxt}>🎁 Send Gift</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -890,3 +919,48 @@ export function FilterModal({ applyFilter, filterId, filterModalVisible, insets,
     </>
   );
 }
+
+// ===== User popup styles (screenshot jaisa) =====
+const PC_AVA = 104;
+const pc = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "#22303c" },
+  close: { position: "absolute", right: 20, zIndex: 5 },
+  liveCenter: { position: "absolute", top: "38%", left: 0, right: 0, alignItems: "center" },
+  liveTxt: { color: "#fff", fontSize: 15, marginTop: 10, fontWeight: "500" },
+  bar: { width: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.85)", marginHorizontal: 2.5 },
+  sheet: {
+    backgroundColor: "#1A1A1A",
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    paddingHorizontal: 10,
+    paddingTop: PC_AVA / 2 + 16,
+  },
+  avaWrap: {
+    position: "absolute",
+    top: -PC_AVA / 2,
+    alignSelf: "center",
+    width: PC_AVA,
+    height: PC_AVA,
+    borderRadius: 28,
+    borderWidth: 3,
+    borderColor: "#fff",
+    overflow: "hidden",
+    backgroundColor: "#333",
+  },
+  ava: { width: "100%", height: "100%" },
+  topLinks: { position: "absolute", top: 14, left: 14, right: 14, flexDirection: "row", justifyContent: "space-between" },
+  link: { color: "#bdbdbd", fontSize: 14 },
+  nameRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
+  name: { color: "#fff", fontSize: 23, fontWeight: "800", flexShrink: 1, marginRight: 6 },
+  bio: { color: "#a8a8a8", fontSize: 14, lineHeight: 20, marginTop: 14 },
+  stats: { flexDirection: "row", justifyContent: "space-around", marginTop: 26 },
+  stat: { alignItems: "center", minWidth: 80 },
+  statN: { color: "#fff", fontSize: 18, fontWeight: "700" },
+  statL: { color: "#8a8a8a", fontSize: 13, marginTop: 4 },
+  btns: { flexDirection: "row", gap: 22, marginTop: 28 },
+  profileBtn: { flex: 1, height: 54, borderRadius: 8, backgroundColor: "#3a3a3a", alignItems: "center", justifyContent: "center" },
+  profileTxt: { color: "#fff", fontSize: 18, fontWeight: "800" },
+  followBtn: { flex: 2, height: 54, borderRadius: 8, backgroundColor: "#FFE600", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
+  followingBtn: { backgroundColor: "#3a3a3a" },
+  followTxt: { color: "#111", fontSize: 18, fontWeight: "800" },
+});

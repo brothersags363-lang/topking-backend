@@ -12,9 +12,16 @@ import { GiftButtonLottie, WeeklyMinutesPill, MatchTimer, ChatBoxInput } from '.
 import { PkTimerPill, PkGlovesVs, PkCenterTrophy, PkPanelResult, PkFinalCountdown } from './PkWidgets';
 import { PkLoserPunish } from './PkLoserPunish';
 import { SEAT_COL, SEAT_BADGE, PkSeats, PkWaiting, PkTicker } from './PkSeats';
+import { PkBarSparks, PkFirstBlood } from './PkFx';
 import { styles, TOP_CHIP_AVA } from './styles';
+import { gifts } from '../../assets/giftsData';
+// bottom bar ka ek-tap gulab (Tiki jaisa)
+const ROSE: any = gifts.find((g: any) => String(g.id).toLowerCase() === 'rose');
 
 export function BackgroundStage({ camFrontRef, hostImg, hostRemoteUid, hostVideoOff, isHost, mainVideoArea, myResult, oppRemoteUid, oppResult, oppRoom, pausedOverlay, pk, pkActive, pkBarAnim, pkBarTop, pkConn, pkEnded, pkPanelH, pkPanelTop, pkPanelW, pkSideAnim, showLocalVideo, showPk, showRemoteVideo, shownMy, shownOpp, videoOff }: any) {
+  // First Blood: pill IS ROOM ke host ki (left panel). Uska score 0 hai = abhi pehla gift nahi mila.
+  // (Doosre host ke room me wahan ka host left me hota hai -> wahan uski apni pill.)
+  const firstBloodOn = !!pkActive && !!pk?.pkId && Number(shownMy || 0) === 0;
   return (
     <>
       {/* ================= BACKGROUND VIDEO / PK STAGE ================= */}
@@ -79,6 +86,8 @@ export function BackgroundStage({ camFrontRef, hostImg, hostRemoteUid, hostVideo
                 <Ionicons name="star" size={11} color="#FF2D75" />
               </View>
             </View>
+            {/* gift par beech se roshni ki chingariyan */}
+            <PkBarSparks pkBarAnim={pkBarAnim} my={shownMy} opp={shownOpp} live={!!pkActive} />
           </View>
 
           {/* two video panels */}
@@ -110,40 +119,7 @@ export function BackgroundStage({ camFrontRef, hostImg, hostRemoteUid, hostVideo
               <PkSeats gifters={oppRoom?.pk?.gifters} />
             </View>
 
-            {/* viewer ki side: glow border (native-driven, smooth) + hint doosri side par */}
-            {!isHost && pkActive && !!pk?.opponentHostId && (
-              <>
-                <Animated.View
-                  pointerEvents="none"
-                  style={[
-                    styles.pkSideGlow,
-                    { left: 0, width: pkPanelW, height: pkPanelH, borderColor: "#1E8CFF", opacity: pkSideAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) },
-                  ]}
-                />
-                <Animated.View
-                  pointerEvents="none"
-                  style={[
-                    styles.pkSideGlow,
-                    { left: pkPanelW, width: pkPanelW, height: pkPanelH, borderColor: "#FF2D75", opacity: pkSideAnim },
-                  ]}
-                />
-                <Animated.View
-                  pointerEvents="none"
-                  style={[styles.pkSideHint, { left: 0, width: pkPanelW, opacity: pkSideAnim }]}
-                >
-                  <Text style={styles.pkSideHintTxt}>Tap to join & support</Text>
-                </Animated.View>
-                <Animated.View
-                  pointerEvents="none"
-                  style={[
-                    styles.pkSideHint,
-                    { left: pkPanelW, width: pkPanelW, opacity: pkSideAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) },
-                  ]}
-                >
-                  <Text style={styles.pkSideHintTxt}>Tap to join & support</Text>
-                </Animated.View>
-              </>
-            )}
+            {/* (viewer side ka neela/gulabi border glow hata diya - Tiki jaisa simple) */}
 
             {/* gloves + lightning in the middle */}
             {pkActive && Date.now() - (pk?.startAt || 0) < 3500 && <PkGlovesVs key={`vs_${pk?.pkId}`} startAt={pk?.startAt} />}
@@ -161,8 +137,11 @@ export function BackgroundStage({ camFrontRef, hostImg, hostRemoteUid, hostVideo
             )}
           </View>
 
-          {/* scrolling tip under the panels */}
-          <PkTicker top={pkPanelTop + pkPanelH + 8} />
+          {/* First Blood x2.0: is room ke host ka pehla gift double; mila to pill hat jati hai */}
+          <PkFirstBlood active={firstBloodOn} panelTop={pkPanelTop} panelH={pkPanelH} />
+
+          {/* scrolling tip under the panels (First Blood ke time uski jagah note dikhta hai) */}
+          {!firstBloodOn && <PkTicker top={pkPanelTop + pkPanelH + 8} />}
         </>
       )}
     </>
@@ -312,7 +291,7 @@ export function TopHeader({ currentUid, followBusy, headerFive, hostId, hostImg,
             <TouchableOpacity activeOpacity={0.85} onPress={openHostCard} style={styles.hostAvatarContainer}>
               <ExpoImage source={{ uri: hostImg }} style={styles.hostAvatarImg} cachePolicy="memory-disk" transition={0} />
               {(hostLevel >= 10 || !!hostId) && (
-                <LevelFrame level={hostLevel} uid={hostId} lookup={false} animated={false} photo={34} style={styles.hostLevelFrame} />
+                <LevelFrame square level={hostLevel} uid={hostId} lookup={false} animated={false} photo={34} style={styles.hostLevelFrame} />
               )}
             </TouchableOpacity>
 
@@ -324,8 +303,8 @@ export function TopHeader({ currentUid, followBusy, headerFive, hostId, hostImg,
                 <UserTick uid={hostId} verified={!!hostVerified} verifiedColor={hostVerifiedColor} size={14} />
               </View>
               <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <Ionicons name="star" size={11} color="#FFE600" />
-                <Text style={[styles.starsText, { color: "#fff", marginLeft: 3 }]}>{hostStars}</Text>
+                <View style={styles.coinIcon} />
+                <Text style={styles.coinCount}>{hostStars}</Text>
               </View>
             </View>
 
@@ -357,21 +336,23 @@ export function TopHeader({ currentUid, followBusy, headerFive, hostId, hostImg,
                 >
                   <Image
                     source={{ uri: u.img || STABLE_AVATAR }}
-                    style={[styles.topChipAva, { borderColor: u.isGifter && i < 3 ? SEAT_COL[i] : "rgba(255,255,255,0.85)" }]}
+                    style={styles.topChipAva}
                   />
                   {/* FRAME: har listener ka apna frame (level / SVIP / admin) - baaki app jaisa.
                       uid se asli level apne aap aata hai (gifter list me level na ho tab bhi frame dikhe). */}
                   <LevelFrame
+                    square
                     uid={u.uid}
                     level={u.level}
                     photo={TOP_CHIP_AVA}
                     style={styles.topChipFrame}
                   />
-                  {u.isGifter && i < 3 && (
+                  {/* TOP tag = gift rank (position nahi) -> SVIP aage ho tab bhi sahi bande par lagta hai */}
+                  {u.giftRank >= 0 && u.giftRank < 3 && (
                     <>
-                      {i === 0 && <Text style={styles.topChipCrown}>👑</Text>}
-                      <View style={[styles.topChipTag, { backgroundColor: SEAT_BADGE[i] }]}>
-                        <Text style={styles.topChipTagTxt}>TOP{i + 1}</Text>
+                      {u.giftRank === 0 && <Text style={styles.topChipCrown}>👑</Text>}
+                      <View style={[styles.topChipTag, { backgroundColor: SEAT_BADGE[u.giftRank] }]}>
+                        <Text style={styles.topChipTagTxt}>TOP{u.giftRank + 1}</Text>
                       </View>
                     </>
                   )}
@@ -390,7 +371,7 @@ export function TopHeader({ currentUid, followBusy, headerFive, hostId, hostImg,
         {!showPk && (
         <View style={styles.weeklyRow}>
           <View style={styles.weeklyTag}>
-            <Ionicons name="stats-chart" size={12} color="#FFD700" />
+            <Ionicons name="stats-chart" size={13} color="#FFD700" />
             <Text style={styles.weeklyTxt}>Weekly Host</Text>
           </View>
           {isHost && <WeeklyMinutesPill startTime={roomStartTime} />}
@@ -410,7 +391,7 @@ export function TopHeader({ currentUid, followBusy, headerFive, hostId, hostImg,
   );
 }
 
-export function BottomControls({ filterId, setFilterModalVisible, amGuest, chatInputRef, chatOpen, handleSendChat, handleShare, insets, isHost, keyboardHeight, matchMini, matchStartRef, matching, myReqPending, onPkButton, openChat, openGiftModal, pendingRequests, pkActive, sendGuestRequest, setEmojiOpen, setGuestSheetVisible, setMatchMini, setMenuVisible, showInvite, showPk }: any) {
+export function BottomControls({ sendQuickRose, filterId, setFilterModalVisible, amGuest, chatInputRef, chatOpen, handleSendChat, handleShare, insets, isHost, keyboardHeight, matchMini, matchStartRef, matching, myReqPending, onPkButton, openChat, openGiftModal, pendingRequests, pkActive, sendGuestRequest, setEmojiOpen, setGuestSheetVisible, setMatchMini, setMenuVisible, showInvite, showPk }: any) {
   return (
     <>
       {/* ================= BOTTOM BAR ================= */}
@@ -447,12 +428,12 @@ export function BottomControls({ filterId, setFilterModalVisible, amGuest, chatI
         ) : (
           <>
             <TouchableOpacity style={styles.chatPill} onPress={openChat} activeOpacity={0.8}>
-              <Ionicons name="chatbubble-outline" size={22} color="#fff" />
+              <Ionicons name="chatbubble-outline" size={20} color="#fff" />
               <Text style={styles.chatPillTxt}>Chat</Text>
             </TouchableOpacity>
 
             <TouchableOpacity style={styles.circleBtn} onPress={handleShare}>
-              <Ionicons name="arrow-redo" size={23} color="#fff" />
+              <Ionicons name="arrow-redo-outline" size={25} color="#fff" />
             </TouchableOpacity>
 
             <TouchableOpacity style={styles.circleBtn} onPress={() => setMenuVisible(true)}>
@@ -519,9 +500,17 @@ export function BottomControls({ filterId, setFilterModalVisible, amGuest, chatI
                 )}
               </>
             ) : (
-              <TouchableOpacity style={styles.giftCircle} onPress={openGiftModal}>
-                <GiftButtonLottie />
-              </TouchableOpacity>
+              <>
+                {/* Tiki jaisa: ek tap = host ko 1 gulab (Rose) */}
+                {!!ROSE?.icon && !!sendQuickRose && (
+                  <TouchableOpacity style={styles.giftCircle} onPress={sendQuickRose} activeOpacity={0.8}>
+                    <Image source={ROSE.icon} style={styles.roseIcon} resizeMode="contain" />
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity style={styles.giftCircle} onPress={openGiftModal}>
+                  <GiftButtonLottie />
+                </TouchableOpacity>
+              </>
             )}
           </>
         )}

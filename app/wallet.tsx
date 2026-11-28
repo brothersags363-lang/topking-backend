@@ -21,6 +21,7 @@ import { scopedBackHandler } from '../utils/scopedBack';
 import { Ionicons } from '@expo/vector-icons';
 import { useIAP, ErrorCode } from 'expo-iap';
 import { useRouter } from '../utils/safeRouter';
+import { useLocalSearchParams } from 'expo-router';
 
 
 import { auth, db } from "./firebaseConfig";
@@ -50,8 +51,11 @@ import {
 export default function WalletScreen() {
 
   const router = useRouter();
+  const params: any = useLocalSearchParams();
 
-  const [activeTab, setActiveTab] = useState('Star');
+  // Tabs (Tiki jaisa): "Gift Stars" (kamai / withdraw) | "Stars" (recharge).
+  // Recharge ke liye /wallet khulta hai to Stars; profile se ?tab=gift aata hai to Gift Stars.
+  const [activeTab, setActiveTab] = useState(params?.tab === 'gift' ? 'Gift' : 'Star');
 
 
   // =========================
@@ -182,98 +186,7 @@ return ()=>unsubscribe();
 
 
 
-useEffect(() => {
-
-const uid = auth.currentUser?.uid;
-
-if (!uid) return;
-
-const q = query(
-collection(
-db,
-"wallets",
-uid,
-"purchaseHistory"
-),
-orderBy("createdAt", "desc"),
-limit(50)
-);
-
-
-const unsubscribe = onSnapshot(
-q,
-(snapshot) => {
-
-const data = snapshot.docs.map(doc => ({
-id: doc.id,
-...doc.data()
-}));
-
-setPurchaseHistory(data);
-
-}
-);
-
-return () => unsubscribe();
-
-}, []);
-
-
-
-useEffect(() => {
-
-const uid = auth.currentUser?.uid;
-
-if (!uid) return;
-
-const q = query(
-collection(
-db,
-"wallets",
-uid,
-"withdrawHistory"
-),
-orderBy("createdAt","desc"),
-limit(50)
-);
-
-const unsubscribe = onSnapshot(
-q,
-(snapshot)=>{
-
-const data = snapshot.docs.map(doc=>({
-id:doc.id,
-...doc.data()
-}));
-
-setWithdrawHistory(data);
-
-}
-);
-
-return ()=>unsubscribe();
-
-},[]);
-
-// Status ka asli source: withdrawals collection (admin yahin Success/Failed karta hai)
-useEffect(() => {
-  const uid = auth.currentUser?.uid;
-  if (!uid) return;
-  const q = query(collection(db, "withdrawals"), where("userId", "==", uid));
-  const unsub = onSnapshot(
-    q,
-    (snap) => {
-      const m: Record<string, string> = {};
-      snap.docs.forEach((d) => {
-        m[d.id] = String((d.data() as any).status || "Pending");
-      });
-      setWdStatusMap(m);
-    },
-    () => {}
-  );
-  return () => unsub();
-}, []);
-
+// (purchase / withdraw history ab History screen (app/walletHistory.tsx) me padhi jaati hai -> yahan faltu reads nahi)
 
 const getLevel = (stars) => {
   if (stars >= 499000) return 50;
@@ -847,386 +760,141 @@ const sendGift = async () => {
 };
 
 
-  return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor="#000" barStyle="light-content" />
-
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}>
-          <Ionicons
-            name="arrow-back"
-            size={28}
-            color="#fff"
-          />
-        </TouchableOpacity>
-
-        <Text style={styles.headerTitle}>
-          Wallet
-        </Text>
-
-        <View style={{ width: 30 }} />
-      </View>
-
-      {/* Balance */}
-      <View style={styles.balanceCard}>
-        
-
-       <Text style={styles.balanceText}>
-  ⭐ {stars} Stars
-</Text>
-
-        <Text style={styles.balanceSub}>
-          Available Balance
-        </Text>
-
-        <TouchableOpacity
-          style={styles.giftBtn}
-          onPress={() => setGiftModal(true)}
-        >
-          <Text style={styles.giftBtnText}>🎁 Gift Stars</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Tabs */}
-      <View style={styles.tabContainer}>
-
-        <TouchableOpacity
-          style={[
-            styles.tabButton,
-            activeTab === 'Star' && styles.activeTab,
-          ]}
-          onPress={() => setActiveTab('Star')}
-        >
-          <Text
-            style={[
-              styles.tabText,
-              activeTab === 'Star' && styles.activeTabText,
-            ]}
-          >
-            Star
-          </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[
-            styles.tabButton,
-            activeTab === 'Withdrawal' && styles.activeTab,
-          ]}
-          onPress={() => setActiveTab('Withdrawal')}
-        >
-          <Text
-            style={[
-              styles.tabText,
-              activeTab === 'Withdrawal' && styles.activeTabText,
-            ]}
-          >
-            Withdrawal
-          </Text>
-        </TouchableOpacity>
-
-      </View>
-
-      {/* Banner */}
-     
-
-
-
-{activeTab === 'Star' ? (
-
-<View style={{ flex: 1 }}>
-
-  <View
-    style={{
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      marginHorizontal: 20,
-      marginTop: 25,
-      marginBottom: 10
-    }}
-  >
-
-    <Text style={styles.sectionTitle}>
-      Recharge Packages
-    </Text>
-
-    <TouchableOpacity
-      onPress={() => setShowHistory(true)}
-    >
-      <Text
-        style={{
-          color: "#FFD700",
-          fontSize: 20,
-          fontWeight: "bold"
-        }}
-      >
-        History
-      </Text>
-    </TouchableOpacity>
-
-  </View>
-
-  <FlatList initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
-    data={packages}
-    keyExtractor={(item, index) => index.toString()}
-    showsVerticalScrollIndicator={false}
-    contentContainerStyle={{ paddingBottom: 40 }}
-    renderItem={({ item }) => (
-
-      <View style={styles.packageCard}>
-
-        <View style={styles.leftSide}>
-
-
-<View style={styles.starCircle}>
-  <Text
-    style={{
-      fontSize: 22,
-      color: getLevelColor(level),
-    }}
-  >
-    ⭐
-  </Text>
-
-
-          </View>
-
-          <View>
-
-            <Text style={styles.starCount}>
-              {item.stars} Stars
-            </Text>
-
-            <Text style={styles.bonusText}>
-              Instant Recharge
-            </Text>
-
-          </View>
-
-        </View>
-
-        <TouchableOpacity
-          style={[styles.buyBtn, buying && { opacity: 0.6 }]}
-          disabled={buying}
-          onPress={() =>
-            buyStars(item.stars, item.price)
-          }
-        >
-          <Text style={styles.buyText}>
-            {buying ? "..." : priceLabel(item.price)}
-          </Text>
-        </TouchableOpacity>
-
-      </View>
-
-    )}
-  />
-
-</View>
-
-) : (
-
-<ScrollView
-  showsVerticalScrollIndicator={false}
-  contentContainerStyle={{ paddingBottom: 80 }}
->
-
-
-
-  <View style={styles.withdrawMainCard}>
-
-    <View style={styles.withdrawRow}>
-
-
-
-
-
-<View>
-    <Text
-      style={{
-        color:"#FFD700",
-        fontSize:22,
-        fontWeight:"bold"
-      }}
-    >
-       ⭐ {receivedStars}
-    </Text>
-
-    <Text
-      style={{
-        color:"#aaa",
-        fontSize:12
-      }}
-    >
-      Gift Stars
-    </Text>
-</View>
-
-
-<Text style={styles.tkText}>
-TK≈ {(receivedStars / 600).toFixed(2)}
-</Text>
-
-
-
-
-
-
-
-
-    </View>
-
-    <Text style={styles.availableText}>
-      Available Balance
-    </Text>
-
-
-<TouchableOpacity
-  style={styles.bigWithdrawBtn}
-  onPress={() => {
-
-    const tk = receivedStars / 600;
-
-    if (tk < 25) {
-
-      alert(
-        `Minimum 25 TK required.\n\nYour Current TK : ${tk.toFixed(2)}`
-      );
-
+  const giftTk = receivedStars / 600;
+  const giftRupee = Math.floor(giftTk * 37);
+  const openWithdraw = () => {
+    if (giftTk < 25) {
+      alert(`Minimum 25 TK required.\n\nYour Current TK : ${giftTk.toFixed(2)}`);
       return;
     }
-
     setWithdrawModal(true);
+  };
 
-  }}
->
+  return (
+    <SafeAreaView style={styles.container}>
+      <StatusBar backgroundColor="#141414" barStyle="light-content" />
 
-
-
-      <Text style={styles.bigWithdrawText}>
-        Withdrawal
-      </Text>
-    </TouchableOpacity>
-
-    <TouchableOpacity
-      style={styles.convertBtn}
-      onPress={() => setConvertModal(true)}
-    >
-      <Text style={styles.convertBtnText}>
-        Convert TK → Stars
-      </Text>
-    </TouchableOpacity>
-
-  </View>
-
-  <View
-    style={{
-      marginHorizontal: 20,
-      marginTop: 30
-    }}
-  >
-
-    <Text
-      style={{
-        color: "#fff",
-        fontSize: 15,
-        fontWeight: "bold",
-        marginBottom: 20
-      }}
-    >
-      Withdrawal Guidelines
-    </Text>
-
-
-    <Text style={styles.guideText}>
-      • 1 TK = Rs 37
-    </Text>
-
-    <Text style={styles.guideText}>
-      • Minimum Withdrawal : 25 TK
-    </Text>
-
-    <Text style={styles.guideText}>
-      • Withdraw once every 7 days.
-    </Text>
-
-    <Text style={styles.guideText}>
-      • Payment processed in 5-7 days.
-    </Text>
-
-    <Text style={styles.guideText}>
-      • Report issues via feedback.
-    </Text>
-
-  </View>
-
-  <Text style={styles.sectionTitle}>
-    Recent Withdrawals
-  </Text>
-
-  {withdrawHistory.map(item => (
-
-    <View
-      key={item.id}
-      style={styles.historyCard}
-    >
-
-      <View>
-
-        <Text style={styles.historyAmount}>
-{item.tk} TK
-</Text>
-
-<Text
-style={{
-color:"#fff",
-marginTop:5
-}}
->
-{item.accountName}
-</Text>
-
-<Text
-style={{
-color:"#888"
-}}
->
-{item.mobileNumber}
-</Text>
-
-
-        <Text style={styles.historyDate}>
-          {item.method === "BANK"
-            ? `Bank A/C ••••${String(item.payout?.accountNumber || "").slice(-4)}`
-            : item.upiId}
-        </Text>
-
+      {/* Header: < Wallet */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => router.back()} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <Ionicons name="chevron-back" size={28} color="#fff" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Wallet</Text>
+        <View style={{ width: 28 }} />
       </View>
 
-      <Text
-        style={
-          (liveStatus(item) === "Completed")
-            ? styles.completed
-            : liveStatus(item) === "Failed"
-            ? { color: "#ff3b30", fontWeight: "bold" }
-            : styles.pending
-        }
-      >
-        {liveStatus(item)}
-      </Text>
+      {/* Tabs: underline wale (Tiki) */}
+      <View style={styles.tabContainer}>
+        {[
+          ['Gift', 'Gift Stars'],
+          ['Star', 'Stars'],
+        ].map(([key, label]) => (
+          <TouchableOpacity key={key} style={styles.tabButton} activeOpacity={0.8} onPress={() => setActiveTab(key)}>
+            <Text style={[styles.tabText, activeTab === key && styles.activeTabText]}>{label}</Text>
+            <View style={[styles.tabLine, activeTab !== key && { backgroundColor: 'transparent' }]} />
+          </TouchableOpacity>
+        ))}
+      </View>
 
-    </View>
+      {activeTab === 'Gift' ? (
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 60 }}>
+          {/* Balance card */}
+          <View style={styles.balCard}>
+            <TouchableOpacity
+              style={styles.historyLink}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              onPress={() => router.push({ pathname: '/walletHistory', params: { mode: 'gift' } } as any)}
+            >
+              <Ionicons name="time-outline" size={17} color="#ccc" />
+              <Text style={styles.historyLinkTxt}>History</Text>
+            </TouchableOpacity>
 
-  ))}
+            <View style={styles.balRow}>
+              <View style={styles.coin}>
+                <Text style={styles.coinTxt}>T</Text>
+              </View>
+              <Text style={styles.balNum}>{receivedStars}</Text>
+              <Text style={styles.balApprox}>≈₹{giftRupee}</Text>
+            </View>
+            <Text style={styles.balLabel}>Account balance  ·  {giftTk.toFixed(2)} TK</Text>
 
-</ScrollView>
+            <TouchableOpacity style={styles.bigYellowBtn} activeOpacity={0.85} onPress={openWithdraw}>
+              <Text style={styles.bigYellowTxt}>Withdraw</Text>
+            </TouchableOpacity>
 
-)}
+            <TouchableOpacity style={styles.convertLink} onPress={() => setConvertModal(true)}>
+              <Text style={styles.convertLinkTxt}>Convert TK → Stars</Text>
+            </TouchableOpacity>
+          </View>
 
-
-   
-
+          {/* Withdrawal rules */}
+          <View style={styles.rules}>
+            <Text style={styles.rulesTitle}>Withdrawal rules</Text>
+            <Text style={styles.ruleTxt}>1. 600 Gift Stars = 1 TK = ₹37</Text>
+            <Text style={styles.ruleTxt}>2. Minimum withdrawal 25 TK (15000 Gift Stars) is required for the cash transaction.</Text>
+            <Text style={styles.ruleTxt}>3. You can only withdraw money once every 7 days.</Text>
+            <Text style={styles.ruleTxt}>4. Payment is processed in 5-7 working days.</Text>
+            <Text style={styles.ruleTxt}>
+              5. If you encounter any other problems, please click{' '}
+              <Text style={styles.ruleLink} onPress={() => router.push('/Feedback' as any)}>feedback</Text> to contact us
+            </Text>
+          </View>
+        </ScrollView>
+      ) : (
+        <FlatList
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          data={packages}
+          keyExtractor={(item, index) => index.toString()}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 40 }}
+          ListHeaderComponent={
+            <>
+              {/* Stars balance card */}
+              <View style={styles.balCard}>
+                <TouchableOpacity
+                  style={styles.historyLink}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  onPress={() => router.push({ pathname: '/walletHistory', params: { mode: 'stars' } } as any)}
+                >
+                  <Ionicons name="time-outline" size={17} color="#ccc" />
+                  <Text style={styles.historyLinkTxt}>History</Text>
+                </TouchableOpacity>
+                <View style={styles.balRow}>
+                  <Text style={{ fontSize: 30, marginRight: 6 }}>⭐</Text>
+                  <Text style={styles.balNum}>{stars}</Text>
+                </View>
+                <Text style={styles.balLabel}>Account balance</Text>
+                <TouchableOpacity style={styles.bigYellowBtn} activeOpacity={0.85} onPress={() => setGiftModal(true)}>
+                  <Text style={styles.bigYellowTxt}>🎁 Gift Stars</Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.sectionTitle}>Recharge Packages</Text>
+            </>
+          }
+          renderItem={({ item }) => (
+            <View style={styles.packageCard}>
+              <View style={styles.leftSide}>
+                <View style={styles.starCircle}>
+                  <Text style={{ fontSize: 22, color: getLevelColor(level) }}>⭐</Text>
+                </View>
+                <View>
+                  <Text style={styles.starCount}>{item.stars} Stars</Text>
+                  <Text style={styles.bonusText}>Instant Recharge</Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                style={[styles.buyBtn, buying && { opacity: 0.6 }]}
+                disabled={buying}
+                onPress={() => buyStars(item.stars, item.price)}
+              >
+                <Text style={styles.buyText}>{buying ? '...' : priceLabel(item.price)}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        />
+      )}
 
 <Modal
 visible={withdrawModal}
@@ -1673,12 +1341,13 @@ const styles = StyleSheet.create({
 
   container: {
     flex: 1,
-    backgroundColor: '#000',
+    backgroundColor: '#141414',
   },
 
   header: {
-    marginTop: 28,
-    paddingHorizontal: 20,
+    marginTop: Platform.OS === 'android' ? 34 : 6,
+    paddingHorizontal: 14,
+    height: 48,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -1686,7 +1355,7 @@ const styles = StyleSheet.create({
 
   headerTitle: {
     color: '#fff',
-    fontSize: 24,
+    fontSize: 18,
     fontWeight: 'bold',
   },
 
@@ -1715,32 +1384,77 @@ const styles = StyleSheet.create({
 
   tabContainer: {
     flexDirection: 'row',
-    marginHorizontal: 20,
-    marginTop: 25,
-    backgroundColor: '#111',
-    borderRadius: 15,
-    padding: 5,
+    marginTop: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#2a2a2a',
   },
 
   tabButton: {
     flex: 1,
-    paddingVertical: 13,
-    borderRadius: 12,
+    paddingTop: 10,
     alignItems: 'center',
   },
 
-  activeTab: {
-    backgroundColor: '#FFD700',
-  },
+  activeTab: {},
 
   tabText: {
-    color: '#888',
-    fontWeight: 'bold',
+    color: '#9a9a9a',
+    fontSize: 16,
+    fontWeight: '500',
   },
 
   activeTabText: {
-    color: '#000',
+    color: '#fff',
+    fontWeight: 'bold',
   },
+
+  tabLine: { width: 24, height: 3, borderRadius: 2, backgroundColor: '#FFE600', marginTop: 8, marginBottom: 6 },
+
+  // ===== Tiki jaisa balance card =====
+  balCard: {
+    backgroundColor: '#262626',
+    marginHorizontal: 16,
+    marginTop: 18,
+    borderRadius: 14,
+    paddingTop: 44,
+    paddingBottom: 28,
+    paddingHorizontal: 30,
+    alignItems: 'center',
+  },
+  historyLink: { position: 'absolute', top: 14, right: 16, flexDirection: 'row', alignItems: 'center' },
+  historyLinkTxt: { color: '#ccc', fontSize: 13, marginLeft: 4 },
+  balRow: { flexDirection: 'row', alignItems: 'center' },
+  coin: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F7A928',
+    borderWidth: 2,
+    borderColor: '#FFD36B',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+  },
+  coinTxt: { color: '#fff', fontWeight: '900', fontSize: 16 },
+  balNum: { color: '#fff', fontSize: 34, fontWeight: 'bold' },
+  balApprox: { color: '#fff', fontSize: 15, marginLeft: 4, marginTop: 8 },
+  balLabel: { color: '#8a8a8a', fontSize: 14, marginTop: 8 },
+  bigYellowBtn: {
+    alignSelf: 'stretch',
+    backgroundColor: '#FFE600',
+    height: 50,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 26,
+  },
+  bigYellowTxt: { color: '#111', fontSize: 17, fontWeight: 'bold' },
+  convertLink: { marginTop: 14 },
+  convertLinkTxt: { color: '#FFE600', fontSize: 13, fontWeight: '600' },
+  rules: { marginHorizontal: 16, marginTop: 28 },
+  rulesTitle: { color: '#fff', fontSize: 17, fontWeight: '600', marginBottom: 12 },
+  ruleTxt: { color: '#9a9a9a', fontSize: 14, lineHeight: 20, marginBottom: 10 },
+  ruleLink: { color: '#D9C51E', textDecorationLine: 'underline' },
 
   banner: {
     backgroundColor: '#151515',

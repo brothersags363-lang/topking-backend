@@ -18,6 +18,9 @@
 //  • Mute      → host mic mute, viewer sound mute.
 
 import { withDeferredMount } from '../components/DeferredScreen';
+import { withSingleLive, useSingleLiveHost } from '../utils/singleLive';
+// @ts-ignore (JS file)
+import { useLive } from '../context/LiveContext';
 import { createLiveSocket } from '../utils/liveSocket';
 import { reportVoiceAbuse } from '../utils/voiceReport';
 import OfficialLiveTools from '../components/live/OfficialLiveTools';
@@ -39,6 +42,7 @@ import { chargeLiveGift } from '../utils/liveGiftApi';
 import { useLiveBanGuard } from '../utils/liveBan';
 import { checkUsername } from '../utils/usernameGate';
 import { useBlockedIds } from '../utils/useBlockedIds';
+import { sortViewers } from '../utils/viewerSort';
 import JoinEntry from '../components/live/JoinEntry';
 import { markJoinPending } from '../components/live/useJoinDelay';
 import { useRoomMusic, MusicSheet } from '../components/live/RoomMusic';
@@ -58,6 +62,9 @@ import { registerTick } from '../components/videolive/tickScheduler';
 import { BackgroundStage, PkPills, GuestTiles, TopHeader, BottomControls } from '../components/videolive/LiveOverlays';
 import { ExitModal, GiftModal, ViewerListModal, RankModal, ProfileCardModal, ChatMenuModal, ReportModal, SettingsModal, SummaryModal, GuestsMenuModals, FilterModal } from '../components/videolive/LiveModals';
 import { PkSheetModal, PkMatchingModal, PkInviteModal } from '../components/videolive/PkModals';
+import { peekHostInfo } from '../components/videolive/hostStats';
+// @ts-ignore (JS file)
+import LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
 
 function VideoLive() {
   const insets = useSafeAreaInsets();
@@ -69,6 +76,10 @@ function VideoLive() {
   // roomId always comes from the list / from livevideostart.tsx.
   const roomId = params?.id ? String(params.id) : null;
   const isHost = String(params?.role || "viewer") === "host";
+  useSingleLiveHost(isHost); // EK ID = EK LIVE
+  const { handOffLive } = useLive();
+  // CHHOTA BOX: engine box ko de diya -> screen band hone par engine / presence mat todo
+  const handedOffRef = useRef(false);
   // Official ne ban lagaya to turant bahar (host = live ban, viewer = entry ban)
   useLiveBanGuard(isHost);
 
@@ -192,6 +203,7 @@ function VideoLive() {
   // ---------- PK ----------
   const [pkListVisible, setPkListVisible] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
+  const [sharePopupVisible, setSharePopupVisible] = useState(false); // feed jaisa share popup
   const [chatOpen, setChatOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<any>(null);
@@ -306,6 +318,14 @@ function VideoLive() {
   );
   const amGuest = !isHost && !!currentUid && !!roomData?.guests?.[currentUid];
   const myGuestEntry: any = amGuest ? roomData.guests[currentUid as string] : null;
+  // EK ID = EK LIVE: screen kisi bhi tarah band ho (back gesture / doosri live khuli) -> guest seat khaali
+  const amGuestRef = useRef(false);
+  amGuestRef.current = amGuest;
+  useEffect(() => () => {
+    if (!amGuestRef.current || !db || !roomId || !currentUid) return;
+    updateDoc(doc(db, "rooms", roomId), { [`guests.${currentUid}`]: deleteField() }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const hostMutedMe = !!myGuestEntry?.hostMuted;
   const guestAgoraIds = new Set<number>(guestList.map((g: any) => Number(g.agoraUid || 0)).filter(Boolean));
   // The HOST's camera uid. remoteUsers can now also hold guests, so remoteUsers[0] is no longer safe.
@@ -364,9 +384,10 @@ function VideoLive() {
     () => Object.values(audienceMap).filter((u: any) => u && u.uid && u.uid !== hostId),
     [audienceMap, hostId]
   );
+  // ORDER: SVIP5 > ... > SVIP1 sabse upar, phir jisne is room me sabse zyada gift bheje (utils/viewerSort.js)
   const audienceSorted = React.useMemo(
-    () => [...audienceArray].sort((a: any, b: any) => Number(b.level || 1) - Number(a.level || 1)),
-    [audienceArray]
+    () => sortViewers(audienceArray, roomData?.roomGifters),
+    [audienceArray, roomData?.roomGifters]
   );
   const topViewers = React.useMemo(() => audienceSorted.slice(0, 3), [audienceSorted]);
   // socket chal raha ho to server ki sahi ginti (200 ki limit nahi, purane presence docs nahi); warna audience list
@@ -396,26 +417,16 @@ function VideoLive() {
     [roomData?.roomGifters]
   );
   const top3Gifters = React.useMemo(() => rankedGifters.slice(0, 3), [rankedGifters]);
-  // Header: always up to 4 people. Gifters first (most stars in front), then the other viewers by level.
+  // Header: max 4 log, viewers list jaisa hi order -> SVIP5 > ... > SVIP1 sabse aage (gift ho ya na ho),
+  // phir sabse zyada gift wale, phir level. TOP1/2/3 tag sirf asli top-3 gifter par (giftRank), jahan bhi wo khada ho.
   const headerFive: any[] = React.useMemo(() => {
-    const seen = new Set<string>();
-    const out: any[] = [];
-    rankedGifters.forEach((g: any) => {
-      // gifter sirf tab dikhe jab abhi room me ho (audience me); gift karke chala gaya to hat jaye,
-      // wapas aaye to apne stars ke hisaab se fir aage dikhne lage
-      if (out.length < 4 && g?.uid && !!audienceMap[g.uid] && !blockedIds.has(g.uid) && !seen.has(g.uid)) {
-        seen.add(g.uid);
-        out.push({ ...g, isGifter: true });
-      }
+    const rank: Record<string, number> = {};
+    rankedGifters.slice(0, 3).forEach((g: any, i: number) => { if (g?.uid) rank[g.uid] = i; });
+    return audienceSorted.slice(0, 4).map((u: any) => {
+      const r = rank[u.uid];
+      return { ...u, isGifter: r !== undefined, giftRank: r !== undefined ? r : -1 };
     });
-    audienceSorted.forEach((u: any) => {
-      if (out.length < 4 && u?.uid && !seen.has(u.uid)) {
-        seen.add(u.uid);
-        out.push({ ...u, isGifter: false });
-      }
-    });
-    return out;
-  }, [rankedGifters, audienceSorted, audienceMap, blockedIds]);
+  }, [rankedGifters, audienceSorted]);
 
   // ---------- guard: no room id at all ----------
   useEffect(() => {
@@ -813,6 +824,10 @@ function VideoLive() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewerCount, roomId, isHost]);
 
+  // socket reconnect par presence dobara likhne ke liye (EK ID = EK LIVE)
+  const presencePayloadRef = useRef<any>(null);
+  const movedAwayRef = useRef(false);
+
   // ---------- JOIN SYSTEM (viewer) ----------
   // Presence doc + "X joined" chat line the first time this user shows up.
   useEffect(() => {
@@ -831,19 +846,19 @@ function VideoLive() {
         const existing = await getDoc(audRef);
         const isFirstJoin = !existing.exists();
 
-        const jobs: Promise<any>[] = [
-          setDoc(audRef, {
-            uid: currentUid,
-            name: currentRealName,
-            username: currentName,
-            img: currentAvatar || STABLE_AVATAR,
-            level: myLevel,
-            verified: myVerified,
-            verifiedColor: normTickColor(myVerifiedColor),
-            joinedAt: Date.now(),
-            online: true,
-          }),
-        ];
+        const payload = {
+          uid: currentUid,
+          name: currentRealName,
+          username: currentName,
+          img: currentAvatar || STABLE_AVATAR,
+          level: myLevel,
+          verified: myVerified,
+          verifiedColor: normTickColor(myVerifiedColor),
+          joinedAt: Date.now(),
+          online: true,
+        };
+        presencePayloadRef.current = payload;
+        const jobs: Promise<any>[] = [setDoc(audRef, payload)];
 
         if (isFirstJoin) {
           jobs.push(
@@ -868,6 +883,8 @@ function VideoLive() {
 
     // Leaving the screen = presence doc removed (viewer count drops).
     return () => {
+      presencePayloadRef.current = null;
+      if (handedOffRef.current) return; // chhote box me live chal raha hai -> audience me naam rehne do
       deleteDoc(audRef).catch(() => {});
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1888,6 +1905,23 @@ function VideoLive() {
         agoraEngineRef.current = engine; // set early so cleanup + tools can always reach it
 
         engine.registerEventHandler({
+          // CAMERA LOCK: host ka camera kisi bhi wajah se ruk jaye (doosre app ne camera liya,
+          // camera atka, error) to app khula ho to turant khud wapas chalu.
+          // state: 0 Stopped, 1 Capturing, 2 Encoding, 3 Failed
+          onLocalVideoStateChanged: (_source: any, state: number) => {
+            if (!isHost) return;
+            camStateRef.current = Number(state);
+            if ((Number(state) === 0 || Number(state) === 3) && AppState.currentState === "active") {
+              setTimeout(() => ensureHostCameraRef.current?.(), 800);
+            }
+          },
+          // BLACK SCREEN WATCHDOG: camera se frame aa rahe hain ya nahi (har ~2 sec Agora batata hai)
+          onLocalVideoStats: (_source: any, stats: any) => {
+            if (!isHost || !stats) return;
+            camStatsSeenRef.current = true;
+            const fps = Math.max(Number(stats.captureFrameRate) || 0, Number(stats.sentFrameRate) || 0, Number(stats.encoderOutputFrameRate) || 0);
+            if (fps > 0) lastFrameAtRef.current = Date.now();
+          },
           // Agora face detection: face dikhte hi time update. Black screen / camera band / face hata -> update nahi hota.
           onFacePositionChanged: (w: number, h: number, rects: any, _dist: any, numFaces: number) => {
             if (!isHost || !(Number(numFaces) > 0)) return;
@@ -2066,7 +2100,7 @@ function VideoLive() {
     return () => {
       mounted = false;
       clearJoinTimer();
-      const eng = agoraEngineRef.current || engine;
+      const eng = handedOffRef.current ? null : (agoraEngineRef.current || engine);
       if (eng) {
         try {
           if (isHost) eng.stopPreview();
@@ -2178,6 +2212,127 @@ function VideoLive() {
     setMicMuted(next);
     if (db && roomId) updateDoc(doc(db, "rooms", roomId), { hostMicMuted: next }).catch(() => {});
   };
+
+  // =====================================================================
+  // CAMERA LOCK SYSTEM: video live me host camera band nahi kar sakta.
+  //  - camera ka koi button nahi (toggleVideo band)
+  //  - camera ruke (doosra app / error) -> turant khud wapas chalu
+  //  - app se bahar gaya (Home / screen lock) -> viewers ko "Host paused the video",
+  //    wapas aate hi camera khud chalu; 2 min se zyada bahar raha -> live apne aap band
+  //  - camera dhak diya / face nahi -> purana 5 min face rule (neeche)
+  // =====================================================================
+  const HOST_AWAY_LIMIT_MS = 2 * 60 * 1000;
+  const ensureHostCameraRef = useRef<any>(null);
+  const camStateRef = useRef<number>(1);          // Agora local video state (0 stop, 1 capture, 2 encode, 3 fail)
+  const camStatsSeenRef = useRef(false);          // is phone par frame stats aate hain ya nahi
+  const lastFrameAtRef = useRef<number>(Date.now()); // aakhri baar camera se frame kab aaya
+  const lastCamResetAtRef = useRef<number>(0);
+  ensureHostCameraRef.current = () => {
+    const engine: any = agoraEngineRef.current;
+    if (!engine || !isHost) return;
+    if (roomDataRef.current?.status === "ended") return;
+    try { engine.enableVideo(); } catch (_) {}
+    try { engine.enableLocalVideo(true); } catch (_) {}
+    try { engine.muteLocalVideoStream(false); } catch (_) {}
+    try { engine.startPreview(); } catch (_) {}
+    try { engine.updateChannelMediaOptions({ publishCameraTrack: true }); } catch (_) {}
+    setVideoOff(false);
+    if (db && roomId && roomDataRef.current?.hostVideoOff) {
+      updateDoc(doc(db, "rooms", roomId), { hostVideoOff: false }).catch(() => {});
+    }
+  };
+
+  useEffect(() => {
+    if (!isHost || !roomId || !db) return;
+    let awayAt = 0;
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st === "background") {
+        if (awayAt) return;
+        awayAt = Date.now();
+        // viewers ko turant pata chale (kaala/atka frame nahi, saaf message)
+        if (roomDataRef.current?.status !== "ended") {
+          updateDoc(doc(db, "rooms", roomId), { hostVideoOff: true, hostAwayAt: Date.now() }).catch(() => {});
+        }
+        return;
+      }
+      if (st !== "active" || !awayAt) return;
+      const away = Date.now() - awayAt;
+      awayAt = 0;
+      if (roomDataRef.current?.status === "ended") return;
+      if (away > HOST_AWAY_LIMIT_MS) {
+        // bahut der camera band raha -> live band
+        updateDoc(doc(db, "rooms", roomId), {
+          status: "ended",
+          endedAt: serverTimestamp(),
+          endReason: "host_camera_off",
+          hostVideoOff: false,
+          pk: deleteField(),
+          pkInvite: deleteField(),
+          guestReq: deleteField(),
+        }).catch(() => {});
+        Alert.alert("Live band ho gayi", "Aap 2 minute se zyada app se bahar rahe (camera band raha), isliye live band kar di gayi.");
+        try { router.replace("/"); } catch (_) {}
+        return;
+      }
+      // wapas aaye -> camera turant chalu (2 baar, Android camera thodi der me milta hai)
+      ensureHostCameraRef.current?.();
+      setTimeout(() => ensureHostCameraRef.current?.(), 1200);
+      showToast("⚠️ Live me camera band nahi kar sakte. App se 2 min se zyada bahar rahe to live band ho jayegi.");
+    });
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHost, roomId]);
+
+  // Galti se camera "off" reh gaya ho (purana version / glitch) -> host ke liye hamesha on
+  useEffect(() => {
+    if (!isHost || !agoraReady) return;
+    if (videoOff || hostVideoOff) {
+      if (AppState.currentState === "active") ensureHostCameraRef.current?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHost, agoraReady, videoOff, hostVideoOff]);
+
+  // =====================================================================
+  // BLACK SCREEN AUTO-RESET: host baitha hai aur kisi wajah se screen kaali ho gayi
+  // (camera atka, frame aane band, face bahut der se nahi dikha) -> har ~2.5 min me check,
+  // gadbad lage to camera EK BAAR band-chalu (reset). Sab theek ho to kuch nahi chhedta
+  // (bina wajah flicker nahi). Face-ban ka timer reset NAHI hota (camera dhakne wale bach na payein).
+  // =====================================================================
+  const hardResetHostCamera = () => {
+    const engine: any = agoraEngineRef.current;
+    if (!engine || !isHost) return;
+    lastCamResetAtRef.current = Date.now();
+    try { engine.stopPreview(); } catch (_) {}
+    try { engine.enableLocalVideo(false); } catch (_) {}
+    setTimeout(() => {
+      if (!agoraEngineRef.current || roomDataRef.current?.status === "ended") return;
+      ensureHostCameraRef.current?.();
+      // camera wapas aane ka mauka do, phir frame-timer taaza
+      lastFrameAtRef.current = Date.now();
+    }, 500);
+  };
+
+  useEffect(() => {
+    if (!isHost || !agoraReady) return;
+    const CHECK_MS = 150000;        // 2.5 min
+    const NO_FRAME_MS = 20000;      // 20 sec se frame nahi
+    const NO_FACE_MS = 2 * 60 * 1000; // 2 min se face nahi (kaali screen me face nahi dikhta)
+    const iv = registerTick("camWatchdog", CHECK_MS, () => {
+      if (AppState.currentState !== "active") return;
+      if (roomDataRef.current?.status === "ended") return;
+      const now = Date.now();
+      if (now - lastCamResetAtRef.current < 120000) return; // 2 min me ek hi reset
+      const stateBad = camStateRef.current === 0 || camStateRef.current === 3;
+      const noFrames = camStatsSeenRef.current && now - lastFrameAtRef.current > NO_FRAME_MS;
+      const noFace = faceCheckOnRef.current && now - lastFaceAtRef.current > NO_FACE_MS;
+      if (stateBad || noFrames || noFace) {
+        __DEV__ && console.log("CAM WATCHDOG RESET", { stateBad, noFrames, noFace });
+        hardResetHostCamera();
+      }
+    });
+    return () => iv();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHost, agoraReady]);
 
   // "Video push / play" → pause & resume the camera stream
   const toggleVideo = () => {
@@ -2379,17 +2534,37 @@ function VideoLive() {
       }).catch(() => {});
       return;
     }
+    if (minimizeToBox()) return;
     doLeaveNow();
   };
 
-  const handleShare = async () => {
-    try {
-      const shareLink = `https://topking-short.vercel.app/live/${roomId}`;
-      await Share.share({ message: `🎥 Join ${hostName}'s Live now!\n${shareLink}` });
-    } catch (e) {
-      __DEV__ && console.log(e);
-    }
-  };
+  // CHHOTA BOX: viewer bahar nikle -> live band nahi, chhota box (host ki video) peeche chalta rahe.
+  // Guest seat par ho / engine nahi -> pehle jaisa poora exit.
+  function minimizeToBox(): boolean {
+    const engine = agoraEngineRef.current;
+    if (isHost || amGuest || !engine || !roomId || movedAwayRef.current || !hostRemoteUid) return false;
+    const ok = handOffLive({
+      roomId,
+      kind: "video",
+      engine,
+      videoUid: hostRemoteUid,
+      hostId,
+      hostName,
+      hostImage: hostImg,
+      roomName: roomData?.title || hostName,
+      reopen: { pathname: "/videolive", params: { id: roomId, role: "viewer" } },
+    });
+    if (!ok) return false;
+    handedOffRef.current = true;
+    agoraEngineRef.current = null;
+    try { flushGiftBatchRef.current?.(); } catch (_) {}
+    setSummary(null);
+    try { (router as any).canGoBack?.() ? router.back() : router.replace("/"); } catch (_) {}
+    return true;
+  }
+
+  // SHARE: For You feed jaisa popup (TopKing Friends + WhatsApp + ...)
+  const handleShare = () => setSharePopupVisible(true);
 
   const openChat = () => {
     if (amMuted && !isMod) {
@@ -2870,6 +3045,7 @@ function VideoLive() {
           followers: Number(u.followersCount || 0),
           following: Number(u.followingCount || 0),
           likes: Number(u.likesCount || u.totalLikes || 0),
+          bio: String(u.bioText || "").trim(), // popup me bio
           familyId: u.familyId || "",
           familyName: u.familyName || "",
           familyLogo: u.familyLogo || "",
@@ -2898,11 +3074,57 @@ function VideoLive() {
 
   const goUserProfile = (u: any) => {
     if (!u?.uid) return;
+    pkReturnRef.current = false; // profile page khul raha hai -> PK list wapas mat kholo
     setProfileCard(null);
     router.push({ pathname: "/userProfile", params: { userId: u.uid, roomId } } as any);
   };
 
   const openProfile = useCallback((u: any) => setProfileCard(u), []);
+
+  // Viewers list: khulte hi "main kisko follow karta hoon" (5 min cache) -> Follow / Following sahi dikhe
+  const followingLoadedAtRef = useRef(0);
+  useEffect(() => {
+    if (!viewerListVisible || Date.now() - followingLoadedAtRef.current < 300000) return;
+    followingLoadedAtRef.current = Date.now();
+    loadFollowing();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewerListVisible]);
+  const followFromList = async (u: any) => {
+    if (!u?.uid || u.uid === currentUid) return false;
+    const ok = await setFollow(u.uid, true);
+    if (ok) {
+      setGuestFollowed((prev) => new Set(prev).add(u.uid));
+      if (u.uid === hostId) setIsFollowing(true);
+    } else showToast("Could not follow right now");
+    return ok;
+  };
+
+  // PK list me kisi host par tap -> list band, popup khule; popup band -> PK list wapas
+  const pkReturnRef = useRef(false);
+  const onPkUserPress = useCallback((r: any) => {
+    if (!r?.hostId) return;
+    const info = peekHostInfo(r.hostId);
+    pkReturnRef.current = true;
+    setPkListVisible(false);
+    setTimeout(() => {
+      setProfileCard({
+        uid: r.hostId,
+        name: info?.name || r.name,
+        img: info?.img || r.img,
+        verified: !!info?.verified,
+        verifiedColor: info?.verifiedColor,
+        live: !r.offline,
+        viewers: r.viewers,
+      });
+    }, 250);
+  }, []);
+  useEffect(() => {
+    if (profileCard || !pkReturnRef.current) return;
+    pkReturnRef.current = false;
+    if (reportTarget) return; // Report khula hai -> PK list upar mat lao
+    const t = setTimeout(() => setPkListVisible(true), 250);
+    return () => clearTimeout(t);
+  }, [profileCard]);
   const openHostCard = () => {
     if (!hostId) return;
     setProfileCard({
@@ -3022,6 +3244,20 @@ function VideoLive() {
       onStatus: (up: boolean) => {
         socketUpRef.current = up;
         setSocketUp(up);
+      },
+      // net/background se socket 2 min+ band raha -> server ne audience se hata diya -> wapas likho
+      onRejoin: () => {
+        const p = presencePayloadRef.current;
+        if (isHost || !p || !db || !currentUid || movedAwayRef.current) return;
+        setDoc(doc(db, "rooms", roomId, "audience", currentUid), { ...p, lastSeen: Date.now() }, { merge: true }).catch(() => {});
+      },
+      // EK ID = EK LIVE: yahi ID doosre phone se doosre live me gayi -> is live se bahar
+      onMoved: () => {
+        if (isHost || movedAwayRef.current) return;
+        movedAwayRef.current = true;
+        presencePayloadRef.current = null;
+        try { Alert.alert("Live", "Aapki ID doosre live me chali gayi, isliye yahan se hata diya gaya."); } catch (_) {}
+        try { (router as any).canGoBack?.() ? router.back() : router.replace("/"); } catch (_) {}
       },
     });
     liveSocketRef.current = rt;
@@ -3498,6 +3734,20 @@ function VideoLive() {
     if (!c) return false;
     return handleSendGiftRef.current?.(c.item, c.qty) === true;
   };
+  // Tiki jaisa bottom bar ka gulab: ek tap = host ko 1 Rose, phir Combo button (aur tap karte raho)
+  const sendQuickRose = () => {
+    const rose: any = gifts.find((g: any) => String(g.id).toLowerCase() === "rose");
+    if (!rose) return;
+    if (!giftUsers.length) {
+      Alert.alert("Gift", "There is nobody to send a gift to right now.");
+      return;
+    }
+    const ok = handleSendGiftRef.current?.(rose, 1);
+    if (ok) {
+      comboItemRef.current = { item: rose, qty: 1 };
+      comboRef.current?.start();
+    }
+  };
   const sendSelectedGift = () => {
     const item = gifts.find((g: any) => String(g.id) === String(giftSelId)) || gifts[0];
     if (!item) return;
@@ -3570,7 +3820,10 @@ function VideoLive() {
       let pkScoreAdd = price;
       try {
         const isPkSide = receiverId === roomDataRef.current?.hostId || receiverId === curPk.opponentHostId;
-        if (curPk.pkId && taps >= 1 && isPkSide && receiverId) {
+        // FIRST BLOOD: DONO side ka apna-apna pehla gift x2. Is side ko mil chuka ho to transaction hi mat chalao.
+        const fbTaken =
+          curPk.firstBonus?.[receiverId] === curPk.pkId || oppRoom?.pk?.firstBonus?.[receiverId] === curPk.pkId;
+        if (curPk.pkId && taps >= 1 && isPkSide && receiverId && !fbTaken) {
           const authId = curPk.opponentRoomId && curPk.opponentRoomId < roomId ? curPk.opponentRoomId : roomId;
           const authRef = doc(db, "rooms", authId);
           const got = await runTransaction(db, async (tx: any) => {
@@ -3992,7 +4245,7 @@ function VideoLive() {
         onTap={comboTap}
       />
 
-      <BottomControls filterId={filterId} setFilterModalVisible={setFilterModalVisible} amGuest={amGuest} chatInputRef={chatInputRef} chatOpen={chatOpen} handleSendChat={handleSendChat} handleShare={handleShare} insets={insets} isHost={isHost} keyboardHeight={keyboardHeight} matchMini={matchMini} matchStartRef={matchStartRef} matching={matching} myReqPending={myReqPending} onPkButton={onPkButton} openChat={openChat} openGiftModal={openGiftModal} pendingRequests={pendingRequests} pkActive={pkActive} sendGuestRequest={sendGuestRequest} setEmojiOpen={setEmojiOpen} setGuestSheetVisible={setGuestSheetVisible} setMatchMini={setMatchMini} setMenuVisible={setMenuVisible} showInvite={showInvite} showPk={showPk} />
+      <BottomControls sendQuickRose={sendQuickRose} filterId={filterId} setFilterModalVisible={setFilterModalVisible} amGuest={amGuest} chatInputRef={chatInputRef} chatOpen={chatOpen} handleSendChat={handleSendChat} handleShare={handleShare} insets={insets} isHost={isHost} keyboardHeight={keyboardHeight} matchMini={matchMini} matchStartRef={matchStartRef} matching={matching} myReqPending={myReqPending} onPkButton={onPkButton} openChat={openChat} openGiftModal={openGiftModal} pendingRequests={pendingRequests} pkActive={pkActive} sendGuestRequest={sendGuestRequest} setEmojiOpen={setEmojiOpen} setGuestSheetVisible={setGuestSheetVisible} setMatchMini={setMatchMini} setMenuVisible={setMenuVisible} showInvite={showInvite} showPk={showPk} />
 
 
       {!chatOpen && keyboardHeight === 0 && (
@@ -4085,7 +4338,7 @@ function VideoLive() {
 
       <GiftModal closeGiftModal={closeGiftModal} giftModalAnim={giftModalAnim} giftModalVisible={giftModalVisible} giftPageIdx={giftPageIdx} giftQty={giftQty} giftSelId={giftSelId} goRecharge={goRecharge} insets={insets} myTotalSpent={myTotalSpent} myWalletLevel={myWalletLevel} sendSelectedGift={sendSelectedGift} setGiftPageIdx={setGiftPageIdx} setGiftQty={setGiftQty} stableSelectGift={stableSelectGift} stars={stars} />
 
-      <ViewerListModal askKick={askKick} audienceArray={audienceArray} audienceSorted={audienceSorted} canModerate={canModerate} chatLocked={chatLocked} deleteAllChats={deleteAllChats} hostId={hostId} hostImg={hostImg} hostName={hostName} isMod={isMod} mods={mods} mutedUsers={mutedUsers} openHostCard={openHostCard} setProfileCard={setProfileCard} setViewerListVisible={setViewerListVisible} toggleChatLock={toggleChatLock} viewerCount={viewerCount} viewerListVisible={viewerListVisible} />
+      <ViewerListModal askKick={askKick} audienceArray={audienceArray} audienceSorted={audienceSorted} canModerate={canModerate} chatLocked={chatLocked} deleteAllChats={deleteAllChats} hostId={hostId} hostImg={hostImg} hostName={hostName} isMod={isMod} mods={mods} mutedUsers={mutedUsers} openHostCard={openHostCard} setProfileCard={setProfileCard} setViewerListVisible={setViewerListVisible} toggleChatLock={toggleChatLock} viewerCount={viewerCount} viewerListVisible={viewerListVisible} roomGifters={roomData?.roomGifters} currentUid={currentUid} iFollowId={iFollowId} followUser={followFromList} />
 
       <RankModal rankVisible={rankVisible} rankedGifters={rankedGifters} setProfileCard={setProfileCard} setRankVisible={setRankVisible} stars={stars} />
 
@@ -4115,7 +4368,7 @@ function VideoLive() {
 
       <FilterModal applyFilter={applyFilter} filterId={filterId} filterModalVisible={filterModalVisible} insets={insets} setFilterModalVisible={setFilterModalVisible} />
 
-      <PkSheetModal friendsList={friendsList} pkCandidates={pkCandidates} pkDuration={pkDuration} pkFriendRows={pkFriendRows} pkFriendsLive={pkFriendsLive} pkListVisible={pkListVisible} pkLoading={pkLoading} pkRecommended={pkRecommended} pkSettingsOpen={pkSettingsOpen} renderPkRow={renderPkRow} setPkDuration={setPkDuration} setPkListVisible={setPkListVisible} setPkSettingsOpen={setPkSettingsOpen} startRandomMatch={startRandomMatch} />
+      <PkSheetModal friendsList={friendsList} pkCandidates={pkCandidates} pkDuration={pkDuration} pkFriendRows={pkFriendRows} pkFriendsLive={pkFriendsLive} pkListVisible={pkListVisible} pkLoading={pkLoading} pkRecommended={pkRecommended} pkSettingsOpen={pkSettingsOpen} renderPkRow={renderPkRow} setPkDuration={setPkDuration} setPkListVisible={setPkListVisible} setPkSettingsOpen={setPkSettingsOpen} startRandomMatch={startRandomMatch} pkBusy={pkBusy} onInvite={sendPkInvite} onUserPress={onPkUserPress} />
 
       <PkMatchingModal cancelMatching={cancelMatching} hostImg={hostImg} isHost={isHost} matchMini={matchMini} matchStartRef={matchStartRef} matching={matching} setMatchMini={setMatchMini} />
 
@@ -4123,10 +4376,18 @@ function VideoLive() {
       {/* Official / Admin: live ke andar hi search + ID/device ban + live band */}
       <OfficialLiveTools roomId={roomId} hostId={hostId} />
 
+      <LiveSharePopup
+        visible={sharePopupVisible}
+        onClose={() => setSharePopupVisible(false)}
+        roomId={roomId}
+        hostName={hostName}
+        kind="video"
+      />
+
     </View>
     </LiveSwipeShell>
   );
 }
 
 // SPEED: tap karte hi page khulta dikhe, bhaari hissa 2 frame baad (components/DeferredScreen.tsx)
-export default withDeferredMount(VideoLive);
+export default withSingleLive(withDeferredMount(VideoLive), '/videolive');

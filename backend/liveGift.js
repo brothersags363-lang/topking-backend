@@ -34,6 +34,15 @@ const MAX_RECEIVERS = 12; // room me max 12 seat (khud ko chhod kar 11 receivers
 const MAX_TOTAL = 2000000;
 const PER_USER_PER_MIN = 90;
 
+// Is ghante ka bucket +unit, aur 24-71 ghante purane bucket delete (map chhota rahe)
+function hourlyBucket(FieldValue, unit) {
+  const key = (ms) => new Date(ms).toISOString().slice(0, 13).replace(/[-T]/g, "");
+  const now = Date.now();
+  const out = { [key(now)]: FieldValue.increment(unit) };
+  for (let h = 24; h < 72; h++) out[key(now - h * 3600000)] = FieldValue.delete();
+  return out;
+}
+
 module.exports = function registerLiveGift(app, { admin, db, verifyUser }) {
   const FieldValue = admin.firestore.FieldValue;
 
@@ -124,10 +133,24 @@ module.exports = function registerLiveGift(app, { admin, db, verifyUser }) {
             {
               earnings: FieldValue.increment(unit),
               receivedStars: FieldValue.increment(unit),
+              // PK list me "24 ghante me mile stars": ghante ka bucket (UTC "YYYYMMDDHH")
+              recvHourly: hourlyBucket(FieldValue, unit),
               updatedAt: FieldValue.serverTimestamp(),
             },
             { merge: true }
           );
+          // Wallet History: "Gift Income - Received gifts from X" (har receiver ke liye ek line)
+          tx.set(db.collection("wallets").doc(id).collection("giftHistory").doc(), {
+            type: "received",
+            source: "live",
+            fromUserId: uid,
+            fromName: me.username || me.name || "User",
+            stars: unit,
+            giftId: String(giftId || ""),
+            taps,
+            roomId: String(roomId || ""),
+            createdAt: FieldValue.serverTimestamp(),
+          });
           if (userSnaps[i].exists) {
             tx.update(receiverUserRefs[i], {
               [`topGifters.${uid}.uid`]: uid,

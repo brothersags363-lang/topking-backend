@@ -12,7 +12,7 @@ export const TOKEN_ENDPOINT = "https://topking-backend.onrender.com/token";
 export const STABLE_AVATAR = "https://avatar.iran.liara.run/public/65";
 // ===== Same as LiveRoom.js: tick sirf jab verified === true; color sirf yellow/white =====
 export const isVerified = (v: any) => v === true || v === "true";
-export const normTickColor = (c: any) => (c === "yellow" ? "yellow" : "white");
+export const normTickColor = (c: any) => (c === "yellow" ? "yellow" : c === "blue" ? "blue" : "white");
 export const cleanVerified = (o: any) => {
   if (!o) return o;
   const ok = isVerified(o.verified);

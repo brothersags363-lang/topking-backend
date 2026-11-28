@@ -41,7 +41,7 @@ const fetchInfo = (uid) => {
       const info = {
         face: isFaceVerified(d),
         verified: d?.verified === true,
-        color: d?.verifiedColor === "yellow" ? "yellow" : "white",
+        color: d?.verifiedColor === "yellow" ? "yellow" : d?.verifiedColor === "blue" ? "blue" : "white",
         t: Date.now(),
       };
       cache.set(uid, info);
@@ -99,7 +99,7 @@ function UserTick({
       <MaterialCommunityIcons
         name="check-decagram"
         size={size}
-        color={whiteColor}
+        color={color === "blue" ? "#2FB8FF" : whiteColor /* blue = Creator tick (category verify) */}
         style={[{ marginLeft: 4 }, style]}
       />
     );
