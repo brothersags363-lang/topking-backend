@@ -18,6 +18,7 @@
 //  • Mute      → host mic mute, viewer sound mute.
 
 import { withDeferredMount } from '../components/DeferredScreen';
+import TCoin from '../components/TCoin';
 import { withSingleLive, useSingleLiveHost } from '../utils/singleLive';
 // @ts-ignore (JS file)
 import { useLive } from '../context/LiveContext';
@@ -135,7 +136,7 @@ function VideoLive() {
   useEffect(() => {
     const hid = roomData?.hostId;
     if (hid && hid !== currentUid && blockedIds.has(hid)) {
-      try { alert("Ye live aapke liye available nahi hai"); } catch (_) {}
+      try { alert("This live is not available for you"); } catch (_) {}
       router.back();
     }
   }, [roomData?.hostId, blockedIds]);
@@ -839,7 +840,7 @@ function VideoLive() {
       try {
         // USERNAME GATE: username ke bina viewer entry nahi
         if (!(await checkUsername())) {
-          Alert.alert("Username zaruri hai", "Live me aane ke liye pehle Edit Profile me apna username set karo.");
+          Alert.alert("Username required", "Set your username in Edit Profile before joining a live.");
           try { (router as any).canGoBack?.() ? router.back() : router.replace("/"); } catch (_) {}
           return;
         }
@@ -2270,14 +2271,14 @@ function VideoLive() {
           pkInvite: deleteField(),
           guestReq: deleteField(),
         }).catch(() => {});
-        Alert.alert("Live band ho gayi", "Aap 2 minute se zyada app se bahar rahe (camera band raha), isliye live band kar di gayi.");
+        Alert.alert("Live ended", "You were away from the app for more than 2 minutes (camera was off), so the live was ended.");
         try { router.replace("/"); } catch (_) {}
         return;
       }
       // wapas aaye -> camera turant chalu (2 baar, Android camera thodi der me milta hai)
       ensureHostCameraRef.current?.();
       setTimeout(() => ensureHostCameraRef.current?.(), 1200);
-      showToast("⚠️ Live me camera band nahi kar sakte. App se 2 min se zyada bahar rahe to live band ho jayegi.");
+      showToast("⚠️ You can't turn off the camera during a live. If you stay away from the app for more than 2 minutes, the live will end.");
     });
     return () => sub.remove();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2486,7 +2487,7 @@ function VideoLive() {
       if (idle < NO_FACE_LIMIT_MS) {
         if (!faceWarnedRef.current) {
           faceWarnedRef.current = true;
-          showToast("⚠️ Face nahi dikh raha! 1 minute me live band ho jayegi");
+          showToast("⚠️ Face not visible! The live will end in 1 minute");
         }
         return;
       }
@@ -3256,7 +3257,7 @@ function VideoLive() {
         if (isHost || movedAwayRef.current) return;
         movedAwayRef.current = true;
         presencePayloadRef.current = null;
-        try { Alert.alert("Live", "Aapki ID doosre live me chali gayi, isliye yahan se hata diya gaya."); } catch (_) {}
+        try { Alert.alert("Live", "Your ID joined another live, so you were removed from here."); } catch (_) {}
         try { (router as any).canGoBack?.() ? router.back() : router.replace("/"); } catch (_) {}
       },
     });
@@ -3302,7 +3303,7 @@ function VideoLive() {
       .then((sn) => {
         if (alive && sn.exists() && !kickedHandledRef.current) {
           kickedHandledRef.current = true;
-          Alert.alert("Blocked", "Host ne aapko is live se block kiya hai.");
+          Alert.alert("Blocked", "The host has blocked you from this live.");
           router.back();
         }
       })
@@ -3348,7 +3349,7 @@ function VideoLive() {
       }
     } catch (e) {
       __DEV__ && console.log("KICK ERROR:", e);
-      showToast("Kick nahi hua, dobara try karo");
+      showToast("Could not kick, please try again");
     }
     setKickDlg(false);
     setProfileCard(null);
@@ -3395,7 +3396,7 @@ function VideoLive() {
       setChatMessages((prev: any[]) =>
         prev.some((m: any) => m.id === c.id) ? prev : [...prev, c].sort((x: any, y: any) => Number(x.createdAt || 0) - Number(y.createdAt || 0))
       );
-      showToast("Comment delete nahi hua");
+      showToast("Could not delete the comment");
     }
   };
   const startReply = (c: any) => {
@@ -3581,7 +3582,7 @@ function VideoLive() {
     const available = stars - pendingSpendRef.current - inflightSpendRef.current;
     if (unitPrice > 0) qty = Math.min(qty, Math.floor(available / unitPrice)); // jitne afford ho utne hi
     if (qty < 1) {
-      Alert.alert("Gift", "Not enough stars");
+      Alert.alert("Gift", "Not enough T coins");
       return false;
     }
     const price = unitPrice * qty;
@@ -3680,7 +3681,7 @@ function VideoLive() {
         flushGiftBatchRef.current?.();
       }, GIFT_WRITE_GAP - sinceWrite);
     }
-    if (qty < wantedQty) Alert.alert("Gift", "Not enough stars");
+    if (qty < wantedQty) Alert.alert("Gift", "Not enough T coins");
     return true;
   };
 
@@ -3856,7 +3857,7 @@ function VideoLive() {
       console.warn("GIFT CHARGE FAILED:", e?.code, e?.status, e?.message);
       inflightSpendRef.current = Math.max(0, inflightSpendRef.current - price);
       giftPendingStore.set(pendingSpendRef.current);
-      showToast(e?.code === "NO_STARS" ? "Not enough stars" : "⚠️ Gift nahi gaya (server), dobara try karo");
+      showToast(e?.code === "NO_STARS" ? "Not enough T coins" : "⚠️ Gift failed (server), please try again");
       return;
     }
 
@@ -3869,7 +3870,7 @@ function VideoLive() {
     console.warn("GIFT ROOM WRITE FAILED:", e?.code, e?.message);
       inflightSpendRef.current = Math.max(0, inflightSpendRef.current - price);
       giftPendingStore.set(pendingSpendRef.current);
-      showToast("⚠️ Gift nahi gaya (room), dobara try karo");
+      showToast("⚠️ Gift failed (room), please try again");
       return;
     }
 
@@ -4062,7 +4063,7 @@ function VideoLive() {
               <Text style={[styles.pkListStat, { marginLeft: 0, marginRight: 10, color: "#2ee6a6", fontWeight: "700" }]}>Online</Text>
               <Ionicons name="people" size={11} color="#9aa0b4" />
               <Text style={styles.pkListStat}>{fmtK(item.viewers)}</Text>
-              <Ionicons name="star" size={11} color="#FFC107" style={{ marginLeft: 12 }} />
+              <TCoin size={11} style={{ marginLeft: 12 }} />
               <Text style={styles.pkListStat}>{fmtK(item.stars)}</Text>
             </View>
           )}

@@ -50,7 +50,7 @@ export default function DraftsScreen() {
   }, [router]);
 
   const onDelete = useCallback((d: any) => {
-    Alert.alert('Delete draft?', 'Ye draft hamesha ke liye hat jayega.', [
+    Alert.alert('Delete draft?', 'This draft will be permanently deleted.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -79,7 +79,7 @@ export default function DraftsScreen() {
         columnWrapperStyle={{ gap: GAP }}
         contentContainerStyle={{ gap: GAP, paddingBottom: insets.bottom + 20 }}
         renderItem={({ item }) => <DraftCell item={item} onOpen={onOpen} onDelete={onDelete} />}
-        ListEmptyComponent={<Text style={styles.empty}>Koi draft nahi hai.</Text>}
+        ListEmptyComponent={<Text style={styles.empty}>No drafts.</Text>}
       />
     </View>
   );

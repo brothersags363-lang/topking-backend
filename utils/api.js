@@ -14,7 +14,7 @@ export function fetchT(url, options = {}, ms = 25000) {
   return fetch(url, { ...options, signal: ctrl ? ctrl.signal : options.signal })
     .catch((e) => {
       if (e && e.name === "AbortError") {
-        const err = new Error("Server jawab nahi de raha. Thodi der baad dobara try karo.");
+        const err = new Error("The server is not responding. Please try again later.");
         err.code = "TIMEOUT";
         throw err;
       }
@@ -101,7 +101,7 @@ export async function uploadDpToR2(fileUri) {
   const user = auth.currentUser;
   if (!user) {
     const e = new Error("Please login first");
-    e.userMessage = "Please login dobara karo.";
+    e.userMessage = "Please log in again.";
     throw e;
   }
 
@@ -139,8 +139,8 @@ export async function uploadDpToR2(fileUri) {
     const e = new Error("DP upload network error");
     e.userMessage =
       err && err.message === "DP_TIMEOUT"
-        ? "Server jawab nahi de raha. Thodi der baad dobara try karo."
-        : "Internet check karo, photo upload nahi hui.";
+        ? "The server is not responding. Please try again later."
+        : "Check your internet, the photo was not uploaded.";
     throw e;
   } finally {
     clearTimeout(timer);
@@ -159,8 +159,8 @@ export async function uploadDpToR2(fileUri) {
     e.status = up.status;
     e.userMessage =
       up.status === 429
-        ? "Thodi der baad dobara try karo."
-        : (data && data.error) || "Photo upload nahi hui, dobara try karo.";
+        ? "Please try again later."
+        : (data && data.error) || "Photo not uploaded, please try again.";
     throw e;
   }
 

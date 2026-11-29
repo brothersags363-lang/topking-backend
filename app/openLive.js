@@ -21,7 +21,7 @@ export default function OpenLive() {
         if (cancelled) return;
 
         if (!snap || !snap.exists()) {
-          Alert.alert("Live", "Ye live ab available nahi hai.");
+          Alert.alert("Live", "This live is no longer available.");
           router.replace("/");
           return;
         }
@@ -29,7 +29,7 @@ export default function OpenLive() {
         const data = snap.data() || {};
         const status = String(data.status || "").toLowerCase();
         if (status === "ended" || status === "closed" || status === "inactive") {
-          Alert.alert("Live", "Ye live khatam ho chuki hai.");
+          Alert.alert("Live", "This live has ended.");
           router.replace("/");
           return;
         }

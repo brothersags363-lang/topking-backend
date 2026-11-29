@@ -81,7 +81,7 @@ export default function CreatorCategoryScreen() {
       setPicked(null);
       setCongrats(true);
     } catch (e: any) {
-      Alert.alert('Category', e?.message || 'Save nahi hua, dobara try karo');
+      Alert.alert('Category', e?.message || 'Could not save, please try again');
     } finally {
       setSaving(false);
     }
@@ -90,10 +90,10 @@ export default function CreatorCategoryScreen() {
   const statusLine = useMemo(() => {
     if (!saved || changed) return null;
     if (user?.categoryVerified === true)
-      return { color: '#2EE6A6', icon: 'checkmark-circle', text: 'Verified - aapke profile par official badge laga hai' };
-    if (status === 'pending') return { color: '#FFC94D', icon: 'time', text: 'Admin review me hai - achha content banate raho' };
+      return { color: '#2EE6A6', icon: 'checkmark-circle', text: 'Verified - an official badge is on your profile' };
+    if (status === 'pending') return { color: '#FFC94D', icon: 'time', text: 'Under admin review - keep making good content' };
     if (status === 'rejected')
-      return { color: '#FF6B6B', icon: 'close-circle', text: `Approve nahi hua: ${user?.categoryNote || 'content category se match nahi karta'}` };
+      return { color: '#FF6B6B', icon: 'close-circle', text: `Not approved: ${user?.categoryNote || 'content does not match the category'}` };
     return null;
   }, [saved, changed, status, user?.categoryVerified, user?.categoryNote]);
 
@@ -130,13 +130,12 @@ export default function CreatorCategoryScreen() {
               // WHITE tick ke bina band
               <View style={[st.catCard, st.lockCard]}>
                 <Ionicons name="lock-closed" size={22} color={YELLOW} />
-                <Text style={st.lockTitle}>Pehle White tick lo</Text>
+                <Text style={st.lockTitle}>Get the White tick first</Text>
                 <Text style={st.lockTxt}>
-                  White tick milne ke baad hi aap apni creator category chun sakte ho. Tick ke liye Creator Verification
-                  ke steps pure karo.
+                  You can choose your creator category only after getting the White tick. Complete the Creator Verification steps to get the tick.
                 </Text>
                 <TouchableOpacity style={st.lockBtn} onPress={() => router.push('/creator-verification' as any)}>
-                  <Text style={st.lockBtnTxt}>Tick kaise milega</Text>
+                  <Text style={st.lockBtnTxt}>How to get the tick</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -154,8 +153,7 @@ export default function CreatorCategoryScreen() {
                 <Ionicons name="help-circle-outline" size={14} color="#888" style={{ marginLeft: 4 }} />
               </View>
               <Text style={st.rulesTxt}>
-                Apni category chuno aur Save karo. Hamari team aapke videos dekhegi - jab aapke 60% se zyada videos is
-                category se match karenge, aapke profile par official category badge lag jayega.
+                Choose your category and tap Save. Our team will review your videos - when more than 60% of your videos match this category, an official category badge will be added to your profile.
               </Text>
             </View>
 
@@ -210,7 +208,7 @@ export default function CreatorCategoryScreen() {
           </View>
           <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
             <Text style={st.sheetHelp}>
-              Wo category chuno jo aapke videos se sabse zyada match karti ho. Galat category chunne par badge nahi milega.
+              Choose the category that best matches your videos. You won't get the badge if you choose the wrong category.
             </Text>
             <TouchableOpacity
               style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10 }}
@@ -269,8 +267,7 @@ export default function CreatorCategoryScreen() {
               <Text style={st.cNext}>Next</Text>
             </View>
             <Text style={st.cTxt}>
-              Congratulations! Aapne category verification ka pehla step pura kar liya. Is category ke aur achhe videos
-              banao - admin review ke baad aapko official badge milega jisse zyada traffic aayega.
+              Congratulations! You have completed the first step of category verification. Make more good videos in this category - after admin review you will get an official badge that brings more traffic.
             </Text>
             <TouchableOpacity style={st.cOk} onPress={() => setCongrats(false)}>
               <Text style={st.cOkTxt}>OK</Text>

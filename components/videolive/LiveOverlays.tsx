@@ -1,5 +1,6 @@
 // @ts-nocheck
 import React from 'react';
+import TCoin from '../TCoin';
 import { View, Text, StyleSheet, TouchableOpacity, Image, Platform, KeyboardAvoidingView, Animated } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import LevelFrame from '../../components/LevelFrame';
@@ -76,14 +77,14 @@ export function BackgroundStage({ camFrontRef, hostImg, hostRemoteUid, hostVideo
             </Animated.View>
             <View pointerEvents="none" style={[styles.pkScoreWrap, { left: 4 }]}>
               <View style={styles.pkStarBox}>
-                <Ionicons name="star" size={11} color="#1E8CFF" />
+                <TCoin size={11} />
               </View>
               <Text style={styles.pkScoreTxt}>{shownMy}</Text>
             </View>
             <View pointerEvents="none" style={[styles.pkScoreWrap, { right: 4 }]}>
               <Text style={styles.pkScoreTxt}>{shownOpp}</Text>
               <View style={styles.pkStarBox}>
-                <Ionicons name="star" size={11} color="#FF2D75" />
+                <TCoin size={11} />
               </View>
             </View>
             {/* gift par beech se roshni ki chingariyan */}

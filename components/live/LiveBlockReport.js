@@ -105,7 +105,7 @@ export function confirmBlockFromLive(target, onDone) {
   const t = pick(target);
   Alert.alert(
     "Block user",
-    `${t.name ? "@" + t.name : "Is user"} ko block karein? Uski live aur messages aapko nahi dikhenge.`,
+    `Block ${t.name ? "@" + t.name : "this user"}? You won't see their lives and messages.`,
     [
       { text: "Cancel", style: "cancel" },
       {
@@ -115,11 +115,11 @@ export function confirmBlockFromLive(target, onDone) {
           try {
             const ok = await blockUserFromLive(target);
             if (ok) {
-              Alert.alert("Blocked", "User block ho gaya.");
+              Alert.alert("Blocked", "User blocked.");
               onDone && onDone();
             }
           } catch (e) {
-            Alert.alert("Block", "Block nahi ho paya. Dobara try karein.");
+            Alert.alert("Block", "Could not block. Please try again.");
           }
         },
       },
@@ -170,10 +170,10 @@ export default function LiveBlockReport({
     setReasonOpen(false);
     try {
       await reportUserFromLive({ target, reason, roomId, hostId });
-      Alert.alert("Thanks", "Report bhej di gayi. Hamari team review karegi.");
+      Alert.alert("Thanks", "Report sent. Our team will review it.");
       onDone && onDone();
     } catch (e) {
-      Alert.alert("Report", "Report nahi gayi. Dobara try karein.");
+      Alert.alert("Report", "Could not send the report. Please try again.");
     }
   };
 

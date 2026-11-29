@@ -103,7 +103,7 @@ export default function AvatarPendantScreen() {
       setAdminFrameLocal(u.uid, specFromPrefs(prefs));
       setSaved(key);
     } catch {
-      Alert.alert('Error', 'Save nahi ho paya, dobara try karo.');
+      Alert.alert('Error', 'Could not save, please try again.');
     } finally {
       setSaving(false);
     }
@@ -209,10 +209,10 @@ export default function AvatarPendantScreen() {
               </TouchableOpacity>
               <Text style={s.note}>
                 {whiteTick
-                  ? 'Fresh Angel aur Senior Angel unlocked - baaki pendants jaldi aayenge'
+                  ? 'Fresh Angel and Senior Angel unlocked - more pendants coming soon'
                   : verified
-                  ? 'Fresh Angel unlocked - Senior Angel white tick milne par khulega'
-                  : 'Account verify karo, Fresh Angel pendant khul jayega'}
+                  ? 'Fresh Angel unlocked - Senior Angel unlocks with the white tick'
+                  : 'Verify your account to unlock the Fresh Angel pendant'}
               </Text>
             </View>
           </>

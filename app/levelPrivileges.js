@@ -137,7 +137,7 @@ export default function LevelPrivileges() {
   const goUpgrade = () => { try { router.push('/wallet'); } catch (e) {} };
   const openSvip = (n) => { try { router.push({ pathname: '/svip', params: { n: String(n || 1) } }); } catch (e) {} };
   const showHelp = () =>
-    Alert.alert('Level kaise badhta hai?', 'Gifts / stars kharch karne par aapka level badhta hai. Level badhne par naye privileges unlock hote hain.');
+    Alert.alert('How does the level increase?', 'Your level increases when you spend gifts / stars. New privileges unlock as your level goes up.');
 
   return (
     <View style={s.screen}>

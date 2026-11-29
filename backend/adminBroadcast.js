@@ -121,19 +121,19 @@ module.exports = function mountAdminBroadcast({ app, db, admin, verifyUser, requ
       const imageUrl = String(b.imageUrl || "");
 
       if (!uid || uid.length > 128 || uid.includes("/")) {
-        return res.status(400).json({ success: false, error: "User choose karo" });
+        return res.status(400).json({ success: false, error: "Choose a user" });
       }
       if (!Number.isFinite(amount) || amount <= 0 || amount > 10000000) {
-        return res.status(400).json({ success: false, error: "Sahi amount likho" });
+        return res.status(400).json({ success: false, error: "Enter a valid amount" });
       }
       if (!isOurImage(imageUrl)) {
-        return res.status(400).json({ success: false, error: "Payment screenshot upload karo" });
+        return res.status(400).json({ success: false, error: "Upload the payment screenshot" });
       }
 
       const userRef = db.collection("users").doc(uid);
       const userSnap = await userRef.get();
       if (!userSnap.exists) {
-        return res.status(404).json({ success: false, error: "User nahi mila" });
+        return res.status(404).json({ success: false, error: "User not found" });
       }
 
       const proofRef = userRef.collection("paymentProofs").doc();
@@ -168,8 +168,8 @@ module.exports = function mountAdminBroadcast({ app, db, admin, verifyUser, requ
       if (typeof token === "string" && token.length > 0 && token.length < 5000) {
         const amt = Number(amount).toLocaleString("en-IN");
         const msg = baseMessage({
-          title: "💰 Payment bhej diya gaya",
-          body: "₹" + amt + " aapko bheja gaya hai. Details dekhne ke liye tap karein.",
+          title: "💰 Payment sent",
+          body: "₹" + amt + " has been sent to you. Tap to see the details.",
           data: toData({ type: "payment", proofId: proofRef.id }),
           channelId: "activity",
           tag: "payment_" + proofRef.id,
@@ -190,15 +190,15 @@ module.exports = function mountAdminBroadcast({ app, db, admin, verifyUser, requ
   app.post("/admin/send-announcement", limiter, verifyUser, requireAdminDoc, async (req, res) => {
     try {
       const b = req.body || {};
-      const title = clip(b.title, 80) || "Ghoshna";
+      const title = clip(b.title, 80) || "Announcement";
       const text = clip(b.text, 2000);
       const imageUrl = String(b.imageUrl || "");
 
       if (!text && !imageUrl) {
-        return res.status(400).json({ success: false, error: "Ghoshna likho ya photo lagao" });
+        return res.status(400).json({ success: false, error: "Write an announcement or add a photo" });
       }
       if (imageUrl && !isOurImage(imageUrl)) {
-        return res.status(400).json({ success: false, error: "Photo galat hai, dobara upload karo" });
+        return res.status(400).json({ success: false, error: "Invalid photo, please upload again" });
       }
 
       const ref = db.collection("announcements").doc();
@@ -216,7 +216,7 @@ module.exports = function mountAdminBroadcast({ app, db, admin, verifyUser, requ
       // Sabhi users ke tokens, page-by-page (memory halki rahe)
       const message = baseMessage({
         title: "📢 " + title,
-        body: oneLine(text, 140) || "Nayi ghoshna - dekhne ke liye tap karein",
+        body: oneLine(text, 140) || "New announcement - tap to view",
         data: toData({ type: "announcement", announcementId: ref.id }),
         channelId: "activity",
         tag: "announcement_" + ref.id,

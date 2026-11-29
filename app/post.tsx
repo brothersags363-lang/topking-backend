@@ -294,7 +294,7 @@ useEffect(() => {
       return;
     }
     if (Platform.OS !== 'android') {
-      Alert.alert('Save on device', 'Ye option abhi sirf Android par hai.');
+      Alert.alert('Save on device', 'This option is only available on Android for now.');
       return;
     }
     const dir = (await getSaveFolder()) || (await pickSaveFolder());
@@ -319,11 +319,11 @@ useEffect(() => {
     try {
       if (draftId) await deleteDraft(draftId);
       await saveDraft(allParams, caption);
-      Alert.alert('Drafts', 'Draft save ho gaya. Camera par "Drafts" se dobara khol sakte ho.');
+      Alert.alert('Drafts', 'Draft saved. You can open it again from "Drafts" on the camera.');
       try { if (router.canDismiss()) router.dismissAll(); } catch (_) {}
       router.replace(REELS_HOME_ROUTE);
     } catch (e: any) {
-      Alert.alert('Drafts', e?.message || 'Draft save nahi hua.');
+      Alert.alert('Drafts', e?.message || 'Could not save the draft.');
     } finally {
       setSavingDraft(false);
     }
@@ -435,11 +435,11 @@ useEffect(() => {
     const user = auth.currentUser;
 
     if (!user) {
-      Alert.alert('Error', 'Pehle login karein');
+      Alert.alert('Error', 'Please log in first');
       return;
     }
     if (!videoUri) {
-      Alert.alert('Error', 'Video select karo');
+      Alert.alert('Error', 'Select a video');
       return;
     }
 
@@ -500,7 +500,7 @@ useEffect(() => {
       router.replace(REELS_HOME_ROUTE);
     } catch (error) {
       console.log("Post start error:", error);
-      Alert.alert('Error', error.message || 'Kuch galat ho gaya, dobara try karein.');
+      Alert.alert('Error', error.message || 'Something went wrong, please try again.');
     }
   };
 
@@ -758,8 +758,8 @@ useEffect(() => {
             <View style={styles.modalContent}>
               <Text style={styles.modalTitle}>Who can see this video</Text>
               {[
-                { v: 'public', t: 'Public', d: 'Sab log dekh sakte hain', i: 'earth-outline' },
-                { v: 'private', t: 'Only me', d: 'Sirf aap dekh sakte ho', i: 'lock-closed-outline' },
+                { v: 'public', t: 'Public', d: 'Everyone can see', i: 'earth-outline' },
+                { v: 'private', t: 'Only me', d: 'Only you can see', i: 'lock-closed-outline' },
               ].map((o) => (
                 <TouchableOpacity
                   key={o.v}

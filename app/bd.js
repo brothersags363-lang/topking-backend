@@ -84,7 +84,7 @@ export default function BDPage() {
     } catch (e) {
       const msg = String(e?.message || "");
       if (/BD access|403|Forbidden/i.test(msg)) setDenied(true);
-      else Alert.alert("Error", msg || "Agencies load nahi hui");
+      else Alert.alert("Error", msg || "Could not load agencies");
     } finally {
       setLoading(false);
     }
@@ -162,7 +162,7 @@ export default function BDPage() {
       setEditing(null);
       load();
     } catch (e) {
-      Alert.alert("Error", e.message || "Save nahi hua");
+      Alert.alert("Error", e.message || "Could not save");
     } finally {
       setBusy(false);
     }
@@ -182,8 +182,8 @@ export default function BDPage() {
 
   const remove = (item) =>
     Alert.alert(
-      "Agency delete karni hai?",
-      "Agency, uska owner access aur saare hosts agency se hat jayenge. Ye wapas nahi hoga.",
+      "Delete the agency?",
+      "The agency, its owner access and all hosts will be removed. This cannot be undone.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -194,7 +194,7 @@ export default function BDPage() {
               await callApi("/bd/delete-agency", { agencyId: item.id });
               load();
             } catch (e) {
-              Alert.alert("Error", e.message || "Delete nahi hui");
+              Alert.alert("Error", e.message || "Could not delete");
             }
           },
         },
@@ -209,7 +209,7 @@ export default function BDPage() {
       const res = await callApi("/bd/agency-hosts", { agencyId: item.id });
       setHosts(res.hosts || []);
     } catch (e) {
-      Alert.alert("Error", e.message || "Hosts load nahi hue");
+      Alert.alert("Error", e.message || "Could not load hosts");
     } finally {
       setHostsLoading(false);
     }
@@ -256,7 +256,7 @@ export default function BDPage() {
       <FlatList initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
         data={filtered}
         keyExtractor={(i) => i.id}
-        ListEmptyComponent={<Text style={styles.empty}>Abhi koi agency nahi hai</Text>}
+        ListEmptyComponent={<Text style={styles.empty}>No agencies yet</Text>}
         renderItem={({ item }) => (
           <View style={styles.card}>
             <Image source={{ uri: item.logo || PLACEHOLDER }} style={styles.logo} />
@@ -362,7 +362,7 @@ export default function BDPage() {
               windowSize={7}
               data={withdrawals}
               keyExtractor={(w) => w.id}
-              ListEmptyComponent={<Text style={styles.empty}>Abhi kisi agency ne withdrawal nahi kiya</Text>}
+              ListEmptyComponent={<Text style={styles.empty}>No agency has made a withdrawal yet</Text>}
               renderItem={({ item }) => (
                 <View style={styles.wRow}>
                   <Text style={styles.name}>🏢 {item.agencyName || "Agency"}</Text>
@@ -411,7 +411,7 @@ export default function BDPage() {
                 {hostsLoading ? (
                   <ActivityIndicator color="#FFD700" />
                 ) : hosts.length === 0 ? (
-                  <Text style={styles.info}>Abhi koi host nahi hai</Text>
+                  <Text style={styles.info}>No hosts yet</Text>
                 ) : (
                   <FlatList initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
                     data={hosts}

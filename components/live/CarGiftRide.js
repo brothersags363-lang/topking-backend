@@ -89,7 +89,7 @@ const CarGiftRide = forwardRef(function CarGiftRide({ top }, ref) {
   if (g.type === 'camera') {
     return <CameraShot key={cur._k} data={cur} top={top} onDone={onDone} />;
   }
-  const to = cur.receiverName ? `${cur.receiverName} ko ` : '';
+  const to = cur.receiverName ? ` to ${cur.receiverName}` : '';
   return (
     <RideEntry
       key={cur._k}
@@ -97,7 +97,7 @@ const CarGiftRide = forwardRef(function CarGiftRide({ top }, ref) {
       top={top}
       tier={30}
       source={g.img}
-      subText={`${to}${cur.giftName || g.name} bheji`}
+      subText={`sent ${cur.giftName || g.name}${to}`}
       data={{
         _k: cur._k,
         senderName: cur.senderName,

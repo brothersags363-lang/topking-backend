@@ -20,6 +20,7 @@ import { scopedBackHandler } from "../utils/scopedBack";
 import { useRouter } from "../utils/safeRouter";
 
 import { auth, db } from "./firebaseConfig";
+import { agencyFrameRecheck } from "../components/adminFrames";
 
 import {
 doc,
@@ -498,6 +499,9 @@ const addHost = async () => {
         totalMembers: increment(1),
       }
     );
+
+    // 10 host pure hue to agency owner ko agency frame turant
+    agencyFrameRecheck(agency.id);
 
     // Screen refresh
     loadAgency();

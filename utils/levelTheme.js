@@ -41,8 +41,16 @@ export const FRAME_BANNER = {
   50: { colors: ['#B5300D', '#F7A02C'], edge: '#FFD27A' },
   60: { colors: ['#1D3A8F', '#4F8BF0'], edge: '#BFD8FF' },   // SVIP 2 (neela frame)
   65: { colors: ['#8A4A06', '#F2B630'], edge: '#FFE59A' },   // SVIP 3 (sunehra frame)
+  70: { colors: ['#4A1F86', '#B57BF2'], edge: '#E6CCFF' },   // SVIP 4 (baingani frame)
 };
-export const bannerFor = (tier) => FRAME_BANNER[tier] || FRAME_BANNER[30];
+// tier ka banner; na mile to usse chhote sabse paas wale tier ka (pehle seedha 30 = gold ho jata tha)
+export const bannerFor = (tier) => {
+  if (FRAME_BANNER[tier]) return FRAME_BANNER[tier];
+  const t = Number(tier) || 0;
+  let best = 30;
+  Object.keys(FRAME_BANNER).forEach((k) => { const n = Number(k); if (n <= t && n > best) best = n; });
+  return FRAME_BANNER[best];
+};
 
 // frame  = LevelFrame ka tier number (30 / 40 / 50). Pendant row me wahi frame dikhta hai.
 // banner = entry banner ke gradient colours - frame ke rang se match:
@@ -55,6 +63,7 @@ export const PRIVILEGE_TIERS = [
   { level: 50, items: ['badge', 'pendant', 'banner', 'svip', 'family'], frame: 50, svip: 1, banner: FRAME_BANNER[50].colors, bannerEdge: FRAME_BANNER[50].edge },
   { level: 60, items: ['badge', 'pendant', 'banner', 'svip', 'family'], frame: 60, svip: 2, banner: FRAME_BANNER[60].colors, bannerEdge: FRAME_BANNER[60].edge },
   { level: 65, items: ['badge', 'pendant', 'banner', 'svip', 'family'], frame: 65, svip: 3, banner: FRAME_BANNER[65].colors, bannerEdge: FRAME_BANNER[65].edge },
+  { level: 70, items: ['badge', 'pendant', 'banner', 'svip', 'family'], frame: 70, svip: 4, banner: FRAME_BANNER[70].colors, bannerEdge: FRAME_BANNER[70].edge },
 ];
 
 export const PRIVILEGE_LABEL = {

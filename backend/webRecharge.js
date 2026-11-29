@@ -213,7 +213,7 @@ module.exports = function mountWebRecharge({
   app.post("/web-recharge/create-order", webCors, limiter, jsonBody, verifyUser, async (req, res) => {
     try {
       if (!gatewayConfigured()) {
-        return res.status(503).json({ success: false, error: "Recharge abhi available nahi hai." });
+        return res.status(503).json({ success: false, error: "Recharge is not available right now." });
       }
 
       const pack = PACKS.find((p) => p.id === (req.body || {}).packId);
@@ -222,7 +222,7 @@ module.exports = function mountWebRecharge({
       const phoneRaw = String((req.body || {}).phone || "").replace(/\D/g, "").slice(-10);
       const phone = /^[6-9]\d{9}$/.test(phoneRaw) ? phoneRaw : "";
       if (GATEWAY === "cashfree" && !phone) {
-        return res.status(400).json({ success: false, error: "Valid 10 digit mobile number daalo." });
+        return res.status(400).json({ success: false, error: "Enter a valid 10-digit mobile number." });
       }
 
       const uid = req.user.uid;
@@ -329,7 +329,7 @@ module.exports = function mountWebRecharge({
       return res.status(500).json({ success: false, error: "Gateway config error" });
     } catch (e) {
       console.error("WEB RECHARGE CREATE ERROR:", e.response?.data || e.message);
-      return res.status(500).json({ success: false, error: "Order create nahi ho paya. Dobara try karo." });
+      return res.status(500).json({ success: false, error: "Could not create the order. Please try again." });
     }
   });
 
@@ -350,7 +350,7 @@ module.exports = function mountWebRecharge({
 
       const expected = hmac("sha256", RZP_KEY_SECRET, `${razorpay_order_id}|${razorpay_payment_id}`, "hex");
       if (!safeEqual(expected, razorpay_signature)) {
-        return res.status(400).json({ success: false, error: "Payment verify nahi hua" });
+        return res.status(400).json({ success: false, error: "Payment not verified" });
       }
 
       const r = await creditOrder(orderId, razorpay_payment_id);

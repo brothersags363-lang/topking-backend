@@ -152,7 +152,7 @@ useEffect(() => {
 
       Alert.alert(
         "Error",
-        "Language save nahi ho saki."
+        "Could not save the language."
       );
     } finally {
       setSaving(false);

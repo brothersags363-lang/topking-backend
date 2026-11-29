@@ -10,6 +10,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import { useNavigationState } from '@react-navigation/native';
+import ScreenErrorBoundary from './ScreenErrorBoundary';
 
 // Top screen + uske neeche 2 = total 3 pages memory me
 export const MAX_MOUNTED = 3;
@@ -56,5 +57,6 @@ export default function ScreenDepthGate({ route, children }: Props) {
     // Unmounted: kuch bhi memory nahi leta. Wapas upar aane par children fresh mount honge.
     return <View style={{ flex: 1, backgroundColor: '#000' }} />;
   }
-  return <>{children}</>;
+  // AUTO-RESET: is screen me crash ho to sirf yahi screen khud dobara banegi
+  return <ScreenErrorBoundary name={route.name}>{children}</ScreenErrorBoundary>;
 }

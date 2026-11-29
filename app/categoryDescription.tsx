@@ -13,23 +13,23 @@ const QA = [
   {
     q: 'What is category verification?',
     a:
-      'Category verification TopKing ka tarika hai achhe creators ko unki khaas category me pehchan dene ka. ' +
-      'Isse aapka profile zyada logon tak pahunchta hai aur aapko badhne ke naye mauke milte hain.\n\n' +
-      'Agar aap kisi ek category me lagatar achhe aur original videos banate ho, to category verification zaroor karo.',
+      'Category verification is TopKing\'s way of recognising good creators in their special category. ' +
+      'It helps your profile reach more people and gives you new chances to grow. ' +
+      'If you regularly make good, original videos in one category, be sure to get category verification.',
   },
   { q: 'What are the verification requirements in each category?', list: true },
   {
     q: 'How do I get the official badge?',
     a:
-      '1. Pehle White tick lo (Creator Verification).\n' +
-      '2. Yahan apni category chuno aur Save karo.\n' +
-      '3. Admin aapke videos dekhta hai. Jab 60% se zyada videos us category ke aur achhi quality ke hon, ' +
-      'aapke profile par official category badge (🛡 category) lag jata hai. Aapka tick jaisa hai waisa hi rehta hai.',
+      '1. First get the White tick (Creator Verification). ' +
+      '2. Choose your category here and tap Save. ' +
+      '3. An admin reviews your videos. When more than 60% of your videos are in that category and of good quality, ' +
+      'an official category badge (🛡 category) is added to your profile. Your tick stays the same.',
   },
   {
     q: 'Can I change my category?',
     a:
-      'Haan, 24 ghante me ek baar. Category badalne par purana badge hat jata hai aur nayi category ka review phir se hota hai.',
+      'Yes, once every 24 hours. Changing the category removes the old badge and the new category is reviewed again.',
   },
 ];
 

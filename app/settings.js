@@ -115,7 +115,7 @@ export default function Settings() {
       patchMyVideoLocks({ [field]: value });
     } catch (e) {
       setLocal(!value);         // fail hua to wapas
-      Alert.alert("Error", "Setting save nahi ho saki, dobara try karo");
+      Alert.alert("Error", "Could not save the setting, please try again");
     } finally {
       setLockBusy(false);
     }
@@ -135,7 +135,7 @@ export default function Settings() {
             } catch (err) {}
             router.replace("/login");
           } catch (e) {
-            Alert.alert("Error", "Logout nahi ho saka");
+            Alert.alert("Error", "Could not log out");
           }
         },
       },
@@ -311,7 +311,7 @@ export default function Settings() {
           <ToggleRow
             icon="chatbubble-outline"
             label="Lock Comments"
-            sub="Aapke videos par koi comment nahi kar sakega"
+            sub="No one will be able to comment on your videos"
             value={commentsLocked}
             disabled={lockBusy}
             onValueChange={(v) => changeLock("commentsLocked", v)}
@@ -320,7 +320,7 @@ export default function Settings() {
           <ToggleRow
             icon="arrow-redo-outline"
             label="Lock Share"
-            sub="Aapke videos koi share nahi kar sakega"
+            sub="No one will be able to share your videos"
             value={shareLocked}
             disabled={lockBusy}
             onValueChange={(v) => changeLock("shareLocked", v)}

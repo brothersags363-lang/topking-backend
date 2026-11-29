@@ -109,7 +109,7 @@ export default function Creator() {
         setCheckingDevice(false);
         return Alert.alert(
           "Already verified",
-          e.message || "Already verified on another ID. Ek mobile par sirf ek hi ID verify ho sakti hai."
+          e.message || "Already verified on another ID. Only one ID can be verified per mobile."
         );
       }
     }
@@ -347,7 +347,7 @@ export default function Creator() {
           title="Full TopKing support, events & creator programs, monthly salary opportunities, premium creator account"
           unlocked={tick === "blue"}
           lock={locked}
-          note="Blue Tick TopKing team approve karti hai"
+          note="The Blue Tick is approved by the TopKing team"
         />
       </ScrollView>
 
@@ -471,17 +471,17 @@ function FaceScreen({ uid, onBack }) {
 
   const start = async () => {
     if (deviceBlockRef.current) {
-      return Alert.alert("Verify nahi ho sakta", deviceBlockRef.current);
+      return Alert.alert("Cannot verify", deviceBlockRef.current);
     }
     if (!FaceDetection) {
       return Alert.alert(
-        "Face module install nahi hai",
-        "npm i @react-native-ml-kit/face-detection  chalao aur app dobara build karo."
+        "Face module is not installed",
+        "Run npm i @react-native-ml-kit/face-detection and rebuild the app."
       );
     }
     if (!perm?.granted) {
       const r = await requestPerm();
-      if (!r.granted) return Alert.alert("Camera permission chahiye");
+      if (!r.granted) return Alert.alert("Camera permission required");
     }
     camReady.current = false;
     errRef.current = "";
@@ -489,7 +489,7 @@ function FaceScreen({ uid, onBack }) {
     setStepNo(1);
     setProgress(0.05);
     setTitle("Look straight");
-    setHint("Seedha camera ki taraf dekho");
+    setHint("Look straight at the camera");
     setPhase("scan");
   };
 
@@ -504,7 +504,7 @@ function FaceScreen({ uid, onBack }) {
     setHint("Please wait");
     let url = null;
     try {
-      if (!uri) throw new Error("selfie nahi mili");
+      if (!uri) throw new Error("Selfie not found");
       const blob = await (await fetch(uri)).blob();
       const r = ref(storage, `faceVerify/${uid}.jpg`);
       await uploadBytes(r, blob, { contentType: "image/jpeg" });
@@ -524,17 +524,17 @@ function FaceScreen({ uid, onBack }) {
     } catch (e) {
       console.log("FACE SAVE ERROR =", e);
       if (e && e.code === "DEVICE_ALREADY_VERIFIED") return fail(e.message);
-      fail("Save nahi hua: " + (e?.message || e?.code || String(e)));
+      fail("Could not save: " + (e?.message || e?.code || String(e)));
     }
   };
 
   // 5 steps: seedha -> upar -> neeche -> right -> left
   const STEPS = [
-    { title: "Look straight", hint: "Seedha camera ki taraf dekho" },
-    { title: "Look up", hint: "Chehra thoda upar karo" },
-    { title: "Look down", hint: "Chehra thoda neeche karo" },
-    { title: "Turn right", hint: "Chehra thoda right taraf ghumao" },
-    { title: "Turn left", hint: "Ab chehra left taraf ghumao" },
+    { title: "Look straight", hint: "Look straight at the camera" },
+    { title: "Look up", hint: "Move your face up a little" },
+    { title: "Look down", hint: "Move your face down a little" },
+    { title: "Turn right", hint: "Turn your face a little to the right" },
+    { title: "Turn left", hint: "Now turn your face to the left" },
   ];
 
   const goStep = (i) => {
@@ -562,7 +562,7 @@ function FaceScreen({ uid, onBack }) {
       if (Date.now() - t0 > FACE_TIMEOUT_MS) {
         const st = statRef.current;
         return fail(
-          `Time out. (photos: ${st.shots}, face mila: ${st.faces}` +
+          `Time out. (photos: ${st.shots}, faces found: ${st.faces}` +
             (errRef.current ? `, error: ${errRef.current}` : "") +
             ")"
         );
@@ -583,7 +583,7 @@ function FaceScreen({ uid, onBack }) {
             performanceMode: "fast",
           });
           if (faces?.length > 1) {
-            setHint("Camera me sirf ek chehra hona chahiye");
+            setHint("Only one face should be in the camera");
             await wait(150);
             continue;
           }
@@ -598,7 +598,7 @@ function FaceScreen({ uid, onBack }) {
 
       if (!face) {
         okCount = 0;
-        setHint("Face nahi mila - camera ki taraf dekho");
+        setHint("Face not found - look at the camera");
         await wait(150);
         continue;
       }
@@ -616,7 +616,7 @@ function FaceScreen({ uid, onBack }) {
           if (okCount >= 2) passed = true;
         } else {
           okCount = 0;
-          setHint("Seedha camera ki taraf dekho");
+          setHint("Look straight at the camera");
         }
       } else if (step === 1) {
         if (Math.abs(x) >= PITCH && Math.abs(y) < 25) {
@@ -717,8 +717,8 @@ function FaceScreen({ uid, onBack }) {
           </Text>
           <Text style={[s.grey, { textAlign: "center", marginTop: 8 }]}>
             {phase === "done"
-              ? "Face verification complete. Ab apni real photo aur bio profile me lagao." +
-                (rewardStars > 0 ? `\n🎁 ${rewardStars} sending stars mil gaye!` : "") +
+              ? "Face verification complete. Now add your real photo and bio to your profile." +
+                (rewardStars > 0 ? `\n🎁 You got ${rewardStars} sending stars!` : "") +
                 (errRef.current ? `\n(${errRef.current})` : "")
               : phase === "fail"
               ? failMsg
@@ -826,7 +826,7 @@ function QuizScreen({ uid, onBack, onFinish }) {
   };
 
   const next = () => {
-    if (picked === null) return Alert.alert("Pehle ek option chuno");
+    if (picked === null) return Alert.alert("Please choose an option first");
     if (idx === QUESTIONS.length - 1) return finish(score);
     setIdx(idx + 1);
     setPicked(null);

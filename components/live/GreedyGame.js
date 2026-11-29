@@ -385,7 +385,7 @@ export default function GreedyGame({ db, uid, roomId, stars = 0, bottom = 10, on
     const net = outcome.payout - outcome.stake;
     if (outcome.stake <= 0) return;
     if (net > 0) { setWonToday((w) => w + net); showToast('You won +' + fmt(net) + ' ⭐'); }
-    else if (net === 0) showToast('Bet wapas mili');
+    else if (net === 0) showToast('Bet returned');
     else showToast('You lost -' + fmt(-net) + ' ⭐');
   }, [phase, outcome, showToast]);
 
@@ -458,7 +458,7 @@ export default function GreedyGame({ db, uid, roomId, stars = 0, bottom = 10, on
             onPress={() =>
               Alert.alert(
                 'Greedy rules',
-                'Chip chuno, phir khane par tap karke bet lagao.\nWheel ruke to jis khane par ruke uska multiplier milega.\nPizza = 🌭🍢🍗🐟 me se koi jeete (×2.3), Salad = 🍅🥬🌽🥕 me se koi jeete (×1.2).'
+                'Pick a chip, then tap a box to bet. When the wheel stops, you get the multiplier of the box it stops on. Pizza = any of 🌭🍢🍗🐟 wins (×2.3), Salad = any of 🍅🥬🌽🥕 wins (×1.2).'
               )
             }
           >

@@ -19,6 +19,7 @@
 import React, {
   memo, forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
 } from 'react';
+import TCoin from '../TCoin';
 import {
   View, Text, TouchableOpacity, Modal, FlatList, Animated, Image, StyleSheet,
   Dimensions, Platform, Easing,
@@ -85,7 +86,7 @@ const GiftCell = memo(({ item, selected, onPick }) => (
     <Image source={item.icon} style={s.cellImg} resizeMode="contain" fadeDuration={0} />
     <Text style={s.cellName} numberOfLines={1}>{item.name}</Text>
     <View style={s.priceRow}>
-      <Ionicons name="star" size={9} color={GREY} />
+      <TCoin size={10} />
       <Text style={s.priceTxt}>{item.price}</Text>
     </View>
   </TouchableOpacity>
@@ -296,7 +297,7 @@ const GiftSheet = memo(
             <View style={s.bottom}>
               <View style={{ minWidth: 54 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <View style={s.coin}><Text style={s.coinS}>$</Text></View>
+                  <TCoin size={16} />
                   <Balance stars={stars} />
                 </View>
                 <TouchableOpacity onPress={onRecharge} activeOpacity={0.7} style={{ marginTop: 2 }}>

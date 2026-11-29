@@ -229,7 +229,7 @@ const RideEntry = ({ data, tier = 30, onDone, mode = 'entry', source, subText, t
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
                 <MaterialCommunityIcons name={icon} size={13} color={glow} />
-                <Text numberOfLines={1} style={[styles.sub, { color: glow, flexShrink: 1 }]}> {subText || `${RIDE_LABEL[tier] || 'Ride'} se aaye`}</Text>
+                <Text numberOfLines={1} style={[styles.sub, { color: glow, flexShrink: 1 }]}> {subText || `arrived on ${RIDE_LABEL[tier] || 'a Ride'}`}</Text>
               </View>
             </View>
           </LinearGradient>

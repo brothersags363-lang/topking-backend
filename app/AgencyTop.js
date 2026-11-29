@@ -277,9 +277,9 @@ const JoinPopup = memo(function JoinPopup({ agency, onClose }) {
       const res = await callApi("/agency/request-join", { agencyId });
       if (res && res.success === false) throw new Error(res.error);
       setJoinStatus("pending");
-      Alert.alert("Request Sent", "Agency owner accept karega to aap join ho jaoge.");
+      Alert.alert("Request Sent", "You will join once the agency owner accepts.");
     } catch (e) {
-      Alert.alert("Error", e?.message || "Request nahi bheji ja saki");
+      Alert.alert("Error", e?.message || "Could not send the request");
     } finally {
       setSending(false);
     }
@@ -293,7 +293,7 @@ const JoinPopup = memo(function JoinPopup({ agency, onClose }) {
       if (res && res.success === false) throw new Error(res.error);
       setJoinStatus("none");
     } catch (e) {
-      Alert.alert("Error", e?.message || "Request cancel nahi ho saki");
+      Alert.alert("Error", e?.message || "Could not cancel the request");
     } finally {
       setSending(false);
     }
@@ -340,7 +340,7 @@ const JoinPopup = memo(function JoinPopup({ agency, onClose }) {
                 ) : joinStatus === "none" ? (
                   <>
                     <Text style={styles.popupQuestion}>
-                      Is agency ko join request bhejni hai?
+                      Send a join request to this agency?
                     </Text>
                     <View style={styles.popupBtnRow}>
                       <TouchableOpacity
@@ -366,8 +366,7 @@ const JoinPopup = memo(function JoinPopup({ agency, onClose }) {
                 ) : joinStatus === "pending" ? (
                   <>
                     <Text style={styles.popupQuestion}>
-                      Request bhej di gayi hai. Agency owner ke accept karne ka
-                      intezaar hai.
+                      Request sent. Waiting for the agency owner to accept.
                     </Text>
                     <View style={styles.popupBtnRow}>
                       <TouchableOpacity
@@ -395,12 +394,12 @@ const JoinPopup = memo(function JoinPopup({ agency, onClose }) {
                   <>
                     <Text style={styles.popupQuestion}>
                       {joinStatus === "member"
-                        ? "Aap is agency ke member ho."
+                        ? "You are a member of this agency."
                         : joinStatus === "owner"
-                        ? "Ye aapki apni agency hai."
+                        ? "This is your own agency."
                         : joinStatus === "blocked"
-                        ? "Ye agency abhi available nahi hai."
-                        : "Aap pehle se kisi agency me ho."}
+                        ? "This agency is not available right now."
+                        : "You are already in an agency."}
                     </Text>
                     <TouchableOpacity
                       style={[styles.popupBtn, styles.sendPopupBtn, { alignSelf: "stretch" }]}

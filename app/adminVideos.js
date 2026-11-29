@@ -43,7 +43,7 @@ export default function AdminVideos() {
   }, [videos, search]);
 
   const remove = (v) =>
-    Alert.alert("Delete video?", "Ye video hamesha ke liye delete ho jayega.", [
+    Alert.alert("Delete video?", "This video will be permanently deleted.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",

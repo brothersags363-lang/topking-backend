@@ -1,7 +1,8 @@
-import { collection, doc, getDocs, query, updateDoc, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, updateDoc, where, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { clearUserVideosCache } from './userVideos';
 import { db } from '../app/firebaseConfig';
 
-export const MAX_PINNED = 5;
+export const MAX_PINNED = 3; // sirf 3 video pin (pehle 5)
 
 export const isPinnedVideo = (v) => !!(v && v.pinned);
 
@@ -23,15 +24,38 @@ export const sortProfileVideos = (arr) =>
     return secs(b.createdAt) - secs(a.createdAt);
   });
 
-// Max 5 pin. Pin karte waqt server se count check hota hai (2 equality => extra index nahi).
+// Max 3 pin. Pin karte waqt gin-ti: pinned==true query + users/{uid}.pinnedVideoIds dono se
+// (query fail ho tab bhi limit lagti hai). Jo video khud pehle se pinned hai wo ginti me nahi.
 export async function setVideoPinned(videoId, uid, pin) {
   if (pin) {
-    const snap = await getDocs(
-      query(collection(db, 'all_videos'), where('userId', '==', uid), where('pinned', '==', true))
-    );
-    if (snap.size >= MAX_PINNED) return { ok: false, reason: 'limit' };
+    const ids = new Set();
+    try {
+      const snap = await getDocs(
+        query(collection(db, 'all_videos'), where('userId', '==', uid), where('pinned', '==', true))
+      );
+      snap.forEach((d) => ids.add(d.id));
+    } catch (e) {
+      try {
+        const u = await getDoc(doc(db, 'users', uid));
+        const arr = u.exists() && Array.isArray(u.data().pinnedVideoIds) ? u.data().pinnedVideoIds : [];
+        arr.forEach((id) => ids.add(String(id)));
+      } catch (_) {}
+    }
+    ids.delete(videoId);
+    if (ids.size >= MAX_PINNED) return { ok: false, reason: 'limit' };
   }
   const pinnedAt = pin ? Date.now() : 0;
   await updateDoc(doc(db, 'all_videos', videoId), { pinned: !!pin, pinnedAt });
+  // PIN FIX: pinned video ki ID user ke doc me bhi -> dusre log profile kholen to ID se seedha
+  // padh li jaati hai (alag "pinned==true" query fail / index na ho tab bhi pinned video dikhe)
+  updateDoc(doc(db, 'users', uid), {
+    pinnedVideoIds: pin ? arrayUnion(videoId) : arrayRemove(videoId),
+  }).catch(() => {});
+  clearUserVideosCache(uid);
+  pinVersion += 1;
   return { ok: true, pinned: !!pin, pinnedAt };
 }
+
+// Profile screen isse jaanti hai ki player me pin/unpin hua -> wapas aate hi list taaza
+let pinVersion = 0;
+export const getPinVersion = () => pinVersion;

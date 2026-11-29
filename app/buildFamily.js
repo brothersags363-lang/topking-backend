@@ -32,26 +32,26 @@ export default function BuildFamily() {
 
   const submit = async () => {
     const uid = auth.currentUser?.uid;
-    if (!uid) return Alert.alert("Login", "Pehle login karo");
+    if (!uid) return Alert.alert("Login", "Please log in first");
     const n = name.trim(), sl = slogan.trim(), ct = contact.trim();
-    if (!logo) return Alert.alert("Logo chahiye", "Family ka logo select karo");
-    if (n.length < 3 || n.length > 24) return Alert.alert("Family Name", "Naam 3 se 24 akshar ka hona chahiye");
-    if (!sl) return Alert.alert("Slogan", "Family ka slogan likho");
-    if (!ct) return Alert.alert("Contact", "WhatsApp number ya email likho");
+    if (!logo) return Alert.alert("Logo required", "Select a logo for the family");
+    if (n.length < 3 || n.length > 24) return Alert.alert("Family Name", "Name must be 3 to 24 characters");
+    if (!sl) return Alert.alert("Slogan", "Write a slogan for the family");
+    if (!ct) return Alert.alert("Contact", "Enter a WhatsApp number or email");
 
     setBusy(true);
     try {
       const u = (await getDoc(doc(db, "users", uid))).data() || {};
-      if (!canCreateFamily(u)) throw new Error("Family sirf Grey V creators bana sakte hain. Pehle Grey V tick lo.");
-      if (u.familyId) throw new Error("Aap pehle se kisi family me ho.");
+      if (!canCreateFamily(u)) throw new Error("Only Grey V creators can create a family. Get the Grey V tick first.");
+      if (u.familyId) throw new Error("You are already in a family.");
 
       const mine = await getDocs(query(collection(db, "families"), where("leaderId", "==", uid)));
       if (mine.docs.some((d) => ["pending", "approved"].includes(d.data().status)))
-        throw new Error("Aapki ek family pehle se pending/active hai.");
+        throw new Error("You already have a pending/active family.");
 
       const lower = n.toLowerCase();
       const same = await getDocs(query(collection(db, "families"), where("nameLower", "==", lower)));
-      if (same.docs.some((d) => d.data().status !== "rejected")) throw new Error("Ye family naam pehle se liya hua hai.");
+      if (same.docs.some((d) => d.data().status !== "rejected")) throw new Error("This family name is already taken.");
 
       const logoUrl = await uploadFamilyLogo(logo);
 
@@ -66,7 +66,7 @@ export default function BuildFamily() {
       });
       setDone(true);
     } catch (e) {
-      Alert.alert("Family nahi ban payi", e.message || "Dobara try karo");
+      Alert.alert("Could not create the family", e.message || "Please try again");
     } finally { setBusy(false); }
   };
 
@@ -100,7 +100,7 @@ export default function BuildFamily() {
 
           <View style={s.note}>
             <Ionicons name="time-outline" size={18} color={Y} />
-            <Text style={s.noteText}>Request submit hone ke baad admin review karega. Review me {REVIEW_HOURS} ghante lag sakte hain.</Text>
+            <Text style={s.noteText}>After you submit, an admin will review your request. The review may take {REVIEW_HOURS} hours.</Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -115,8 +115,8 @@ export default function BuildFamily() {
         <View style={s.overlay}>
           <View style={s.modal}>
             <Image source={require("../assets/images/grey-v-tick.png")} style={{ width: 56, height: 56 }} resizeMode="contain" />
-            <Text style={s.mTitle}>Request Submit Ho Gayi!</Text>
-            <Text style={s.mText}>Aapki family ka review {REVIEW_HOURS} ghante me hoga. Approve hote hi family ranking me dikhne lagegi aur log join kar payenge.</Text>
+            <Text style={s.mTitle}>Request Submitted!</Text>
+            <Text style={s.mText}>Your family will be reviewed within {REVIEW_HOURS} hours. Once approved, the family will appear in the ranking and people can join.</Text>
             <TouchableOpacity style={[s.cta, { alignSelf: "stretch" }]} onPress={() => { setDone(false); router.replace("/family"); }}>
               <Text style={s.ctaText}>OK</Text>
             </TouchableOpacity>

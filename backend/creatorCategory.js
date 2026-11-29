@@ -27,7 +27,7 @@ module.exports = function creatorCategory({ app, db, admin, verifyUser, generalL
       const uid = req.user.uid;
       const category = String((req.body && req.body.category) || "");
       if (!CATEGORY_KEYS.includes(category)) {
-        return res.status(400).json({ success: false, error: "Category chuno" });
+        return res.status(400).json({ success: false, error: "Choose a category" });
       }
       const userRef = db.collection("users").doc(uid);
       const snap = await userRef.get();
@@ -40,7 +40,7 @@ module.exports = function creatorCategory({ app, db, admin, verifyUser, generalL
         return res.status(403).json({
           success: false,
           code: "TICK_REQUIRED",
-          error: "Pehle White tick lo, phir category verification kar sakte ho",
+          error: "Get the White tick first, then you can do category verification",
         });
       }
       if (u.creatorCategory === category && (u.categoryStatus === "pending" || u.categoryVerified === true)) {
@@ -48,7 +48,7 @@ module.exports = function creatorCategory({ app, db, admin, verifyUser, generalL
       }
       const last = Number(u.categoryAppliedAt || 0);
       if (last && Date.now() - last < CHANGE_GAP_MS) {
-        return res.status(429).json({ success: false, error: "Category 24 ghante me ek hi baar badal sakte ho" });
+        return res.status(429).json({ success: false, error: "You can change the category only once every 24 hours" });
       }
 
       const vSnap = await db.collection("all_videos").where("userId", "==", uid).select("views").limit(500).get();
@@ -150,11 +150,11 @@ module.exports = function creatorCategory({ app, db, admin, verifyUser, generalL
       const reqRef = db.collection("categoryRequests").doc(uid);
       const [uSnap, rSnap] = await Promise.all([userRef.get(), reqRef.get()]);
       if (!uSnap.exists) return res.status(404).json({ success: false, error: "User not found" });
-      if (!rSnap.exists) return res.status(404).json({ success: false, error: "Request nahi mili" });
+      if (!rSnap.exists) return res.status(404).json({ success: false, error: "Request not found" });
       const r = rSnap.data() || {};
       const u = uSnap.data() || {};
       if (u.creatorCategory !== r.category) {
-        return res.status(409).json({ success: false, error: "User ne beech me category badal di, list refresh karo" });
+        return res.status(409).json({ success: false, error: "The user changed the category in the meantime, refresh the list" });
       }
 
       const batch = db.batch();
@@ -174,7 +174,7 @@ module.exports = function creatorCategory({ app, db, admin, verifyUser, generalL
       } else {
         batch.set(
           userRef,
-          { categoryVerified: false, categoryStatus: "rejected", categoryNote: note || "Content category se match nahi karta" },
+          { categoryVerified: false, categoryStatus: "rejected", categoryNote: note || "Content does not match the category" },
           { merge: true }
         );
       }

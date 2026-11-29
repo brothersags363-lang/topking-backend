@@ -49,16 +49,16 @@ function RequestCard({ r, tab, onDone, router }) {
         await callApi("/admin/category-decide", { uid: r.uid, approve, note: note.trim() });
         onDone(r.uid);
       } catch (e) {
-        Alert.alert("Error", e?.message || "Nahi hua");
+        Alert.alert("Error", e?.message || "Failed");
       } finally {
         setBusy(false);
       }
     };
     Alert.alert(
-      approve ? "Approve karein?" : "Reject karein?",
+      approve ? "Approve?" : "Reject?",
       approve
-        ? `@${r.username} ko "${cat?.label || r.category}" category badge milega.`
-        : `@${r.username} ki request reject hogi.${note.trim() ? "\nWajah: " + note.trim() : ""}`,
+        ? `@${r.username} will get the "${cat?.label || r.category}" category badge.`
+        : `@${r.username}'s request will be rejected.${note.trim() ? "\nReason: " + note.trim() : ""}`,
       [
         { text: "Cancel", style: "cancel" },
         { text: approve ? "Approve" : "Reject", style: approve ? "default" : "destructive", onPress: go },
@@ -89,13 +89,13 @@ function RequestCard({ r, tab, onDone, router }) {
       <View style={s.catRow}>
         <Text style={s.catEmoji}>{cat?.emoji || "❔"}</Text>
         <Text style={s.catLabel}>{cat?.label || r.category}</Text>
-        {!!prev && <Text style={s.prev}>  (pehle: {prev.label})</Text>}
+        {!!prev && <Text style={s.prev}>  (previously: {prev.label})</Text>}
       </View>
       {!!cat?.desc && <Text style={s.catDesc}>{cat.desc}</Text>}
 
       {/* Latest videos - dekh kar decide karo */}
       {(r.videos || []).length === 0 ? (
-        <Text style={s.noVid}>Koi video nahi</Text>
+        <Text style={s.noVid}>No videos</Text>
       ) : (
         <View style={s.grid}>
           {r.videos.map((v) => (
@@ -120,7 +120,7 @@ function RequestCard({ r, tab, onDone, router }) {
           <TextInput
             value={note}
             onChangeText={setNote}
-            placeholder="Reject ki wajah (optional)"
+            placeholder="Reason for rejection (optional)"
             placeholderTextColor="#666"
             style={s.note}
             maxLength={200}
@@ -157,7 +157,7 @@ export default function AdminCategory() {
       const d = await callApi("/admin/category-requests", { status: tab });
       setList(d.requests || []);
     } catch (e) {
-      Alert.alert("Error", e?.message || "Load nahi hua");
+      Alert.alert("Error", e?.message || "Could not load");
     } finally {
       setLoading(false);
     }
@@ -203,7 +203,7 @@ export default function AdminCategory() {
           data={list}
           keyExtractor={(r) => r.uid}
           contentContainerStyle={{ padding: 12, paddingBottom: 40 }}
-          ListEmptyComponent={<Text style={s.empty}>Koi request nahi</Text>}
+          ListEmptyComponent={<Text style={s.empty}>No requests</Text>}
           renderItem={({ item }) => (
             <RequestCard r={item} tab={tab} router={router} onDone={(uid) => setList((l) => l.filter((x) => x.uid !== uid))} />
           )}

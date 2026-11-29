@@ -62,7 +62,7 @@ const ROOM_LAYOUTS = [
   {
     key: 'multiguest',
     title: 'Multi-Guest Room',
-    desc: 'Grid room: host + 8 guests, sab baith ke baat kar sakein',
+    desc: 'Grid room: host + 8 guests, everyone can sit and talk',
     icon: 'grid-outline',
     seats: 9,
   },
@@ -299,7 +299,7 @@ if (roomLayout === "multiguest") {
     try {
       router.push(VIDEO_LIVE_ROUTE);
     } catch (e) {
-      Alert.alert('Video', 'Camera page open nahi ho paya.');
+      Alert.alert('Video', 'Could not open the camera page.');
     }
   };
 

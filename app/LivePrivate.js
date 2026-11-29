@@ -1,4 +1,7 @@
 import { withDeferredMount } from '../components/DeferredScreen';
+import TCoin from '../components/TCoin';
+import LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
+import { withSingleLive, useSingleLiveHost } from '../utils/singleLive';
 import LevelBadge from '../components/LevelBadge';
 import { LiveChatItem } from '../components/live/ChatLine';
 import { UserLabel, LevelPrefix } from '../components/live/UserLabel';
@@ -111,6 +114,7 @@ import { chargeLiveGift } from '../utils/liveGiftApi';
 import { getAgoraToken } from '../utils/agoraToken';
 import { useLiveBanGuard } from '../utils/liveBan';
 import { useBlockedIds } from '../utils/useBlockedIds';
+import { sortViewers } from '../utils/viewerSort';
 import UserTick from '../components/UserTick';
 import ProfileSheet, { SheetChip } from '../components/live/ProfileSheet';
 import CarGiftRide, { isRideGift, rideTopBelowPopup } from '../components/live/CarGiftRide';
@@ -270,7 +274,7 @@ const getLevelTheme = (level = 1) => {
 // Admin ka diya frame uid se aata hai (map se, koi Firestore read nahi) aur level frame ko override karta hai.
 // lookup={false} => koi Firestore read nahi (fast).
 const GuardedFrame = memo((props) => (
-  <LevelFrame level={props.level} uid={props.uid} special={props.special} animated={props.animated} style={props.style} photo={props.photo} lookup={false} />
+  <LevelFrame level={props.level} uid={props.uid} special={props.special} animated={props.animated} style={props.style} photo={props.photo} square={!!props.square} lookup={false} />
 ));
 
 // ============================================================
@@ -547,7 +551,7 @@ const SeatCell = memo(({ seatKey, index, seat, stars, isSpeaking, onPress, cellW
       </View>
       {occupied ? (
         <View style={styles.seatCoinRow}>
-          <Ionicons name="star" size={11} color="#f5c518" />
+          <TCoin size={11} />
           <Text allowFontScaling={false} style={styles.seatCoinTxt}>{fmtCount(stars || 0)}</Text>
         </View>
       ) : null}
@@ -949,7 +953,7 @@ const HostPanelSheet = memo(
               showsVerticalScrollIndicator={false}
               ListEmptyComponent={
                 <Text style={{ color: '#777', textAlign: 'center', marginTop: 24 }}>
-                  Abhi koi listener nahi hai 😴
+                  No listeners yet 😴
                 </Text>
               }
             />
@@ -1126,6 +1130,7 @@ const from = params?.from;
   // always reflects the latest value without re-subscribing the listener.
   const currentUserRoleRef = useRef('listener');
   useEffect(() => { currentUserRoleRef.current = currentUserRole; }, [currentUserRole]);
+  useSingleLiveHost(currentUserRole === 'host'); // EK ID = EK LIVE
   const [loading, setLoading] = useState(true);
   const [controlModalVisible, setControlModalVisible] = useState(false);
 const [raiseHandLoading, setRaiseHandLoading] = useState(false);
@@ -1177,6 +1182,7 @@ const [hostVerified,setHostVerified]=useState(false);
 
 
 const [friendShareVisible, setFriendShareVisible] = useState(false);
+const [sharePopupVisible, setSharePopupVisible] = useState(false); // feed jaisa share popup
 
 const [friends, setFriends] = useState([]);
 
@@ -1468,7 +1474,7 @@ useEffect(() => () => {
 useEffect(() => {
   const hid = roomData?.hostId;
   if (hid && hid !== currentUid && blockedIds.has(hid)) {
-    try { alert("Ye live aapke liye available nahi hai"); } catch (_) {}
+    try { alert("This live is not available for you"); } catch (_) {}
     router.back();
   }
 }, [roomData?.hostId, blockedIds]);
@@ -1621,7 +1627,7 @@ const toggleAdmin = useCallback(async (uid, name) => {
   const makeIt = !roomData?.admins?.[uid];
   try {
     await updateDoc(doc(db, 'rooms', roomId), { ['admins.' + uid]: makeIt ? true : deleteField() });
-    showToast(makeIt ? `🛡 ${name || 'User'} ab Admin hai` : `${name || 'User'} ab Admin nahi hai`);
+    showToast(makeIt ? `🛡 ${name || 'User'} is now an Admin` : `${name || 'User'} is no longer an Admin`);
   } catch (e) { log(e); }
 }, [roomId, canManage, currentUid, roomData?.admins, roomData?.hostId]);
 
@@ -1632,7 +1638,7 @@ useEffect(() => {
   if (prevAdminRef.current === null) { prevAdminRef.current = isAdmin; return; }
   if (prevAdminRef.current !== isAdmin) {
     prevAdminRef.current = isAdmin;
-    showToast(isAdmin ? '🛡 Host ne aapko Admin bana diya' : 'Aap ab Admin nahi ho');
+    showToast(isAdmin ? '🛡 The host made you an Admin' : 'You are no longer an Admin');
   }
 }, [isAdmin, !!roomData]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1684,8 +1690,8 @@ const handleReportFromRoom = useCallback((u) => {
   if (!uid || uid === currentUid) return;
   setProfileVisible(false);
   setSpeakerModalVisible(false);
-  Alert.alert('Report', `@${u?.userName || 'user'} ko kis wajah se report karna hai?`, [
-    { text: 'Voice me gali de raha hai', onPress: () => reportVoiceAbuse(roomId, uid) },
+  Alert.alert('Report', `Why do you want to report @${u?.userName || 'user'}?`, [
+    { text: 'Abusive language on voice', onPress: () => reportVoiceAbuse(roomId, uid) },
     { text: 'Doosri wajah', onPress: () => router.push({ pathname: '/report', params: { reportedUserId: uid } }) },
     { text: 'Cancel', style: 'cancel' },
   ]);
@@ -1694,7 +1700,7 @@ const handleReportFromRoom = useCallback((u) => {
 const handleBlockFromRoom = useCallback((u) => {
   const uid = u?.userId;
   if (!uid || uid === currentUid) return;
-  Alert.alert('Block User', `Block @${u?.userName || 'user'}? Wo aapko aur aap use live me nahi dikhoge.`, [
+  Alert.alert('Block User', `Block @${u?.userName || 'user'}? You won't see each other in lives.`, [
     { text: 'Cancel', style: 'cancel' },
     {
       text: 'Block',
@@ -1798,7 +1804,7 @@ const clearAllChat = useCallback(() => {
   if (!db || !roomId) return;
   Alert.alert(
     'Delete all chat? 🗑',
-    'Room ke saare comments hamesha ke liye hat jayenge.',
+    'All comments in this room will be permanently deleted.',
     [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -1823,7 +1829,7 @@ const clearAllChat = useCallback(() => {
 const confirmKick = useCallback((user) => {
   Alert.alert(
     'Kick user? 🚫',
-    `${user?.name || user?.username || 'User'} ko room se hata diya jayega.`,
+    `${user?.name || user?.username || 'User'} will be removed from the room.`,
     [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Kick', style: 'destructive', onPress: () => kickUser(user) },
@@ -1842,7 +1848,7 @@ const inviteToSeat = useCallback(async (user) => {
     const key = `seat_${i}`;
     if (!roomData?.seatsData?.[key]?.userId) { freeSeat = key; break; }
   }
-  if (!freeSeat) { alert('Koi seat khaali nahi hai'); return; }
+  if (!freeSeat) { alert('No seat is free'); return; }
 
   setInviteBusy(true);
   try {
@@ -1905,7 +1911,7 @@ const acceptInvite = useCallback(async () => {
       }
     }
     if (!target) {
-      alert('Seat bhar chuki hai 😕');
+      alert('The seat is already taken 😕');
       await declineInvite();
     } else {
       await updateDoc(doc(db, 'rooms', roomId), {
@@ -1963,7 +1969,7 @@ const adminTakeSeat = async (seatKey) => {
       });
       return 'ok';
     });
-    if (res === 'full') alert('Koi seat khaali nahi hai');
+    if (res === 'full') alert('No seat is free');
   } catch (e) { log(e); }
 };
 
@@ -2353,7 +2359,7 @@ const fetchProfilePreview = async (targetUserId) => {
         fetchUserVideoTotals(targetUserId),
       ]);
 
-      const likesCount = vTotals ? vTotals.likes : 0;
+      const likesCount = (vTotals && vTotals.likes) || 0;
       const followers = followersSnap.data().count;
       const following = followingSnap.data().count;
       patchCache({ followers, following, likes: likesCount });
@@ -2818,7 +2824,7 @@ if (
 ) {
   releaseAgora();
   try { stopLive(); } catch (_) {}
-  alert("Host ne aapko is room se hata diya hai");
+  alert("The host removed you from this room");
   router.back();
   return;
 }
@@ -2982,7 +2988,7 @@ log("Audience Added =", audiencePayload);
         if (currentUid && data?.hostId !== currentUid && data?.kicked?.[currentUid]) {
           releaseAgora();
           try { stopLive(); } catch (_) {}
-          alert("Host ne aapko is room se hata diya hai");
+          alert("The host removed you from this room");
           router.back();
           return;
         }
@@ -3560,6 +3566,60 @@ if (currentUserRole === "host" || (closeForEveryone && isAdmin)) {
 
 cleanAndExitRef.current = cleanAndExit;
 
+// ---- CHHOTA BOX (mini live): viewer "Yes" dabaye -> live band nahi, chhota box ban jata hai ----
+// Awaaz peeche chalti rehti hai, audience me naam rehta hai. Box ka ✕ = poori tarah bahar.
+// Host / room khatam / engine nahi -> pehle jaisa poora exit.
+const { handOffLive } = useLive();
+const minimizeToBox = () => {
+  const engine = agoraEngineRef.current;
+  if (
+    exitingRef.current || roomEndedRef.current || !engine || !roomId ||
+    currentUserRoleRef.current === 'host' || roomDataRef.current?.hostId === currentUid
+  ) {
+    cleanAndExit(false);
+    return;
+  }
+  exitingRef.current = true;
+  setControlModalVisible(false);
+  agoraEngineRef.current = null;          // screen band hone par engine release NA ho (box chalayega)
+  try { engine.muteLocalAudioStream(true); } catch (_) {}
+  try { engine.setClientRole(ClientRoleType.ClientRoleAudience); } catch (_) {}
+  try { engine.muteAllRemoteAudioStreams(false); } catch (_) {}
+  try { engine.setEnableSpeakerphone(true); } catch (_) {}
+  const rd = roomDataRef.current || {};
+  const ok = handOffLive({
+    roomId,
+    kind: 'audio',
+    engine,
+    hostId: rd.hostId || null,
+    hostName: rd.hostName || rd.seatsData?.seat_1?.userName || 'Live',
+    hostImage: rd.hostImg || rd.seatsData?.seat_1?.userImg || null,
+    roomName: rd.roomName || rd.title || 'Live',
+    reopen: { pathname: '/LivePrivate', params: { ...params } },
+  });
+  if (!ok) {
+    exitingRef.current = false;
+    agoraEngineRef.current = engine;
+    cleanAndExit(false);
+    return;
+  }
+  // seat par tha to seat + request chhodo (audience me naam rehne do)
+  if (db && currentUid) {
+    const seatUpdates = {
+      ['speakerRequests.' + currentUid]: deleteField(),
+      ['seatInvites.' + currentUid]: deleteField(),
+    };
+    Object.keys(rd.seatsData || {}).forEach((key) => {
+      if (key !== 'seat_1' && rd.seatsData[key]?.userId === currentUid) {
+        seatUpdates['seatsData.' + key] = { userId: null, userName: 'Open', userImg: STABLE_AVATAR, isMuted: false };
+      }
+    });
+    updateDoc(doc(db, 'rooms', roomId), seatUpdates).catch(() => {});
+  }
+  try { if (cameFromAllLive) router.replace("/all-live"); else if (router.canGoBack && router.canGoBack()) router.back(); else router.replace("/"); } catch (_) { try { router.replace("/"); } catch (__) {} }
+};
+
+
 // ---- AGORA AUTO RECONNECT (connection FAILED hone par) ----
 const initAgoraRef = useRef(null);
 const scheduleAgoraReconnectRef = useRef(null);
@@ -3791,7 +3851,7 @@ const hasPendingSeatRequest = () => {
 const submitSeatRequest = (seatKey, okText) => {
   if (!db || !roomId || !currentUid) return;
   if (requestSendingRef.current || hasPendingSeatRequest()) {
-    showToast("⏳ Request pehle hi bhej di hai");
+    showToast("⏳ Request already sent");
     return;
   }
   requestSendingRef.current = true;
@@ -3821,7 +3881,7 @@ const submitSeatRequest = (seatKey, okText) => {
       myReqSentRef.current = false;
       myReqSeenRef.current = false;
       setMyReqSent(false);
-      showToast("❌ Request nahi gayi, dobara try karo");
+      showToast("❌ Request failed, please try again");
     })
     .finally(() => { requestSendingRef.current = false; });
 
@@ -4164,7 +4224,7 @@ initAgoraRef.current = initAgora;
     if (blockIfProfane(messageText)) return;
     // Host ne chat lock kiya ho to sirf host likh sakta hai
     if (roomData?.chatLocked && !canManage) {
-      alert('Host ne chat lock kar di hai 🔒');
+      alert('The host has locked the chat 🔒');
       return;
     }
     // spam guard: 0.5s se tez nahi (keyboard ab band nahi hota, isliye smooth)
@@ -4274,6 +4334,12 @@ const togglePrivateRoom = async () => {
 
 };
 
+// SHARE (video live jaisa): button dabate hi seedha phone ka share (WhatsApp, Instagram, sab)
+const shareHostName = () => {
+  const rd = roomData || {};
+  return rd.hostName || rd.seatsData?.seat_1?.realName || rd.seatsData?.seat_1?.userName || 'Host';
+};
+
 const handleShare = async () => {
   try {
     const isPrivateRoom = !!roomData?.isPrivate;
@@ -4285,17 +4351,16 @@ const handleShare = async () => {
       ? `https://topking-short.vercel.app/live/${roomId}?key=${roomData.inviteKey}`
       : `https://topking-short.vercel.app/live/${roomId}`;
     const res = await Share.share({
-      message: isPrivateRoom
-        ? `🔒 Join my Private Live Room\n${shareLink}`
-        : `🎙 Join my Live Room\n${shareLink}`,
+      // VIDEO LIVE JAISA message (host ka naam + link)
+      message: `${isPrivateRoom ? '🔒' : '🎥'} Join ${shareHostName()}'s Live now!\n${shareLink}`,
     });
     if (res?.action === Share.dismissedAction) return;   // user ne cancel kiya -> "shared" mat dikhao
     setShareDone(true);
-    showToast("✅ Link share ho gaya");
+    showToast("✅ Link shared");
     setTimeout(() => setShareDone(false), 2500);
   } catch (e) {
     log(e);
-    showToast("❌ Share nahi hua");
+    showToast("❌ Could not share");
   }
 };
 
@@ -4374,7 +4439,7 @@ const sendInvite = () => {
 
   const targets = selectedFriends.filter((uid) => !sentFriendIds[uid]);
   if (!targets.length) {
-    showToast(selectedFriends.length ? "Ye friends ko invite pehle hi ja chuka hai ✓" : "Pehle friend select karo");
+    showToast(selectedFriends.length ? "Invite already sent to these friends ✓" : "Please select a friend first");
     return;
   }
 
@@ -4387,7 +4452,7 @@ const sendInvite = () => {
   }
   setSentFriendIds((prev) => { const n = { ...prev }; targets.forEach((u) => { n[u] = true; }); return n; });
   setSelectedFriends([]);
-  showToast(`✅ Invite ${targets.length} friend ko bhej diya`);
+  showToast(`✅ Invite sent to ${targets.length} friend(s)`);
 
   Promise.all(
     targets.map((uid) =>
@@ -4399,7 +4464,7 @@ const sendInvite = () => {
     )
   ).then((res) => {
     const failed = res.filter((ok) => !ok).length;
-    if (failed) showToast(`❌ ${failed} invite nahi gaye, dobara try karo`);
+    if (failed) showToast(`❌ ${failed} invite(s) failed, please try again`);
   });
 };
 
@@ -4425,7 +4490,7 @@ const approveRequest = (user) => {
   approvingUidsRef.current.add(user.uid);
   // INSTANT: row turant list se hat jaye (snapshot aane tak wait nahi)
   setHiddenReqUids((h) => ({ ...h, [user.uid]: true }));
-  showToast(`✅ ${user.name || "User"} approve ho gaya`);
+  showToast(`✅ ${user.name || "User"} approved`);
 
   const job = approveQueueRef.current.then(async () => {
     try {
@@ -4454,7 +4519,7 @@ const approveRequest = (user) => {
       if (targetSeat) {
         if (!isFree(targetSeat)) {
           setHiddenReqUids((h) => { const n = { ...h }; delete n[user.uid]; return n; });
-          alert(`${(targetSeat || "").replace("_", " ")} pe pehle se koi baitha hai ❌ (use hataya nahi). Reject karo ya wo seat khali hone ka wait karo.`);
+          alert(`Someone is already on ${(targetSeat || "").replace("_", " ")} ❌ (they were not removed). Reject the request or wait for the seat to be free.`);
           return;
         }
       } else {
@@ -4497,7 +4562,7 @@ const approveRequest = (user) => {
         log("approveRequest write error", e);
         justTaken.delete(seatToRelease);
         setHiddenReqUids((h) => { const n = { ...h }; delete n[user.uid]; return n; });
-        showToast("❌ Approve nahi hua, dobara try karo");
+        showToast("❌ Approval failed, please try again");
       });
 
       // asli wallet level cache me nahi tha -> background me seat ka level theek kar do
@@ -4515,7 +4580,7 @@ const approveRequest = (user) => {
     } catch (e) {
       log("approveRequest error", e);
       setHiddenReqUids((h) => { const n = { ...h }; delete n[user.uid]; return n; });
-      showToast("❌ Approve nahi hua, dobara try karo");
+      showToast("❌ Approval failed, please try again");
     } finally {
       approvingUidsRef.current.delete(user.uid);
     }
@@ -4754,7 +4819,7 @@ const handleSendGift = (item) => {
   // balance = wallet - (abhi tak write na hue taps) - (write ho chuke par snapshot pending)
   const available = stars - pendingSpendRef.current - inflightSpendRef.current;
   if (available < price) {
-    alert("Not enough stars");
+    alert("Not enough T coins");
     return false;
   }
 
@@ -4961,7 +5026,7 @@ const sendGiftInBackground = async ({
   } catch (e) {
     console.warn("GIFT CHARGE FAILED:", e?.code, e?.status, e?.message);
     inflightSpendRef.current = Math.max(0, inflightSpendRef.current - total);
-    showToast(e?.code === "NO_STARS" ? "Not enough stars" : "⚠️ Gift nahi gaya (server), dobara try karo");
+    showToast(e?.code === "NO_STARS" ? "Not enough T coins" : "⚠️ Gift failed (server), please try again");
     return;
   }
 
@@ -5013,7 +5078,7 @@ useEffect(() => {
   if (prev) {
     uids.forEach((u) => {
       if (!prev.has(u) && Date.now() - (reqs[u].requestedAt || 0) < 15000) {
-        showToast(`✋ ${reqs[u].name || 'User'} ne seat request bheji`);
+        showToast(`✋ ${reqs[u].name || 'User'} requested a seat`);
       }
     });
   }
@@ -5032,9 +5097,10 @@ useEffect(() => {
 // ===== SPEED: ye saari derived lists ab sirf tab banti hain jab data sach me badle =====
 // Pehle har render (gift/emoji/seat update) par naye array/object bante the -> memo components
 // (ViewersSheet, GiftSheet) bina wajah re-render hote the. Hooks early-return se PEHLE hain (rules of hooks).
-const audienceArray = useMemo(() => Object.values(audienceMap).filter(
+// ORDER: SVIP5 > ... > SVIP1 sabse upar, phir jisne is room me sabse zyada gift bheje (utils/viewerSort.js)
+const audienceArray = useMemo(() => sortViewers(Object.values(audienceMap).filter(
   (user) => user && user.uid && user.uid !== roomData?.hostId
-), [audienceMap, roomData?.hostId]);
+), roomData?.topGifters), [audienceMap, roomData?.hostId, roomData?.topGifters]);
 const topUsers = useMemo(() => audienceArray.slice(0, 3), [audienceArray]);
 const totalViewers = audienceArray.length;
 const heartTotal = useMemo(() => Object.values(audienceMap).reduce(
@@ -5119,6 +5185,20 @@ seatPressRef.current = handleSeatPress;
 
 // Listener list + chat user tap -> same profile popup (follow / like / open profile)
 // as a seat tap. Uses the already-loaded seat-style object, so it opens instantly.
+// Viewers list ka Follow button (video live jaisa) - follows/{me}_{uid} wahi jo popup ka Follow likhta hai
+const followFromList = async (u) => {
+  const uid = u?.uid || u?.userId;
+  if (!db || !currentUid || !uid || uid === currentUid) return false;
+  try {
+    await setDoc(doc(db, "follows", `${currentUid}_${uid}`), { followerId: currentUid, followingId: uid });
+    notifyNewFollower(uid);
+    return true;
+  } catch (e) {
+    showToast("Could not follow right now");
+    return false;
+  }
+};
+
 const openUserPopup = (u) => {
   const uid = u?.userId || u?.senderId || u?.uid;
   if (!uid) return;
@@ -5179,6 +5259,7 @@ return (
           />
           {(roomData?.seatsData?.seat_1?.level >= 30 || !!roomData?.seatsData?.seat_1?.userId) && (
             <GuardedFrame
+              square
               level={roomData?.seatsData?.seat_1?.level}
               uid={roomData?.seatsData?.seat_1?.userId}
               style={FRAME_HOST38}
@@ -5191,7 +5272,7 @@ return (
             {roomData?.seatsData?.seat_1?.userName || "Live Room"}
           </Text>
           <View style={styles.coinRow}>
-            <Ionicons name="star" size={12} color="#f5c518" />
+            <TCoin size={12} />
             <Text allowFontScaling={false} style={styles.coinTxt}>
               {fmtCount((roomData?.seatsData?.seat_1?.userId && roomData?.seatStars?.[roomData.seatsData.seat_1.userId]) || 0)}
             </Text>
@@ -5223,7 +5304,7 @@ return (
                 style={styles.viewerAvatar}
               />
               {(user.level >= 30 || !!user.uid) && (
-                <GuardedFrame level={user.level} uid={user.uid} animated pointerEvents="none" photo={30}
+                <GuardedFrame square level={user.level} uid={user.uid} animated pointerEvents="none" photo={30}
                   style={{ position: 'absolute', width: 40, height: 40, top: -5, left: -5 }} />
               )}
             </View>
@@ -5417,7 +5498,7 @@ return (
 
       {/* Tiki order: Chat -> Share -> Accept request -> 3 line -> Gift */}
       {!keyboardOpen && (!roomData?.isPrivate || isHost) && (
-        <TouchableOpacity style={styles.tikiIcon} onPress={() => setFriendShareVisible(true)} activeOpacity={0.7}>
+        <TouchableOpacity style={styles.tikiIcon} onPress={() => setSharePopupVisible(true)} activeOpacity={0.7}>
           <Ionicons name="arrow-redo-outline" size={22} color="#fff" />
         </TouchableOpacity>
       )}
@@ -5482,8 +5563,8 @@ return (
           <Text style={styles.exitTitle}>Exit Room?</Text>
           <Text style={styles.exitSub}>
            {currentUserRole === "host"
-             ? "Aapki live band ho jayegi. Kya aap sach me bahar nikalna chahte hain?"
-             : "Kya aap sach me is live se bahar nikalna chahte hain?"}
+             ? "Your live will end. Are you sure you want to leave?"
+             : "Are you sure you want to leave this live?"}
           </Text>
 
           <View style={styles.btnRow}>
@@ -5496,7 +5577,7 @@ return (
 
 <TouchableOpacity
   style={styles.yesBtn}
-  onPress={() => cleanAndExit(false)}
+  onPress={() => minimizeToBox()}
 >
   <Text style={styles.btnText}>Yes</Text>
 </TouchableOpacity>
@@ -5508,8 +5589,8 @@ return (
               style={[styles.yesBtn, { marginTop: 14, backgroundColor: '#c0392b', alignSelf: 'stretch', alignItems: 'center' }]}
               onPress={() => {
                 Alert.alert(
-                  'Live band karni hai? 🔴',
-                  'Ye live sabke liye band ho jayegi (host ke liye bhi).',
+                  'End the live? 🔴',
+                  'This live will end for everyone (including the host).',
                   [
                     { text: 'Cancel', style: 'cancel' },
                     { text: 'End Live', style: 'destructive', onPress: () => cleanAndExit(true) },
@@ -5517,7 +5598,7 @@ return (
                 );
               }}
             >
-              <Text style={styles.btnText}>🛑 End Live (sabke liye)</Text>
+              <Text style={styles.btnText}>🛑 End Live (for everyone)</Text>
             </TouchableOpacity>
           )}
         </TouchableOpacity>
@@ -5583,7 +5664,7 @@ user?.seatKey
                     onPress={() => {
                       if (db && roomId && user?.uid) {
                         setHiddenReqUids((h) => ({ ...h, [user.uid]: true }));   // turant hatao
-                        showToast("Request reject ki ❌");
+                        showToast("Request rejected ❌");
                         updateDoc(doc(db,"rooms",roomId),{ [`speakerRequests.${user.uid}`]: deleteField() })
                           .catch(()=>{
                             setHiddenReqUids((h) => { const n = { ...h }; delete n[user.uid]; return n; });
@@ -6086,7 +6167,7 @@ onPress={sendInvite}
         <View style={styles.exitBox}>
           <Text style={styles.exitTitle}>🎙 Seat Invite</Text>
           <Text style={styles.exitSub}>
-            {(myInvite?.hostName || 'Host')} ne aapko seat par bulaya hai. Join karoge?
+            {(myInvite?.hostName || 'Host')} invited you to a seat. Join?
           </Text>
           <View style={styles.btnRow}>
             <TouchableOpacity style={styles.noBtn} onPress={declineInvite} disabled={inviteBusy}>
@@ -6111,6 +6192,10 @@ onPress={sendInvite}
       onUserPress={openUserPopup}
       isHost={canManage}
       onKick={kickUser}
+      gifters={roomData?.topGifters}
+      db={db}
+      currentUid={currentUid}
+      onFollow={followFromList}
     />
     <GiftersSheet
       visible={giftersVisible}
@@ -6123,14 +6208,21 @@ onPress={sendInvite}
       isHost={canManage}
       locked={!!roomData?.roomLocked}
       onToggleLock={toggleRoomLock}
-      onShare={() => {
-        if (!roomData?.isPrivate || currentUserRole === 'host') setFriendShareVisible(true);
-      }}
+      onShare={() => { if (!roomData?.isPrivate || currentUserRole === 'host') setTimeout(() => setSharePopupVisible(true), 250); }}
       onExit={() => setControlModalVisible(true)}
     />
 
     {/* Official / Admin: live ke andar hi search + ID/device ban + live band */}
     <OfficialLiveTools roomId={roomId} hostId={roomData?.hostId} />
+
+    {/* SHARE: For You feed jaisa popup (TopKing Friends + WhatsApp + ...) */}
+    <LiveSharePopup
+      visible={sharePopupVisible}
+      onClose={() => setSharePopupVisible(false)}
+      roomId={roomId}
+      hostName={shareHostName()} isPrivate={!!roomData?.isPrivate} inviteKey={roomData?.inviteKey || null}
+      kind="audio"
+    />
 
     {/* ================= 3-LINE MENU (saare options yahan) ================= */}
     <SafeModal
@@ -6259,7 +6351,8 @@ const styles = StyleSheet.create({
     backgroundColor:'rgba(0,0,0,0.5)', borderRadius:26, flexShrink:1,
     paddingLeft:4, paddingRight:6, paddingVertical:4,
   },
-  topHostImg: { width: 38, height: 38, borderRadius: 19 },
+  // Tiki jaisa header DP: gol kono wali chaukor (0.3 x size). Poori gol chahiye to radius = size/2
+  topHostImg: { width: 38, height: 38, borderRadius: 11 },
   roomNameText: { color: '#fff', fontSize: 13, fontWeight: '700', textShadowColor: 'rgba(0,0,0,0.9)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
   coinRow: { flexDirection:'row', alignItems:'center', marginTop:1 },
   coinDot: { width:11, height:11, borderRadius:6, backgroundColor:'#f5c518', borderWidth:1, borderColor:'#c99a00' },
@@ -6711,10 +6804,11 @@ viewerContainer:{
     alignItems:"center",
 },
 
+// Tiki jaisa header DP: gol kono wali chaukor (0.3 x size). Poori gol chahiye to radius = size/2
 viewerAvatar:{
     width:30,
     height:30,
-    borderRadius:15,
+    borderRadius:9,
     backgroundColor:"rgba(255,255,255,0.25)",
 },
 
@@ -6771,4 +6865,4 @@ alignItems:"center"
 });
 
 // SPEED: tap karte hi page khulta dikhe, bhaari hissa 2 frame baad (components/DeferredScreen.tsx)
-export default withDeferredMount(LiveRoom);
+export default withSingleLive(withDeferredMount(LiveRoom), '/LivePrivate');

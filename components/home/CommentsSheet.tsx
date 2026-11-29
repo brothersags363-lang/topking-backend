@@ -1,4 +1,5 @@
-import { View, TouchableOpacity, Pressable, StyleSheet, FlatList, Image, ActivityIndicator, TextInput, Keyboard, Animated } from 'react-native';
+import { View, TouchableOpacity, Pressable, StyleSheet, FlatList, ActivityIndicator, TextInput, Keyboard, Animated } from 'react-native';
+import Image from '../FastImage'; // SPEED: cached avatar
 import { Ionicons } from '@expo/vector-icons';
 import { AvatarFrame } from '../FramedAvatar';
 import { auth, height, width } from './feedShared';

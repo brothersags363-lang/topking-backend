@@ -147,7 +147,7 @@ export const TabGrid = memo(function TabGrid({ mode, data, live, loading, onOpen
   const empty = !loading && data.length === 0;
   const emptyView = empty ? (
     <Text style={styles.gridEmpty}>
-      {isFollow ? 'Jin ko aap follow karte ho unke videos yahan dikhenge' : 'Abhi koi video nahi mila'}
+      {isFollow ? 'Videos from people you follow will appear here' : 'No videos found yet'}
     </Text>
   ) : loading && data.length === 0 ? (
     <ActivityIndicator size="large" color="#FFEB00" style={{ marginTop: 60 }} />

@@ -133,7 +133,7 @@ export default function FramesEntries() {
 
   // Angel frames: Fresh = ID verified, Senior = white tick. Baaki lock.
   const angelOwned = (k) => (k === "fresh_angel" ? isUserVerified(userDoc) : k === "senior_angel" ? isWhiteTick(userDoc) : false);
-  const angelNeed = { fresh_angel: "Account verify (ID verified) hone par milta hai.", senior_angel: "White tick milne par milta hai." };
+  const angelNeed = { fresh_angel: "Unlocked when your account is verified (ID verified).", senior_angel: "Unlocked with the White tick." };
   const choiceOf = (id) => (ANGEL_FRAMES[id] ? "ang:" + id : ADMIN_FRAMES[id] ? "adm:" + id : id);
 
   // ASLI level = wallets/{uid}.level (useFrameInfo ab wahi laata hai). Pehle users doc ka purana level
@@ -148,7 +148,7 @@ export default function FramesEntries() {
   // abhi jo frame dikh raha hai (AUTO me: admin ka frame, warna level wala)
   const current = spec === "off" ? "off"
     : spec && ADMIN_FRAMES[spec] ? spec
-    : spec && /^lv(30|40|50)$/.test(spec) ? (Number(spec.slice(2)) <= myTier ? spec : myTier ? "lv" + myTier : "off")
+    : spec && /^lv\d+$/.test(spec) && FRAME_TIERS.includes(Number(spec.slice(2))) ? (Number(spec.slice(2)) <= myTier ? spec : myTier ? "lv" + myTier : "off")
     : adminOwned ? adminOwned
     : myTier ? "lv" + myTier : "off";
 
@@ -156,7 +156,7 @@ export default function FramesEntries() {
     : ADMIN_FRAMES[current] ? ADMIN_FRAMES[current].still || ADMIN_FRAMES[current].img
     : FRAME_IMAGES.STATIC[Number(current.slice(2))];
   const currentLabel = current === "off"
-    ? (adminOwned || myTier ? "Frame band hai" : "Abhi koi frame nahi mila")
+    ? (adminOwned || myTier ? "Frame is off" : "No frames yet")
     : ADMIN_FRAMES[current] ? ADMIN_FRAMES[current].label
     : FRAME_TIER_LABEL[Number(current.slice(2))];
 
@@ -176,7 +176,7 @@ export default function FramesEntries() {
           setAdminFrameLocal(uid, specFromPrefs(prefs));
         }
       } catch (e) {
-        Alert.alert("Error", (e && e.message) || "Save nahi hua, dobara try karo");
+        Alert.alert("Error", (e && e.message) || "Could not save, please try again");
       } finally {
         setBusy(false);
       }
@@ -216,17 +216,17 @@ export default function FramesEntries() {
         setMyFramePrefsLocal(prevPrefs);
         setMine(getMyFramePrefs());
         setAdminFrameLocal(uid, prevSpec);
-        Alert.alert("Error", (e && e.message) || "Frame save nahi hua, dobara try karo");
+        Alert.alert("Error", (e && e.message) || "Could not save the frame, please try again");
       });
   };
 
   const lockedAlert = (what, need) =>
-    Alert.alert("Abhi locked hai", `${what} Level ${need} par milta hai. Aapka level abhi ${myLevel} hai.`);
+    Alert.alert("Locked for now", `${what} unlocks at Level ${need}. Your current level is ${myLevel}.`);
 
   if (!uid) {
     return (
       <SafeAreaView style={st.container}>
-        <Text style={st.empty}>Pehle login karo</Text>
+        <Text style={st.empty}>Please log in first</Text>
       </SafeAreaView>
     );
   }
@@ -258,13 +258,13 @@ export default function FramesEntries() {
             <Text style={st.sectionTitle}>MERE FRAMES</Text>
           </View>
           <Text style={st.hint}>
-            Jo frame aapko mila hai (level se ya admin se) usse tap karke lagao. Jo lagaoge wahi feed, chat, profile aur live room me sabko dikhega.
+            Tap a frame you have (from your level or from the admin) to use it. The one you use is shown to everyone in the feed, chat, profile and live rooms.
           </Text>
 
           <View style={st.grid}>
             <PickCard
-              label="Koi nahi"
-              sub={current === "off" ? "Laga hua" : "Frame hatao"}
+              label="None"
+              sub={current === "off" ? "In use" : "Remove frame"}
               active={current === "off"}
               onPress={() => pickFrame("off")}
             >
@@ -275,7 +275,7 @@ export default function FramesEntries() {
               <PickCard
                 key={k}
                 label={ADMIN_FRAMES[k].label}
-                sub={current === k ? "Laga hua" : "Admin ne diya"}
+                sub={current === k ? "In use" : "Given by Admin"}
                 active={current === k}
                 onPress={() => pickFrame(k)}
               >
@@ -289,10 +289,10 @@ export default function FramesEntries() {
                 <PickCard
                   key={k}
                   label={ANGEL_FRAMES[k].label}
-                  sub={owned ? (current === k ? "Laga hua" : "Aapko mila") : "Locked"}
+                  sub={owned ? (current === k ? "In use" : "Unlocked") : "Locked"}
                   active={current === k}
                   locked={!owned}
-                  onPress={() => (owned ? pickFrame(k) : Alert.alert("Abhi locked hai", angelNeed[k]))}
+                  onPress={() => (owned ? pickFrame(k) : Alert.alert("Locked for now", angelNeed[k]))}
                 >
                   <AvatarPreview uri={profileImg} frameSource={ANGEL_FRAMES[k].still} size={84} />
                 </PickCard>
@@ -305,7 +305,7 @@ export default function FramesEntries() {
                 <PickCard
                   key={t}
                   label={FRAME_TIER_LABEL[t]}
-                  sub={owned ? (current === "lv" + t ? "Laga hua" : `Lv ${t}`) : `Lv ${t} par milega`}
+                  sub={owned ? (current === "lv" + t ? "In use" : `Lv ${t}`) : `Unlocks at Lv ${t}`}
                   active={current === "lv" + t}
                   locked={!owned}
                   onPress={() => (owned ? pickFrame("lv" + t) : lockedAlert(FRAME_TIER_LABEL[t] + " frame", t))}
@@ -320,7 +320,7 @@ export default function FramesEntries() {
           <View style={[st.sectionHead, { marginTop: 26 }]}>
             <Text style={st.sectionTitle}>MERI ENTRY</Text>
             <View style={st.switchRow}>
-              <Text style={st.switchLabel}>{info.entryOff ? "Band" : "Chalu"}</Text>
+              <Text style={st.switchLabel}>{info.entryOff ? "Off" : "On"}</Text>
               <Switch
                 value={!info.entryOff}
                 disabled={busy}
@@ -331,7 +331,7 @@ export default function FramesEntries() {
             </View>
           </View>
           <Text style={st.hint}>
-            Level 30 se entry banner dikhta hai (30-39 gold, 40-49 purple, 50+ orange). Band karne par aap bina entry ke chupchap aoge.
+            The entry banner shows from Level 30 (30-39 gold, 40-49 purple, 50+ orange). If you turn it off, you will enter quietly without a banner.
           </Text>
 
           {busy ? <ActivityIndicator color={GOLD} style={{ marginTop: 20 }} /> : null}

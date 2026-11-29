@@ -310,7 +310,7 @@ export default function MusicSelect() {
       if (res.canceled || !res.assets?.[0]) return;
       const a = res.assets[0];
       if (a.size && a.size > 20 * 1024 * 1024) {
-        Alert.alert("Local Music", "20 MB se chhota gaana chuniye.");
+        Alert.alert("Local Music", "Please choose a song smaller than 20 MB.");
         return;
       }
       const item = {
@@ -328,7 +328,7 @@ export default function MusicSelect() {
       setStartSec(0);
       playFrom(item, 0);
     } catch (e) {
-      Alert.alert("Local Music", "Gaana select nahi ho saka.");
+      Alert.alert("Local Music", "Could not select the song.");
     }
   }, [playFrom]);
 
@@ -346,7 +346,7 @@ export default function MusicSelect() {
       let audioUrl = item.audioUrl;
       if (item.local) {
         const user = auth.currentUser;
-        if (!user) throw new Error("Pehle login karein");
+        if (!user) throw new Error("Please log in first");
         const token = await user.getIdToken();
         audioUrl = await uploadLocalAudio(item.audioUrl, item.mimeType, token);
       } else {
@@ -384,7 +384,7 @@ export default function MusicSelect() {
       if (returnTo === "/EditView") router.navigate({ pathname: "/EditView", params: editParams });
       else router.push({ pathname: "/EditView", params: editParams });
     } catch (e) {
-      Alert.alert("Music", e?.message || "Gaana lagaya nahi ja saka.");
+      Alert.alert("Music", e?.message || "Could not add the song.");
     } finally {
       setApplying(false);
     }
@@ -487,7 +487,7 @@ export default function MusicSelect() {
           contentContainerStyle={{ paddingBottom: insets.bottom + 30 }}
           ListEmptyComponent={
             <Text style={styles.empty}>
-              {tab === "Favorites" ? "☆ dabakar gaane favorite karein" : tab === "Recently" ? "Abhi koi gaana use nahi hua" : "Koi gaana nahi mila"}
+              {tab === "Favorites" ? "Tap ☆ to favorite songs" : tab === "Recently" ? "No songs used yet" : "No songs found"}
             </Text>
           }
         />
@@ -497,7 +497,7 @@ export default function MusicSelect() {
       <Modal visible={cutOpen} transparent animationType="slide" onRequestClose={() => setCutOpen(false)}>
         <TouchableOpacity style={styles.cutBackdrop} activeOpacity={1} onPress={() => setCutOpen(false)}>
           <TouchableOpacity activeOpacity={1} style={[styles.cutSheet, { paddingBottom: insets.bottom + 18 }]}>
-            <Text style={styles.cutTitle}>Gaana kahan se shuru ho?</Text>
+            <Text style={styles.cutTitle}>Where should the song start?</Text>
             <Text style={styles.cutSub}>
               Start: {fmt(startSec)} {selDuration ? `/ ${fmt(selDuration)}` : ""}
             </Text>

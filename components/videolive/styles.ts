@@ -4,6 +4,8 @@ import { GUEST_TILE_W, GUEST_TILE_H, pkPanelHFixed, PK_BAR_H, width, height } fr
 
 // upar wale listener chips (TopHeader): DP size, chip chaudai, frame box
 export const TOP_CHIP_AVA = 28;
+// Header DP ke kone: 0.5 = poori gol, 0 = seedha chaukor. Tiki jaisa 0.3 (gol kono wali chaukor)
+export const HEAD_DP_CORNER = 0.3;
 const TOP_CHIP_W = 38;
 const TOP_CHIP_TOP = 6;
 const TOP_CHIP_FRAME = Math.round(TOP_CHIP_AVA * 1.35);
@@ -46,11 +48,15 @@ export const styles = StyleSheet.create({
   },
   hostBadge: { flexDirection: "row", alignItems: "center", flexShrink: 1 },
   hostAvatarContainer: { position: "relative", justifyContent: "center", alignItems: "center" },
-  hostAvatarImg: { width: 34, height: 34, borderRadius: 14, borderWidth: 1.5, borderColor: "#fff" },
+  // Tiki jaisa: header DP gol kono wali chaukor (rounded square), safed ghera nahi. Kona kam/zyada = HEAD_DP_CORNER
+  hostAvatarImg: { width: 34, height: 34, borderRadius: Math.round(34 * HEAD_DP_CORNER), backgroundColor: "#2a2b38" },
   hostLevelFrame: { position: "absolute", width: 52, height: 52, resizeMode: "contain" },
 
   nameRow: { flexDirection: "row", alignItems: "center", flexShrink: 1 },
-  hostNameText: { color: "#fff", fontSize: 13, fontWeight: "800", maxWidth: 96 },
+  hostNameText: { color: "#fff", fontSize: 15, fontWeight: "800", maxWidth: 110 }, // Tiki jaisa thoda bada naam
+  // Tiki jaisa sikka (coin) - stars ki ginti ke aage
+  coinIcon: { width: 12, height: 12, borderRadius: 6, backgroundColor: "#FFC83D", borderWidth: 1.5, borderColor: "#E89B00" },
+  coinCount: { color: "#fff", fontSize: 12, fontWeight: "700", marginLeft: 4 },
   verifiedBadge: { marginLeft: 5, justifyContent: "center", alignItems: "center" },
   levelBadge: {
     marginLeft: 6,
@@ -192,14 +198,17 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     marginLeft: 8,
   },
+  // Tiki jaisa: gift aur gulab dono grey gol button me
   giftCircle: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(0,0,0,0.35)",
     justifyContent: "center",
     alignItems: "center",
-    marginLeft: 6,
+    marginLeft: 8,
   },
+  roseIcon: { width: 28, height: 28 },
 
   /* GIFT BANNER */
   comboPill: {
@@ -840,7 +849,7 @@ export const styles = StyleSheet.create({
   hostPill: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(0,0,0,0.6)",
+    backgroundColor: "rgba(0,0,0,0.35)", // Tiki jaisa halka (pehle 0.6 tha)
     borderRadius: 22,
     paddingLeft: 4,
     paddingRight: 10,
@@ -863,12 +872,12 @@ export const styles = StyleSheet.create({
   weeklyTag: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "rgba(80,40,110,0.55)",
-    borderRadius: 6,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    backgroundColor: "rgba(0,0,0,0.35)", // Tiki jaisa grey pill (pehle purple tha)
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
-  weeklyTxt: { color: "#fff", fontSize: 11, fontWeight: "700", marginLeft: 5 },
+  weeklyTxt: { color: "#fff", fontSize: 13, fontWeight: "600", marginLeft: 5 },
   minPill: {
     marginLeft: 8,
     minWidth: 96,
@@ -989,8 +998,8 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     height: 40,
     borderRadius: 20,
-    paddingHorizontal: 8,
-    backgroundColor: "transparent",
+    paddingHorizontal: 14,
+    backgroundColor: "rgba(0,0,0,0.35)", // Tiki jaisa grey pill
   },
   chatPillTxt: { color: "#fff", fontSize: 15, fontWeight: "600", marginLeft: 7 },
   sendBtn: {
@@ -1246,7 +1255,8 @@ export const styles = StyleSheet.create({
   topStack: { flexDirection: "row", alignItems: "center" },
   // upar ke 4 listeners: gol DP + frame (frame DP ke bahar failta hai, isliye chip thoda chauda)
   topChip: { width: TOP_CHIP_W, height: 44, alignItems: "center" },
-  topChipAva: { width: TOP_CHIP_AVA, height: TOP_CHIP_AVA, borderRadius: TOP_CHIP_AVA / 2, borderWidth: 1.5, backgroundColor: "#2a2b38", marginTop: TOP_CHIP_TOP },
+  // Tiki jaisa: gol kono wali chaukor DP + frame, DP ke aas-paas alag ghera (border) nahi
+  topChipAva: { width: TOP_CHIP_AVA, height: TOP_CHIP_AVA, borderRadius: Math.round(TOP_CHIP_AVA * HEAD_DP_CORNER), backgroundColor: "#2a2b38", marginTop: TOP_CHIP_TOP },
   topChipFrame: {
     position: "absolute",
     width: TOP_CHIP_FRAME,
@@ -1261,9 +1271,9 @@ export const styles = StyleSheet.create({
   viewerCountCircle: {
     minWidth: 30,
     height: 30,
-    borderRadius: 6,
-    paddingHorizontal: 5,
-    backgroundColor: "transparent",
+    borderRadius: 15,
+    paddingHorizontal: 6,
+    backgroundColor: "rgba(0,0,0,0.35)", // Tiki jaisa grey pill me ginti
     justifyContent: "center",
     alignItems: "center",
     marginLeft: 2,

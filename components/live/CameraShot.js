@@ -112,7 +112,7 @@ const CameraShot = ({ data, onDone, top }) => {
 
   const img = (data && data.senderImg) || FALLBACK_AVATAR;
   const to = data && data.receiverName && data.receiverName !== 'All' ? data.receiverName : null;
-  const caption = to ? `${to} ki 3 photo khichi` : '3 photo khichi';
+  const caption = to ? `Took 3 photos of ${to}` : 'Took 3 photos';
   const L = top != null ? top : height * 0.36;
   const camTopInLayer = PHOTO_ROW_H;
   const cx = width / 2;

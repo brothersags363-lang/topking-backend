@@ -56,7 +56,7 @@ export default function FamilyAdmin() {
     } catch (e) { Alert.alert("Error", e.message); }
   };
 
-  const confirmApprove = (f) => Alert.alert("Approve?", `"${f.name}" ko approve karein?`, [
+  const confirmApprove = (f) => Alert.alert("Approve?", `Approve "${f.name}"?`, [
     { text: "Cancel", style: "cancel" },
     { text: "Approve", onPress: () => setStatus(f, "approved", { rejectReason: "" }) },
   ]);
@@ -64,10 +64,10 @@ export default function FamilyAdmin() {
   const submitModal = async () => {
     if (!modal) return;
     if (modal.type === "reject") {
-      await setStatus(modal.f, "rejected", { rejectReason: text.trim() || "Rules ke anusar nahi" });
+      await setStatus(modal.f, "rejected", { rejectReason: text.trim() || "Not as per the rules" });
     } else {
       const n = parseInt(text, 10);
-      if (!n) return Alert.alert("Number daalo");
+      if (!n) return Alert.alert("Enter a number");
       try { await updateDoc(doc(db, "families", modal.f.id), { points: increment(n) }); } catch (e) { Alert.alert("Error", e.message); }
     }
     setModal(null); setText("");
@@ -105,7 +105,7 @@ export default function FamilyAdmin() {
         </>)}
         {f.status === "approved" && (<>
           <TouchableOpacity style={[s.btn, { backgroundColor: "#2a2a2a" }]} onPress={() => { setText(""); setModal({ type: "points", f }); }}><Text style={[s.btnT, { color: "#fff" }]}>+ Points</Text></TouchableOpacity>
-          <TouchableOpacity style={[s.btn, { backgroundColor: "#e74c3c" }]} onPress={() => Alert.alert("Disable?", "Family band ho jayegi.", [{ text: "Cancel", style: "cancel" }, { text: "Disable", style: "destructive", onPress: () => setStatus(f, "disabled") }])}><Text style={[s.btnT, { color: "#fff" }]}>Disable</Text></TouchableOpacity>
+          <TouchableOpacity style={[s.btn, { backgroundColor: "#e74c3c" }]} onPress={() => Alert.alert("Disable?", "The family will be closed.", [{ text: "Cancel", style: "cancel" }, { text: "Disable", style: "destructive", onPress: () => setStatus(f, "disabled") }])}><Text style={[s.btnT, { color: "#fff" }]}>Disable</Text></TouchableOpacity>
         </>)}
         {["rejected", "disabled"].includes(f.status) && (
           <TouchableOpacity style={[s.btn, { backgroundColor: Y }]} onPress={() => confirmApprove(f)}><Text style={s.btnT}>Approve</Text></TouchableOpacity>
@@ -129,16 +129,16 @@ export default function FamilyAdmin() {
       </View>
       {loading ? <ActivityIndicator color={Y} style={{ marginTop: 40 }} /> : (
         <FlatList initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7} data={list} keyExtractor={(i) => i.id} renderItem={renderItem} contentContainerStyle={{ padding: 12, paddingBottom: 40 + insets.bottom }}
-          ListEmptyComponent={<Text style={{ color: "#777", textAlign: "center", marginTop: 50 }}>Kuch nahi hai</Text>} />
+          ListEmptyComponent={<Text style={{ color: "#777", textAlign: "center", marginTop: 50 }}>Nothing here</Text>} />
       )}
 
       <Modal visible={!!modal} transparent animationType="fade" onRequestClose={() => setModal(null)}>
         <View style={s.overlay}>
           <View style={s.modal}>
-            <Text style={s.mTitle}>{modal?.type === "reject" ? "Reject reason" : "Family Points add karo"}</Text>
+            <Text style={s.mTitle}>{modal?.type === "reject" ? "Reject reason" : "Add Family Points"}</Text>
             <TextInput style={s.input} value={text} onChangeText={setText} autoFocus
               keyboardType={modal?.type === "points" ? "number-pad" : "default"}
-              placeholder={modal?.type === "reject" ? "Reason likho (user ko dikhega)" : "Jaise 5000"} placeholderTextColor="#666" />
+              placeholder={modal?.type === "reject" ? "Write a reason (the user will see it)" : "e.g. 5000"} placeholderTextColor="#666" />
             <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
               <TouchableOpacity style={[s.btn, { backgroundColor: "#2a2a2a", flex: 1 }]} onPress={() => setModal(null)}><Text style={[s.btnT, { color: "#fff" }]}>Cancel</Text></TouchableOpacity>
               <TouchableOpacity style={[s.btn, { backgroundColor: Y, flex: 1 }]} onPress={submitModal}><Text style={s.btnT}>OK</Text></TouchableOpacity>

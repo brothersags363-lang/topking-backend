@@ -52,7 +52,8 @@ export const styles = StyleSheet.create({
     backgroundColor:'rgba(0,0,0,0.6)', borderRadius:26, flexShrink:1,
     paddingLeft:4, paddingRight:8, paddingVertical:4,
   },
-  topHostImg: { width: 38, height: 38, borderRadius: 19 },
+  // Tiki jaisa header DP: gol kono wali chaukor (0.3 x size). Poori gol chahiye to radius = size/2
+  topHostImg: { width: 38, height: 38, borderRadius: 11 },
   roomNameText: { color: '#fff', fontSize: 13, fontWeight: '700', textShadowColor: 'rgba(0,0,0,0.9)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
   coinRow: { flexDirection:'row', alignItems:'center', marginTop:1 },
   coinDot: { width:11, height:11, borderRadius:6, backgroundColor:'#f5c518', borderWidth:1, borderColor:'#c99a00' },
@@ -504,10 +505,11 @@ viewerContainer:{
     alignItems:"center",
 },
 
+// Tiki jaisa header DP: gol kono wali chaukor (0.3 x size). Poori gol chahiye to radius = size/2
 viewerAvatar:{
     width:32,
     height:32,
-    borderRadius:16,
+    borderRadius:10,
     backgroundColor:"rgba(255,255,255,0.25)",
 },
 

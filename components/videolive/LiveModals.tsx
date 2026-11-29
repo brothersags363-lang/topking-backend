@@ -1,5 +1,6 @@
 // @ts-nocheck
 import LevelBadge from '../../components/LevelBadge';
+import TCoin from '../TCoin';
 import { UserLabel } from '../../components/live/UserLabel';
 import { fmtPoints } from '../../utils/familyUtils';
 import React from 'react';
@@ -153,7 +154,7 @@ export function GiftModal({ closeGiftModal, giftModalAnim, giftModalVisible, gif
             <View style={styles.giftBottomRow}>
               <View style={{ minWidth: 70 }}>
                 <View style={{ flexDirection: "row", alignItems: "center" }}>
-                  <Ionicons name="star" size={14} color="#FFC800" />
+                  <TCoin size={14} />
                   <GiftBalance stars={stars} style={styles.giftBalTxt} />
                 </View>
                 <TouchableOpacity onPress={goRecharge} activeOpacity={0.7} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -253,7 +254,7 @@ export function ViewerListModal({ audienceArray, audienceSorted, chatLocked, del
                           </View>
                           {st > 0 && (
                             <Text style={vl.stars}>
-                              +{fmtShort(st)} <Text style={{ fontSize: 14 }}>⭐</Text>
+                              +{fmtShort(st)} <TCoin size={13} />
                             </Text>
                           )}
                         </View>
@@ -344,7 +345,7 @@ export function RankModal({ rankVisible, rankedGifters, setProfileCard, setRankV
                       </View>
                       <Text style={styles.pkRowSub}>LV {item.level || 1}</Text>
                     </View>
-                    <Text style={styles.rankStars}>⭐ {item.stars}</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center" }}><TCoin size={13} /><Text style={[styles.rankStars, { marginLeft: 4 }]}>{item.stars}</Text></View>
                   </TouchableOpacity>
                 )}
               />
@@ -764,7 +765,7 @@ export function SummaryModal({ doLeaveNow, fmtDur, stars, summary }: any) {
                       {g.name}
                     </Text>
                     <UserTick uid={g.uid} verified={!!g.verified} verifiedColor={g.verifiedColor} size={14} />
-                    <Text style={styles.rankStars}>⭐ {g.stars}</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center" }}><TCoin size={13} /><Text style={[styles.rankStars, { marginLeft: 4 }]}>{g.stars}</Text></View>
                   </View>
                 ))}
               </View>

@@ -120,23 +120,23 @@ module.exports = function mountPlayBilling({ app, db, admin, verifyUser, rateLim
     } catch (e) {
       const st = e.response?.status;
       console.error("PLAY VERIFY API ERROR:", st, JSON.stringify(e.response?.data || e.message).slice(0, 400));
-      if (st === 400 || st === 404 || st === 410) return res.status(400).json({ success: false, error: "Purchase valid nahi hai" });
-      return res.status(503).json({ success: false, retry: true, error: "Verify abhi nahi ho paya, app dobara kholne par stars mil jayenge" });
+      if (st === 400 || st === 404 || st === 410) return res.status(400).json({ success: false, error: "Invalid purchase" });
+      return res.status(503).json({ success: false, retry: true, error: "Could not verify right now, you'll get the stars when you reopen the app" });
     }
 
     // purchaseState: 0 = Purchased, 1 = Canceled, 2 = Pending
-    if (p.purchaseState === 2) return res.json({ success: false, pending: true, error: "Payment pending hai" });
-    if (p.purchaseState !== 0) return res.status(400).json({ success: false, error: "Payment complete nahi hua" });
+    if (p.purchaseState === 2) return res.json({ success: false, pending: true, error: "Payment pending" });
+    if (p.purchaseState !== 0) return res.status(400).json({ success: false, error: "Payment not completed" });
 
     // Test purchase (License tester, paisa nahi kat-ta) sirf tab jab PLAY_ALLOW_TEST=true ho
     if (p.purchaseType === 0 && !ALLOW_TEST) {
       console.warn("PLAY TEST PURCHASE BLOCKED for uid", uid);
-      return res.status(403).json({ success: false, error: "Test purchase par Stars nahi milte" });
+      return res.status(403).json({ success: false, error: "Test purchases don't give Stars" });
     }
 
     // Purchase isi user ka hai? (app purchase ke time uid bhejta hai)
     if (p.obfuscatedExternalAccountId && p.obfuscatedExternalAccountId !== uid) {
-      return res.status(403).json({ success: false, error: "Ye purchase is account ka nahi hai" });
+      return res.status(403).json({ success: false, error: "This purchase doesn't belong to this account" });
     }
 
     // 2) Credit (ek token = ek hi baar)
@@ -187,9 +187,9 @@ module.exports = function mountPlayBilling({ app, db, admin, verifyUser, rateLim
         return { already: false, stars: product.stars };
       });
     } catch (e) {
-      if (e.message === "OTHER_USER") return res.status(403).json({ success: false, error: "Ye purchase pehle hi use ho chuki hai" });
+      if (e.message === "OTHER_USER") return res.status(403).json({ success: false, error: "This purchase has already been used" });
       console.error("PLAY CREDIT ERROR:", e.message);
-      return res.status(500).json({ success: false, retry: true, error: "Stars add nahi ho paye, dobara try karo" });
+      return res.status(500).json({ success: false, retry: true, error: "Could not add Stars, please try again" });
     }
 
     // 3) Consume (taaki user ye pack dobara kharid sake). Fail ho to app bhi finishTransaction se karta hai.

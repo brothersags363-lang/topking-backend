@@ -12,13 +12,16 @@ import { callApi } from '../utils/api';
 // Nayi frame jodni ho: webp assets/admin_frames/ me daalo, yahan ek line add karo,
 // aur backend server.js me ADMIN_FRAME_KEYS me key add karo.
 // ANIMATED FRAMES HATA DIYE: img aur still dono static WEBP (smooth, halka). Naya frame bhi sirf static webp daalo.
+// NEW (Nov 2026): gold_heart = OFFICIAL, bd_helmet = BD, agency_ref = AGENCY (naya gold ring design, keys same rakhe
+// taaki jinke paas pehle se ye frame hai unka apne aap naya dikhe, server me kuch nahi badalna)
 export const ADMIN_FRAMES = {
   // fit = DP ke liye andar ka hole (image se naapa hua) -> DP har jagah frame ke beech me sahi size me
-  gold_heart:   { label: 'Official Gold Heart',   img: require('../assets/admin_frames/still/gold_heart.webp'),   still: require('../assets/admin_frames/still/gold_heart.webp'),   fit: { cx: 0.498, cy: 0.470, d: 0.46 } },
-  bd_helmet:    { label: 'BD Purple Helmet',      img: require('../assets/admin_frames/still/bd_helmet.webp'),    still: require('../assets/admin_frames/still/bd_helmet.webp'),    fit: { cx: 0.498, cy: 0.470, d: 0.48 } },
-  agency_ref:   { label: 'Agency Reference',      img: require('../assets/admin_frames/still/agency_ref.webp'),   still: require('../assets/admin_frames/still/agency_ref.webp'),   fit: { cx: 0.500, cy: 0.470, d: 0.50 } },
-  agency_wings: { label: 'Official Agency Wings', img: require('../assets/admin_frames/still/agency_wings.webp'), still: require('../assets/admin_frames/still/agency_wings.webp'), fit: { cx: 0.490, cy: 0.460, d: 0.44 } },
-  tk_team:      { label: 'TK Team',               img: require('../assets/admin_frames/still/tk_team.webp'),      still: require('../assets/admin_frames/still/tk_team.webp'),      fit: { cx: 0.490, cy: 0.480, d: 0.42 } },
+  // FIT v3: d = DP ka diameter (image ka hissa), LevelFrame.js ke LEVEL_FIT jaisa hi naap.
+  gold_heart:   { label: 'Official',              img: require('../assets/admin_frames/still/gold_heart.webp'),   still: require('../assets/admin_frames/still/gold_heart.webp'),   fit: { cx: 0.499, cy: 0.477, d: 0.775 } },
+  bd_helmet:    { label: 'BD',                    img: require('../assets/admin_frames/still/bd_helmet.webp'),    still: require('../assets/admin_frames/still/bd_helmet.webp'),    fit: { cx: 0.499, cy: 0.477, d: 0.775 } },
+  agency_ref:   { label: 'Agency',                img: require('../assets/admin_frames/still/agency_ref.webp'),   still: require('../assets/admin_frames/still/agency_ref.webp'),   fit: { cx: 0.499, cy: 0.477, d: 0.775 } },
+  agency_wings: { label: 'Official Agency Wings', img: require('../assets/admin_frames/still/agency_wings.webp'), still: require('../assets/admin_frames/still/agency_wings.webp'), fit: { cx: 0.492, cy: 0.461, d: 0.634 } },
+  tk_team:      { label: 'TK Team',               img: require('../assets/admin_frames/still/tk_team.webp'),      still: require('../assets/admin_frames/still/tk_team.webp'),      fit: { cx: 0.497, cy: 0.465, d: 0.620 } },
 };
 const ADMIN_ONLY = { ...ADMIN_FRAMES }; // copy: angel frames baad me ADMIN_FRAMES me judte hain, isme nahi
 export const ADMIN_FRAME_KEYS = Object.keys(ADMIN_ONLY); // Admin Panel me sirf yehi diye ja sakte hain
@@ -31,8 +34,8 @@ export const ADMIN_FRAME_KEYS = Object.keys(ADMIN_ONLY); // Admin Panel me sirf 
 // Server (set-frame-prefs + frame map) eligibility check karta hai. Render ADMIN_FRAMES se hi hota hai,
 // isliye feed / chat / comments / profile / live room sab jagah wahi frame dikhta hai.
 export const ANGEL_FRAMES = {
-  fresh_angel:  { label: 'Fresh Angel',  img: require('../assets/pendants/fresh_angel.webp'),  still: require('../assets/pendants/still/fresh_angel.webp'), fit: { cx: 0.549, cy: 0.516, d: 0.668 }, overlap: 1.03 },
-  senior_angel: { label: 'Senior Angel', img: require('../assets/pendants/senior_angel.webp'), still: require('../assets/pendants/still/senior_angel.webp'), fit: { cx: 0.526, cy: 0.501, d: 0.587 }, overlap: 1.03 },
+  fresh_angel:  { label: 'Fresh Angel',  img: require('../assets/pendants/fresh_angel.webp'),  still: require('../assets/pendants/still/fresh_angel.webp'), fit: { cx: 0.549, cy: 0.514, d: 0.724 } },
+  senior_angel: { label: 'Senior Angel', img: require('../assets/pendants/senior_angel.webp'), still: require('../assets/pendants/still/senior_angel.webp'), fit: { cx: 0.520, cy: 0.502, d: 0.560 } },
 };
 export const ANGEL_FRAME_KEYS = Object.keys(ANGEL_FRAMES);
 Object.assign(ADMIN_FRAMES, ANGEL_FRAMES); // sirf render / spec ke liye (ADMIN_FRAME_KEYS upar fix hai)
@@ -44,7 +47,7 @@ Object.assign(ADMIN_FRAMES, ANGEL_FRAMES); // sirf render / spec ke liye (ADMIN_
 // har user ke liye alag Firestore read NAHI. Phone me save rehti hai (AsyncStorage) -> app khulte hi frame turant.
 const MAP_KEY = 'adminFrameMap:v3'; // v3: purani galat (bade level wali) saved map chhod do
 const MAP_TTL_MS = 10 * 60 * 1000;
-const LEVEL_SPEC_RE = /^lv(30|40|50)$/;
+const LEVEL_SPEC_RE = /^lv(30|40|50|60|65|70)$/; // LevelFrame FRAME_TIERS jaisa
 let adminMap = {};
 let myPrefs = { adminFrame: null, adminFrames: [], frameChoice: null, frameOff: false };
 let mapLoaded = false;      // true => map ko sach maano (disk ya server se aa chuki)
@@ -150,6 +153,16 @@ export function specFromPrefs(p) {
   }
   const owned = ownedAdminFrames(p);
   return p.adminFrame && ADMIN_ONLY[p.adminFrame] ? p.adminFrame : owned.length ? owned[owned.length - 1] : null;
+}
+
+// AGENCY AUTO FRAME: agency me 10+ host hote hi owner ko agency frame (server khud deta hai).
+// App se host join / remove ke baad ye bulao -> server turant ginti kare aur sabke phone me frame jaldi aaye.
+// Fire-and-forget: kabhi throw nahi karta, UI ko rokta nahi.
+export function agencyFrameRecheck(agencyId) {
+  if (!agencyId || typeof agencyId !== 'string') return;
+  callApi('/frames/agency-recheck', { agencyId })
+    .then(() => refreshAdminFrameMap(true))
+    .catch(() => {});
 }
 
 // Apni frame prefs (Frames & Entries screen ke liye): { adminFrame, frameChoice, frameOff }

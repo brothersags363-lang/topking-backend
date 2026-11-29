@@ -68,21 +68,21 @@ export const isCleanLoose = (text) => {
   return isClean(t) && isClean(t.replace(/[._\-]+/g, ''));
 };
 
-export const validateBio = (b) => (isCleanLoose(b) ? null : 'Bio me galat shabd (gali) allowed nahi hai.');
+export const validateBio = (b) => (isCleanLoose(b) ? null : 'Inappropriate words are not allowed in the bio.');
 
 export const validateName = (n) => {
   const t = (n || '').trim();
-  if (t.length < 2) return 'Name kam se kam 2 characters ka hona chahiye.';
-  if (!/[\p{L}\p{N}]/u.test(t)) return 'Name me kam se kam ek letter ya number hona chahiye.';
-  if (!isCleanLoose(t)) return 'Name me galat shabd (gali) allowed nahi hai.';
+  if (t.length < 2) return 'Name must be at least 2 characters.';
+  if (!/[\p{L}\p{N}]/u.test(t)) return 'Name must contain at least one letter or number.';
+  if (!isCleanLoose(t)) return 'Inappropriate words are not allowed in the name.';
   return null;
 };
 
 export const validateUsername = (u) => {
-  if (u.length < 3) return 'Username kam se kam 3 characters ka hona chahiye.';
-  if (u.startsWith('.') || u.endsWith('.')) return 'Username . se start ya end nahi ho sakta.';
-  if (u.includes('..')) return 'Username me lagatar do . nahi ho sakte.';
-  if (!isCleanLoose(u)) return 'Username me galat shabd (gali) allowed nahi hai.';
+  if (u.length < 3) return 'Username must be at least 3 characters.';
+  if (u.startsWith('.') || u.endsWith('.')) return 'Username can\'t start or end with a dot.';
+  if (u.includes('..')) return 'Username can\'t have two dots in a row.';
+  if (!isCleanLoose(u)) return 'Inappropriate words are not allowed in the username.';
   return null;
 };
 
@@ -103,17 +103,17 @@ export const formatBirthdayInput = (t) => {
 export const parseBirthday = (disp) => {
   if (!disp) return { iso: '' };
   const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(disp);
-  if (!m) return { error: 'Birthday DD/MM/YYYY format me daalo.' };
+  if (!m) return { error: 'Enter your birthday in DD/MM/YYYY format.' };
   const d = +m[1], mo = +m[2], y = +m[3];
   const dt = new Date(y, mo - 1, d);
   if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) {
-    return { error: 'Ye date sahi nahi hai.' };
+    return { error: 'This date is not valid.' };
   }
   const now = new Date();
   let age = now.getFullYear() - y;
   if (now < new Date(now.getFullYear(), mo - 1, d)) age--;
-  if (age < 13) return { error: 'App use karne ke liye kam se kam 13 saal ki age honi chahiye.' };
-  if (age > 100) return { error: 'Birthday sahi nahi lag raha.' };
+  if (age < 13) return { error: 'You must be at least 13 years old to use the app.' };
+  if (age > 100) return { error: 'The birthday doesn\'t look right.' };
   return { iso: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}` };
 };
 

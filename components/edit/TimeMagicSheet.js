@@ -41,11 +41,11 @@ export default function TimeMagicSheet({ visible, magic, duration, onSave, onClo
           </View>
           {type !== "none" && duration > 1.2 && (
             <>
-              <Text style={styles.sub}>Kahan par: {at.toFixed(1)}s – {(at + 1).toFixed(1)}s</Text>
+              <Text style={styles.sub}>Where: {at.toFixed(1)}s – {(at + 1).toFixed(1)}s</Text>
               <FxSlider min={0} max={Math.max(1, maxAt)} value={Math.round(at * 10)} color={YELLOW} onChange={(v) => setAt(v / 10)} />
             </>
           )}
-          {type !== "none" && duration <= 1.2 && <Text style={styles.sub}>Video bahut chhoti hai.</Text>}
+          {type !== "none" && duration <= 1.2 && <Text style={styles.sub}>The video is too short.</Text>}
           <TouchableOpacity
             style={styles.done}
             onPress={() => onSave(type === "none" ? null : { type, at: +at.toFixed(2) })}

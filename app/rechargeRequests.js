@@ -39,7 +39,7 @@ async function callAdmin(path, body) {
   if (!data) {
     throw new Error(
       res.status === 404
-        ? "Server par recharge endpoint deploy nahi hai (404)"
+        ? "The recharge endpoint is not deployed on the server (404)"
         : `Server error (${res.status})`
     );
   }
@@ -80,13 +80,13 @@ export default function RechargeRequests() {
     const stars = Number(starsInput[item.id]);
 
     if (!stars || stars < 1) {
-      Alert.alert("Stars daalo", "Pehle kitne Stars dene hain wo likho");
+      Alert.alert("Enter Stars", "First enter how many Stars to give");
       return;
     }
 
     Alert.alert(
       "Confirm",
-      `₹${item.amount} ka payment aa gaya?\n\n${item.name || item.username} ko ${stars} Stars milenge.`,
+      `Was the payment of ₹${item.amount} received?\n\n${item.name || item.username} will get ${stars} Stars.`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -95,7 +95,7 @@ export default function RechargeRequests() {
             setBusyId(item.id);
             try {
               await callAdmin("/admin/approve-recharge", { id: item.id, stars });
-              Alert.alert("Done", `${stars} Stars wallet me add ho gaye`);
+              Alert.alert("Done", `${stars} Stars added to the wallet`);
             } catch (e) {
               Alert.alert("Error", e.message);
             }
@@ -107,7 +107,7 @@ export default function RechargeRequests() {
   };
 
   const reject = (item) => {
-    Alert.alert("Reject?", "Payment nahi aaya ya UTR galat hai?", [
+    Alert.alert("Reject?", "Payment not received or UTR is wrong?", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Reject",
@@ -191,14 +191,14 @@ export default function RechargeRequests() {
                 </Text>
               </View>
 
-              <Text style={styles.amount}>₹ {item.amount} recharge kiya</Text>
+              <Text style={styles.amount}>₹ {item.amount} recharged</Text>
               <Text selectable style={styles.utr}>UTR: {item.utr}</Text>
               <Text style={styles.sub}>{when}</Text>
 
               {pending ? (
                 <>
                   <TextInput
-                    placeholder="Kitne Stars dene hain? (jaise 120)"
+                    placeholder="How many Stars to give? (e.g. 120)"
                     placeholderTextColor="#777"
                     keyboardType="numeric"
                     style={styles.input}
@@ -245,7 +245,7 @@ export default function RechargeRequests() {
         }}
         ListEmptyComponent={() => (
           <Text style={{ color: "#777", textAlign: "center", marginTop: 100 }}>
-            Koi {filter === "All" ? "" : filter} request nahi
+            No {filter === "All" ? "" : filter} requests
           </Text>
         )}
       />

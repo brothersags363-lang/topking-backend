@@ -65,8 +65,8 @@ export async function ensureUsername(router) {
   const ok = await checkUsername();
   if (ok) return true;
   Alert.alert(
-    'Username zaruri hai',
-    'Live me aane ke liye pehle Edit Profile me apna username set karo.'
+    'Username required',
+    'Set your username in Edit Profile before joining a live.'
   );
   try {
     if (router && router.push) router.push(EDIT_PROFILE_ROUTE);

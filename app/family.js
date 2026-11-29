@@ -90,9 +90,9 @@ export default function Family() {
     if (latest?.status === "rejected") {
       return (
         <View style={[s.myCard, { backgroundColor: "#3a1515", flexDirection: "column", alignItems: "flex-start" }]}>
-          <Text style={{ color: "#ff6b6b", fontWeight: "700" }}>❌ "{latest.name}" reject hui</Text>
+          <Text style={{ color: "#ff6b6b", fontWeight: "700" }}>❌ "{latest.name}" was rejected</Text>
           {!!latest.rejectReason && <Text style={{ color: "#ddd", marginTop: 4 }}>Reason: {latest.rejectReason}</Text>}
-          <Text style={{ color: "#aaa", marginTop: 4, fontSize: 12 }}>Aap nayi family bana sakte ho.</Text>
+          <Text style={{ color: "#aaa", marginTop: 4, fontSize: 12 }}>You can create a new family.</Text>
         </View>
       );
     }
@@ -139,12 +139,12 @@ export default function Family() {
               <MyCard />
               <View style={s.searchBox}>
                 <Ionicons name="search" size={16} color="#888" />
-                <TextInput value={search} onChangeText={setSearch} placeholder="Family search karo" placeholderTextColor="#777" style={s.searchInput} />
+                <TextInput value={search} onChangeText={setSearch} placeholder="Search families" placeholderTextColor="#777" style={s.searchInput} />
               </View>
               <Text style={s.month}>This Month: {MONTHS[new Date().getMonth()]}</Text>
             </View>
           }
-          ListEmptyComponent={<Text style={s.empty}>{search ? "Koi family nahi mili" : "Abhi koi family nahi hai. Pehli family aap banao!"}</Text>}
+          ListEmptyComponent={<Text style={s.empty}>{search ? "No family found" : "No families yet. Be the first to create one!"}</Text>}
         />
       )}
 

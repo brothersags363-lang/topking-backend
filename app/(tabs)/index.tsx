@@ -1859,7 +1859,7 @@ const handleFollow = async (targetUserId) => {
     // fail hua to wapas purani state
     setFollowingUsers(prev => ({ ...prev, [targetUserId]: isFollowing }));
     __DEV__ && console.log("Follow Error:", e);
-    Alert.alert("Error", "Follow nahi ho paya, dobara try karo.");
+    Alert.alert("Error", "Could not follow. Please try again.");
   } finally {
     pendingFollowRef.current[targetUserId] =
       Math.max(0, (pendingFollowRef.current[targetUserId] || 1) - 1);
@@ -2336,7 +2336,7 @@ const onRemoveForYou = useCallback((video) => {
   if (Platform.OS === 'android') ToastAndroid.show('Removed from For You', ToastAndroid.SHORT);
 
   callApi('/official/remove-foryou', { videoId: id }).catch((e) => {
-    Alert.alert('Remove failed', e?.message || 'Network error. Dobara try karein.');
+    Alert.alert('Remove failed', e?.message || 'Network error. Please try again.');
   });
 }, []);
 
@@ -2585,7 +2585,7 @@ const postComment = async () => {
   // FIX: sahi naam/photo pakka karo (profile load na hui ho to yahin load hogi)
   const me = await getMyProfileNow(user);
   if (!me) {
-    Alert.alert('Profile load nahi hui', 'Internet check karke dobara try karo.');
+    Alert.alert('Profile could not be loaded', 'Check your internet connection and try again.');
     return;
   }
 
@@ -2675,7 +2675,7 @@ const postReply = async () => {
 
   const me = await getMyProfileNow(user);
   if (!me) {
-    Alert.alert('Profile load nahi hui', 'Internet check karke dobara try karo.');
+    Alert.alert('Profile could not be loaded', 'Check your internet connection and try again.');
     return;
   }
 

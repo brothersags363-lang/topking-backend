@@ -1,4 +1,5 @@
 import React, { memo, useEffect, useState } from 'react';
+import TCoin from '../TCoin';
 import { Text, TouchableOpacity, View } from 'react-native';
 import ReAnimated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
@@ -146,7 +147,7 @@ export const SeatCell = memo(({ seatKey, index, seat, stars, isSpeaking, onPress
       </View>
       {occupied ? (
         <View style={styles.seatCoinRow}>
-          <Ionicons name="star" size={11} color="#f5c518" />
+          <TCoin size={11} />
           <Text allowFontScaling={false} style={styles.seatCoinTxt}>{fmtCount(stars || 0)}</Text>
         </View>
       ) : null}

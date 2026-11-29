@@ -302,7 +302,7 @@ const verifyAndFinish = async (purchase, silent) => {
   const token = purchase?.purchaseToken;
   if (!token || handledTokens.current.has(token)) return;
   if (purchase.purchaseState === "pending") {
-    if (!silent) alert("Payment pending hai ⏳ Complete hote hi Stars add ho jayenge.");
+    if (!silent) alert("Payment pending ⏳ Stars will be added once it completes.");
     return;
   }
   handledTokens.current.add(token);
@@ -320,18 +320,18 @@ const verifyAndFinish = async (purchase, silent) => {
       try {
         await finishTransaction({ purchase, isConsumable: true });
       } catch (_) {} // server pehle hi consume kar chuka ho to error aata hai - theek hai
-      if (!data.alreadyCredited) alert(`Recharge successful ✅ ${data.stars} Stars add ho gaye`);
+      if (!data.alreadyCredited) alert(`Recharge successful ✅ ${data.stars} Stars added`);
       return;
     }
     handledTokens.current.delete(token); // dobara try ho sake
     if (data?.pending) {
-      if (!silent) alert("Payment pending hai ⏳ Complete hote hi Stars add ho jayenge.");
+      if (!silent) alert("Payment pending ⏳ Stars will be added once it completes.");
     } else if (!silent) {
-      alert(data?.error || "Stars add nahi ho paye. App dobara kholo, apne aap add ho jayenge.");
+      alert(data?.error || "Could not add Stars. Reopen the app and they will be added automatically.");
     }
   } catch (e) {
     handledTokens.current.delete(token);
-    if (!silent) alert("Network error. App dobara kholne par Stars apne aap add ho jayenge.");
+    if (!silent) alert("Network error. Stars will be added automatically when you reopen the app.");
   } finally {
     setBuying(false);
   }
@@ -350,7 +350,7 @@ const {
   onPurchaseError: (error) => {
     setBuying(false);
     if (error?.code === ErrorCode.UserCancelled) return;
-    alert(error?.message || "Payment nahi ho paya, dobara try karo");
+    alert(error?.message || "Payment failed, please try again");
   },
 });
 
@@ -375,14 +375,14 @@ const priceLabel = (price) => {
 
 const buyStars = async (stars, price) => {
   if (buying) return;
-  if (Platform.OS !== "android") return alert("Recharge abhi sirf Android app me hai");
+  if (Platform.OS !== "android") return alert("Recharge is only available in the Android app for now");
   const sku = SKU_BY_PRICE[String(price)];
   const uid = auth.currentUser?.uid;
   if (!uid) return alert("Please login again");
-  if (!iapConnected) return alert("Google Play se connect ho raha hai, 2 second baad try karo");
+  if (!iapConnected) return alert("Connecting to Google Play, try again in 2 seconds");
   if (!(iapProducts || []).some((x) => x.id === sku)) {
     fetchProducts({ skus: ALL_SKUS, type: "in-app" }).catch(() => {});
-    return alert("Ye pack abhi load nahi hua. Thodi der baad try karo.");
+    return alert("This pack hasn't loaded yet. Please try again later.");
   }
   try {
     setBuying(true);
@@ -406,7 +406,7 @@ const submitRecharge = async () => {
   const cleanUtr = utr.trim();
 
   if (!/^[A-Za-z0-9]{8,30}$/.test(cleanUtr)) {
-    alert("Sahi Transaction ID / UTR daalo (PhonePe me 'Transaction ID' ya 'UTR')");
+    alert("Enter a valid Transaction ID / UTR (shown as 'Transaction ID' or 'UTR' in PhonePe)");
     return;
   }
 
@@ -443,8 +443,8 @@ const submitRecharge = async () => {
       console.log("RECHARGE BAD RESPONSE", res.status, raw.slice(0, 200));
       alert(
         res.status === 404
-          ? "Server me recharge feature abhi deploy nahi hua (404). Backend deploy karo."
-          : `Server error (${res.status}). Thodi der baad try karo.`
+          ? "The recharge feature is not deployed on the server yet (404). Deploy the backend."
+          : `Server error (${res.status}). Please try again later.`
       );
       return;
     }
@@ -458,7 +458,7 @@ const submitRecharge = async () => {
     setUtr("");
 
     alert(
-      "Request bhej di gayi hai. Admin payment check karke Stars add kar dega."
+      "Request sent. The admin will check the payment and add the Stars."
     );
   } catch (error) {
     console.log(error);
@@ -499,31 +499,31 @@ const cleanConfirmAccNo = confirmAccountNumber.trim();
 const cleanIfsc = ifsc.trim().toUpperCase();
 
 if (cleanName.length < 3) {
-  alert("Account Holder Name sahi se bharo");
+  alert("Enter the Account Holder Name correctly");
   return;
 }
 
 if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
-  alert("Sahi 10 digit Mobile Number daalo");
+  alert("Enter a valid 10-digit Mobile Number");
   return;
 }
 
 if (withdrawMethod === "UPI") {
   if (!/^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/.test(cleanUpi)) {
-    alert("Sahi UPI ID daalo (example: name@ybl)");
+    alert("Enter a valid UPI ID (example: name@ybl)");
     return;
   }
 } else {
   if (!/^\d{9,18}$/.test(cleanAccNo)) {
-    alert("Sahi Account Number daalo (9 se 18 digit)");
+    alert("Enter a valid Account Number (9 to 18 digits)");
     return;
   }
   if (cleanAccNo !== cleanConfirmAccNo) {
-    alert("Account Number aur Confirm Account Number match nahi kar rahe");
+    alert("Account Number and Confirm Account Number do not match");
     return;
   }
   if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
-    alert("Sahi IFSC Code daalo (example: SBIN0001234)");
+    alert("Enter a valid IFSC Code (example: SBIN0001234)");
     return;
   }
 }
@@ -569,7 +569,7 @@ const res = await fetch(`${BACKEND}/withdraw/request`, {
 const data = await res.json().catch(() => ({}));
 
 if (!res.ok || !data.success) {
-  alert(data.error || "Withdrawal request fail hui, dobara try karo");
+  alert(data.error || "Withdrawal request failed, please try again");
   return;
 }
 
@@ -635,7 +635,7 @@ const convertTkToStars = async () => {
   }
 
   if (tk < 1) {
-    alert("Minimum 1 TK convert kar sakte ho");
+    alert("You can convert a minimum of 1 TK");
     return;
   }
 
@@ -669,7 +669,7 @@ const convertTkToStars = async () => {
       });
     });
 
-    alert(`${tk} TK convert ho gaya. ${starsToAdd} Stars add hue.`);
+    alert(`${tk} TK converted. ${starsToAdd} Stars added.`);
     setConvertModal(false);
     setConvertTk("");
 
@@ -678,9 +678,9 @@ const convertTkToStars = async () => {
     console.log(error);
 
     if (error?.message === "NOT_ENOUGH_TK") {
-      alert("Itna TK balance nahi hai");
+      alert("Not enough TK balance");
     } else {
-      alert("Convert fail hua, dobara try karo");
+      alert("Conversion failed, please try again");
     }
 
   } finally {
@@ -703,17 +703,17 @@ const sendGift = async () => {
   const amount = Math.floor(Number(giftAmount));
 
   if (!uname) {
-    alert("User ka username daalo");
+    alert("Enter the user's username");
     return;
   }
 
   if (!amount || amount <= 0) {
-    alert("Sahi Stars amount daalo");
+    alert("Enter a valid Stars amount");
     return;
   }
 
   if (amount > stars) {
-    alert(`Tumhare paas sirf ${stars} Stars hai`);
+    alert(`You only have ${stars} Stars`);
     return;
   }
 
@@ -735,11 +735,11 @@ const sendGift = async () => {
     let data = null;
     try { data = await res.json(); } catch (_) {}
     if (!res.ok || !data || !data.success) {
-      alert((data && data.error) || "Gift fail hua, dobara try karo");
+      alert((data && data.error) || "Gift failed, please try again");
       return;
     }
 
-    alert(`${amount} Stars ${uname} ko gift ho gaye 🎁`);
+    alert(`${amount} Stars gifted to ${uname} 🎁`);
     setGiftModal(false);
     setGiftUsername("");
     setGiftAmount("");
@@ -749,9 +749,9 @@ const sendGift = async () => {
     console.log(error);
 
     if (error?.message === "NOT_ENOUGH_STARS") {
-      alert("Stars kam hai");
+      alert("Not enough Stars");
     } else {
-      alert("Gift fail hua, dobara try karo");
+      alert("Gift failed, please try again");
     }
 
   } finally {
@@ -862,7 +862,7 @@ const sendGift = async () => {
                   <Text style={styles.historyLinkTxt}>History</Text>
                 </TouchableOpacity>
                 <View style={styles.balRow}>
-                  <Text style={{ fontSize: 30, marginRight: 6 }}>⭐</Text>
+                  <Image source={require('../assets/star-logo.webp')} style={{ width: 34, height: 34, marginRight: 6 }} resizeMode="contain" />
                   <Text style={styles.balNum}>{stars}</Text>
                 </View>
                 <Text style={styles.balLabel}>Account balance</Text>
@@ -877,7 +877,7 @@ const sendGift = async () => {
             <View style={styles.packageCard}>
               <View style={styles.leftSide}>
                 <View style={styles.starCircle}>
-                  <Text style={{ fontSize: 22, color: getLevelColor(level) }}>⭐</Text>
+                  <Image source={require('../assets/star-logo.webp')} style={{ width: 30, height: 30 }} resizeMode="contain" />
                 </View>
                 <View>
                   <Text style={styles.starCount}>{item.stars} Stars</Text>
@@ -916,7 +916,7 @@ Withdrawal Details
 </Text>
 
 <Text style={{ color:"#FFD700", marginBottom:12, fontSize:13, textAlign:"center" }}>
-Payment sahi jagah aaye isliye details dhyan se bharo
+Fill in the details carefully so the payment reaches the right place
 </Text>
 
 {/* Method select */}
@@ -1114,9 +1114,11 @@ Submit
         onChangeText={setConvertTk}
       />
 
-      <Text style={{ color: "#fff", marginBottom: 15, marginLeft: 5 }}>
-        You will get: ⭐ {Math.floor((Number(convertTk) || 0) * TK_TO_STARS)} Stars
-      </Text>
+      <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 15, marginLeft: 5 }}>
+        <Text style={{ color: "#fff" }}>You will get: </Text>
+        <Image source={require('../assets/star-logo.webp')} style={{ width: 16, height: 16, marginRight: 4 }} resizeMode="contain" />
+        <Text style={{ color: "#fff" }}>{Math.floor((Number(convertTk) || 0) * TK_TO_STARS)} Stars</Text>
+      </View>
 
       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
 
@@ -1156,9 +1158,11 @@ Submit
 
         <Text style={styles.modalTitle}>🎁 Gift Stars</Text>
 
-        <Text style={{ color: "#aaa", textAlign: "center", marginBottom: 15 }}>
-          Your Stars: ⭐ {stars}
-        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", marginBottom: 15 }}>
+          <Text style={{ color: "#aaa" }}>Your Stars: </Text>
+          <Image source={require('../assets/star-logo.webp')} style={{ width: 16, height: 16, marginRight: 4 }} resizeMode="contain" />
+          <Text style={{ color: "#aaa" }}>{stars}</Text>
+        </View>
 
         <TextInput
           placeholder="Receiver Username"
@@ -1220,7 +1224,7 @@ Submit
         </Text>
 
         <Text style={{ color: "#aaa", textAlign: "center", marginBottom: 12 }}>
-          PhonePe se scan karke ₹{selectedPkg?.price} bhejo
+          Scan with PhonePe and pay ₹{selectedPkg?.price}
         </Text>
 
         <Text selectable style={styles.upiText}>
@@ -1228,7 +1232,7 @@ Submit
         </Text>
 
         <Text style={{ color: "#FFD700", marginBottom: 8, fontSize: 13 }}>
-          Payment ke baad Transaction ID / UTR yaha daalo:
+          After paying, enter the Transaction ID / UTR here:
         </Text>
 
         <TextInput

@@ -64,27 +64,27 @@ module.exports = function mountWithdraw({ app, db, admin, verifyUser, rateLimit 
 
       const tk = Math.floor(num(b.tk));
       if (tk < MIN_TK) throw httpErr(400, `Minimum Withdrawal is ${MIN_TK} TK`);
-      if (tk > MAX_TK) throw httpErr(400, "Amount bahut zyada hai");
+      if (tk > MAX_TK) throw httpErr(400, "The amount is too high");
 
       const method = b.method === "BANK" ? "BANK" : "UPI";
       const accountName = String(b.accountName || "").trim().slice(0, 80);
       const mobile = String(b.mobile || "").trim();
-      if (accountName.length < 3) throw httpErr(400, "Account Holder Name sahi se bharo");
-      if (!/^[6-9]\d{9}$/.test(mobile)) throw httpErr(400, "Sahi 10 digit Mobile Number daalo");
+      if (accountName.length < 3) throw httpErr(400, "Enter the Account Holder Name correctly");
+      if (!/^[6-9]\d{9}$/.test(mobile)) throw httpErr(400, "Enter a valid 10-digit Mobile Number");
 
       let payout, payoutMasked, payoutKey, upiId = "";
       if (method === "UPI") {
         upiId = String(b.upiId || "").trim();
         if (!/^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/.test(upiId))
-          throw httpErr(400, "Sahi UPI ID daalo (example: name@ybl)");
+          throw httpErr(400, "Enter a valid UPI ID (example: name@ybl)");
         payout = { upiId };
         payoutMasked = upiId.replace(/^(.{2}).*(@.*)$/, "$1***$2");
         payoutKey = "upi|" + upiId.toLowerCase();
       } else {
         const accountNumber = String(b.accountNumber || "").trim();
         const ifsc = String(b.ifsc || "").trim().toUpperCase();
-        if (!/^\d{9,18}$/.test(accountNumber)) throw httpErr(400, "Sahi Account Number daalo");
-        if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) throw httpErr(400, "Sahi IFSC Code daalo");
+        if (!/^\d{9,18}$/.test(accountNumber)) throw httpErr(400, "Enter a valid Account Number");
+        if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) throw httpErr(400, "Enter a valid IFSC Code");
         payout = { accountNumber, ifsc };
         payoutMasked = `Bank A/C ••••${accountNumber.slice(-4)} (${ifsc})`;
         payoutKey = `bank|${accountNumber}|${ifsc}`;
@@ -100,7 +100,7 @@ module.exports = function mountWithdraw({ app, db, admin, verifyUser, rateLimit 
       const u = uSnap.data() || {};
 
       if (num(wSnap.exists ? wSnap.data().receivedStars : 0) < giftStars)
-        throw httpErr(400, "Itna TK balance nahi hai");
+        throw httpErr(400, "Not enough TK balance");
 
       // 7 din me ek hi withdrawal (Failed wali ginti me nahi) + pending ek hi
       const mine = await db.collection("withdrawals").where("userId", "==", uid).get();
@@ -109,7 +109,7 @@ module.exports = function mountWithdraw({ app, db, admin, verifyUser, rateLimit 
         const w = d.data();
         const st = w.status || "Pending";
         if (st === "Pending")
-          throw httpErr(400, "Aapki pehle wali withdrawal request abhi pending hai");
+          throw httpErr(400, "Your previous withdrawal request is still pending");
         if (st === "Success") {
           const t = w.processedAt && w.processedAt.toMillis ? w.processedAt.toMillis()
                   : w.createdAt && w.createdAt.toMillis ? w.createdAt.toMillis() : 0;
@@ -205,10 +205,10 @@ module.exports = function mountWithdraw({ app, db, admin, verifyUser, rateLimit 
 
       const out = await db.runTransaction(async (tx) => {
         const wd = await tx.get(wdRef);
-        if (!wd.exists) throw httpErr(404, "Withdrawal nahi mili");
+        if (!wd.exists) throw httpErr(404, "Withdrawal not found");
         const d = wd.data();
         if ((d.status || "Pending") !== "Pending")
-          throw httpErr(409, "Ye withdrawal pehle hi process ho chuki hai");
+          throw httpErr(409, "This withdrawal has already been processed");
 
         const uid = d.userId;
         const walletRef = db.collection("wallets").doc(uid);
@@ -223,7 +223,7 @@ module.exports = function mountWithdraw({ app, db, admin, verifyUser, rateLimit 
           const have = wSnap.exists ? num(wSnap.data().receivedStars) : 0;
           if (giftStars <= 0) throw httpErr(400, "Invalid giftStars");
           if (have < giftStars)
-            throw httpErr(400, `User ke paas ${giftStars} Gift Stars nahi bache (abhi ${have}). Isko Failed kar do.`);
+            throw httpErr(400, `The user doesn't have ${giftStars} Gift Stars left (now ${have}). Mark this as Failed.`);
 
           // ---- yahi asli kharcha: user ke stars KATTE hain ----
           tx.update(walletRef, { receivedStars: have - giftStars, updatedAt: FieldValue.serverTimestamp() });

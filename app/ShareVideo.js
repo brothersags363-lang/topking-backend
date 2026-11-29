@@ -347,7 +347,7 @@ export default function ShareVideo() {
           // Receiver ko push (best-effort). Same route jo chat message ke liye chal raha hai.
           callApi("/send-message-notification", {
             receiverUid: uid,
-            message: type === "live" ? "🔴 Live room share kiya" : "🎥 Video bheja",
+            message: type === "live" ? "🔴 Shared a live room" : "🎥 Sent a video",
           }).catch(() => {});
 
         })
@@ -379,7 +379,7 @@ export default function ShareVideo() {
 
       if (__DEV__) console.log(e);
 
-      Alert.alert("Error", "Video send nahi ho paya, dobara try karein.");
+      Alert.alert("Error", "Could not send the video, please try again.");
 
     } finally {
 
@@ -450,7 +450,7 @@ export default function ShareVideo() {
           windowSize={7}
           ListEmptyComponent={
             <Text style={styles.emptyText}>
-              Koi mutual friend nahi mila
+              No mutual friends found
             </Text>
           }
         />

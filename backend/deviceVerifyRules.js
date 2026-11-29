@@ -81,13 +81,13 @@ module.exports = function deviceVerifyRules({
     return {
       code: "DEVICE_ALREADY_VERIFIED",
       error:
-        "Is mobile par pehle se ek verified ID hai (" + who + "). Ek mobile par ek hi ID verify ho sakti hai.",
+        "This mobile already has a verified ID (" + who + "). Only one ID can be verified per mobile.",
     };
   }
 
   const NOT_VERIFIED = {
     code: "NOT_VERIFIED",
-    error: "Pehle apni ID verify karao (chehra verify), uske baad hi agency join kar sakte ho",
+    error: "Verify your ID first (face verification), then you can join an agency",
   };
 
   // ---- A) App ke liye: kya ye device is ID ko verify/live karne deta hai? ----
@@ -118,7 +118,7 @@ module.exports = function deviceVerifyRules({
           success: false,
           code: "DEVICE_NOT_REGISTERED",
           error:
-            "Is user ka device register nahi hai. User ko updated app ek baar kholni hogi, phir verify karo.",
+            "This user's device is not registered. The user needs to open the updated app once, then verify.",
         });
       }
       const blockers = others.filter((o) => o.at === 0); // doosra admin-tick wala
@@ -128,7 +128,7 @@ module.exports = function deviceVerifyRules({
           success: false,
           code: "DEVICE_ALREADY_VERIFIED",
           error:
-            "Is device par pehle se verified ID hai (" + who + "). Ek device par ek hi ID verify ho sakti hai.",
+            "This device already has a verified ID (" + who + "). Only one ID can be verified per device.",
         });
       }
       return next();

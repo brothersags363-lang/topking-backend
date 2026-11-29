@@ -1,5 +1,5 @@
 import { setVideoListCache } from '../../utils/videoListCache';
-import { sortProfileVideos } from '../../utils/pinnedVideos';
+import { sortProfileVideos, getPinVersion } from '../../utils/pinnedVideos';
 import { fetchUserVideos, createVideoPager, fetchUserVideoTotals } from '../../utils/userVideos';
 import LevelBadge from '../../components/LevelBadge';
 import { SvipTag } from '../../components/SvipBadge';
@@ -213,8 +213,10 @@ export default function ProfileScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [videos, setVideos] = useState([]);
   const [videosLoaded, setVideosLoaded] = useState(false);
+  const [videoTotal, setVideoTotal] = useState(0); // asli kul videos (server count), sirf loaded 30 nahi
   const pagerRef = useRef<any>(null);
   const loadingMoreRef = useRef(false);
+  const pinSeenRef = useRef(0); // kaunsa pin-version dekh chuke (player me pin hua to reload)
   const [loadingMoreVideos, setLoadingMoreVideos] = useState(false); // load hone se pehle hint na flash kare
   const [likedCount, setLikedCount] = useState(0);
   const [likedMeCount, setLikedMeCount] = useState(0);
@@ -343,16 +345,19 @@ export default function ProfileScreen() {
 
   const loadVideos = async (uid) => {
     try {
-      // 60 ki limit hatayi: pehle 30, phir neeche scroll par agli 30 (1000+ videos bhi dikhengi).
-      // Totals server par sum (saare videos download nahi hote)
-      pagerRef.current = createVideoPager(uid, 30);
+      // SPEED: pehle 9 thumbnail (screen bhar), phir scroll par 12-12 (1000+ videos bhi).
+      // Totals server par gine/jode jaate hain (saare videos download nahi hote)
+      pagerRef.current = createVideoPager(uid, 12, 9);
       const [list, totals] = await Promise.all([
         pagerRef.current.first(),
-        fetchUserVideoTotals(uid),
+        fetchUserVideoTotals(uid, { force: true }),
       ]);
-      let totalLikes = totals ? totals.likes : 0;
-      let totalViews = totals ? totals.views : 0;
-      if (!totals) {
+      let totalLikes = 0;
+      let totalViews = 0;
+      if (totals && totals.likes != null) {
+        totalLikes = totals.likes;
+        totalViews = totals.views || 0;
+      } else {
         list.forEach((data) => {
           totalLikes += Number(data.likes || 0);
           totalViews += Number(data.views || 0);
@@ -361,6 +366,8 @@ export default function ProfileScreen() {
 
       sortProfileVideos(list); // pinned upar, phir newest
       setVideos(list);
+      if (totals && totals.count != null) setVideoTotal(totals.count); // 100 dale to 100, 1000 to 1000
+      pinSeenRef.current = getPinVersion();
       setVideosLoaded(true);
 
       return { videos: list, totalLikes, totalViews };
@@ -495,6 +502,7 @@ export default function ProfileScreen() {
         if (c && c.profileData) {
           setProfileData((prev) => ({ ...prev, ...c.profileData }));
           if (Array.isArray(c.videos)) { setVideos(c.videos); setVideosLoaded(true); }
+          if (c.videoTotal) setVideoTotal(c.videoTotal);
           if (c.likedMeCount != null) setLikedMeCount(c.likedMeCount);
           if (c.likedCount != null) setLikedCount(c.likedCount);
           if (c.userRank != null) setUserRank(c.userRank);
@@ -572,6 +580,7 @@ export default function ProfileScreen() {
     writeScreenCache('profile_' + uid, {
       profileData,
       videos: videos.slice(0, 30),
+      videoTotal,
       likedMeCount,
       likedCount,
       userRank,
@@ -579,7 +588,7 @@ export default function ProfileScreen() {
       hasAgency,
       hasStars,
     });
-  }, [loading, videosLoaded, profileData, videos, likedMeCount, likedCount, userRank, isAdmin, hasAgency, hasStars]);
+  }, [loading, videosLoaded, profileData, videos, videoTotal, likedMeCount, likedCount, userRank, isAdmin, hasAgency, hasStars]);
 
   // Edit / Followers page se wapas aane par sirf halka refresh (naam, photo, counts)
   useFocusEffect(
@@ -592,8 +601,14 @@ export default function ProfileScreen() {
         return () => setMenuVisible(false);
       }
 
-      // Har wapsi par nahi, sirf 20 sec baad refresh + UI free hone ke baad
+      // Player me pin/unpin hua -> video list turant taaza (pinned upar dikhe)
       const uid = auth.currentUser?.uid;
+      if (uid && pinSeenRef.current !== getPinVersion()) {
+        pinSeenRef.current = getPinVersion();
+        loadVideos(uid);
+      }
+
+      // Har wapsi par nahi, sirf 20 sec baad refresh + UI free hone ke baad
       let task = null;
       if (uid && Date.now() - lastRefreshRef.current > 20000) {
         lastRefreshRef.current = Date.now();
@@ -672,7 +687,7 @@ export default function ProfileScreen() {
 
   const handleCleanStorage = () => {
     setMenuVisible(false);
-    Alert.alert('Clean Storage', 'Cached images clear ho jayengi. Continue?', [
+    Alert.alert('Clean Storage', 'Cached images will be cleared. Continue?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Clean',
@@ -680,9 +695,9 @@ export default function ProfileScreen() {
           try {
             await ExpoImage.clearDiskCache();
             await ExpoImage.clearMemoryCache();
-            Alert.alert('Done', 'Storage clean ho gaya.');
+            Alert.alert('Done', 'Storage cleaned.');
           } catch (e) {
-            Alert.alert('Error', 'Storage clean nahi ho saka.');
+            Alert.alert('Error', 'Could not clean storage.');
           }
         },
       },
@@ -842,7 +857,7 @@ export default function ProfileScreen() {
           {showStarCard && (
             <View style={[styles.premiumCard, { flex: 1 }]}>
               <TouchableOpacity style={styles.premiumItem} activeOpacity={0.8}>
-                <MaterialCommunityIcons name="star-four-points" size={22} color="#FFD700" />
+                <ExpoImage source={require('../../assets/star-logo.webp')} style={{ width: s(24), height: s(24) }} contentFit="contain" />
                 <View>
                   <Text style={styles.premiumSmallText}>Rank</Text>
                   <Text style={styles.premiumTitle}>
@@ -903,7 +918,7 @@ export default function ProfileScreen() {
         <View style={styles.tabContainer}>
           <TouchableOpacity style={styles.tab} activeOpacity={0.8} onPress={() => onTabChange('Videos')}>
             <Text style={activeTab === 'Videos' ? styles.activeTabText : styles.tabText}>
-              Videos {videos.length}
+              Videos {Math.max(videoTotal, videos.length)}
             </Text>
             <View style={[styles.tabUnderline, activeTab !== 'Videos' && { backgroundColor: 'transparent' }]} />
           </TouchableOpacity>
@@ -917,7 +932,7 @@ export default function ProfileScreen() {
         </View>
       </View>
     );
-  }, [profileData, likedMeCount, userRank, topGifters, giftUserCount, hasStars, familyShown, familyChecked, activeTab, videos.length, likedCount, push, onTabChange]);
+  }, [profileData, likedMeCount, userRank, topGifters, giftUserCount, hasStars, familyShown, familyChecked, activeTab, videos.length, videoTotal, likedCount, push, onTabChange]);
 
   if (loading) {
     // Spinner ki jagah page ka dhancha (sirf pehli baar; baad me cache se turant khulta hai)
@@ -931,7 +946,7 @@ export default function ProfileScreen() {
       {/* Top Navigation Bar */}
       <View style={styles.topActionNavigation}>
         <TouchableOpacity style={styles.starBox} activeOpacity={0.7} onPress={() => push('/claim')}>
-          <Ionicons name="star" size={22} color="#FFD700" />
+          <ExpoImage source={require('../../assets/star-logo.webp')} style={{ width: s(24), height: s(24) }} contentFit="contain" />
           <Text style={styles.starValue}>Claim</Text>
         </TouchableOpacity>
 
@@ -982,9 +997,9 @@ export default function ProfileScreen() {
         style={styles.videoList}
         contentContainerStyle={{ paddingBottom: 100, paddingHorizontal: 1 }}
         showsVerticalScrollIndicator={false}
-        removeClippedSubviews={false}
-        initialNumToRender={12}
-        maxToRenderPerBatch={6}
+        removeClippedSubviews
+        initialNumToRender={9}
+        maxToRenderPerBatch={12}
         windowSize={7}
         updateCellsBatchingPeriod={80}
         refreshControl={
@@ -992,7 +1007,7 @@ export default function ProfileScreen() {
         }
         ListHeaderComponent={header}
         onEndReached={loadMoreVideos}
-        onEndReachedThreshold={0.8}
+        onEndReachedThreshold={1.5}
         ListFooterComponent={
           loadingMoreVideos ? <ActivityIndicator color="#FFD700" style={{ marginVertical: 18 }} /> : null
         }

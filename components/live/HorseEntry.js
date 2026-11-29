@@ -259,7 +259,7 @@ const HorseEntry = ({ data, tier = 50, onDone, top }) => {
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
                 <MaterialCommunityIcons name="unicorn" size={13} color={FIRE} />
-                <Text numberOfLines={1} style={[styles.sub, { color: '#FFD08A' }]}> Agni Ghode par aaye</Text>
+                <Text numberOfLines={1} style={[styles.sub, { color: '#FFD08A' }]}>  arrived on the Fire Horse</Text>
               </View>
             </View>
           </LinearGradient>

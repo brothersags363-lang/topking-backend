@@ -208,7 +208,7 @@ export default function RootLayout() {
 
         Alert.alert(
           'Turn on notifications',
-          'Messages, live aur payment ke alerts paane ke liye notifications ON karo.',
+          'Turn ON notifications to get alerts for messages, lives and payments.',
           [
             { text: 'Not now', style: 'cancel' },
             { text: 'Open Settings', onPress: () => { Linking.openSettings().catch(() => {}); } },

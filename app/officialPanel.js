@@ -76,7 +76,7 @@ export default function OfficialPanel() {
       setUsers(await runSearch(query));
       setSearched(true);
     } catch (e) {
-      Alert.alert("Error", e.message || "Search nahi hua");
+      Alert.alert("Error", e.message || "Search failed");
     } finally {
       setSearching(false);
     }
@@ -88,7 +88,7 @@ export default function OfficialPanel() {
       const res = await callApi("/official/list-live-bans", {});
       setBans(res.bans || []);
     } catch (e) {
-      Alert.alert("Error", e.message || "Ban list load nahi hui");
+      Alert.alert("Error", e.message || "Could not load the ban list");
     } finally {
       setBansLoading(false);
     }
@@ -119,7 +119,7 @@ export default function OfficialPanel() {
       await refreshSelected(selected.uid, selected.username);
       if (tab === "bans") loadBans();
     } catch (e) {
-      Alert.alert("Error", e.message || "Action nahi hua");
+      Alert.alert("Error", e.message || "Action failed");
     } finally {
       setBusy(false);
     }
@@ -128,32 +128,32 @@ export default function OfficialPanel() {
   const confirm = (title, msg, onYes) =>
     Alert.alert(title, msg, [
       { text: "Cancel", style: "cancel" },
-      { text: "Haan", style: "destructive", onPress: onYes },
+      { text: "Yes", style: "destructive", onPress: onYes },
     ]);
 
   const makeBD = () =>
-    confirm("BD banao?", `${selected.username} ko BD banana hai?`, () =>
-      act("/official/add-bd", { uid: selected.uid }, "BD add ho gaya.")
+    confirm("BD banao?", `Make ${selected.username} a BD?`, () =>
+      act("/official/add-bd", { uid: selected.uid }, "BD added.")
     );
 
   const removeBD = () =>
-    confirm("BD hatao?", `${selected.username} ka BD access hat jayega.`, () =>
-      act("/official/remove-bd", { uid: selected.uid }, "BD hata diya.")
+    confirm("Remove BD?", `${selected.username}'s BD access will be removed.`, () =>
+      act("/official/remove-bd", { uid: selected.uid }, "BD removed.")
     );
 
   const deleteAgency = () =>
     confirm(
-      "Agency delete karni hai?",
-      `${selected.agencyName || "Agency"} delete hogi. Owner access aur saare hosts agency se hat jayenge. Ye wapas nahi hoga.`,
-      () => act("/official/delete-agency", { uid: selected.uid }, "Agency delete ho gayi.")
+      "Delete the agency?",
+      `${selected.agencyName || "Agency"} will be deleted. Owner access and all hosts will be removed from the agency. This cannot be undone.`,
+      () => act("/official/delete-agency", { uid: selected.uid }, "Agency deleted.")
     );
 
   const toggleBan = () => {
     if (selected.banned) {
-      act("/official/unban-user", { uid: selected.uid }, "ID unban ho gayi.");
+      act("/official/unban-user", { uid: selected.uid }, "ID unbanned.");
     } else {
-      confirm("ID ban karni hai?", `${selected.username} ki ID band ho jayegi aur wo logout ho jayega.`, () =>
-        act("/official/ban-user", { uid: selected.uid }, "ID ban ho gayi.")
+      confirm("Ban this ID?", `${selected.username}'s ID will be blocked and they will be logged out.`, () =>
+        act("/official/ban-user", { uid: selected.uid }, "ID banned.")
       );
     }
   };
@@ -162,14 +162,14 @@ export default function OfficialPanel() {
     const key = kind === "entry" ? "entryDays" : "liveDays";
     const label = kind === "entry" ? "Live room entry" : "Live chalana";
     if (days === 0) {
-      act("/official/live-restrict", { uid: selected.uid, [key]: 0 }, `${label} ka ban hata diya.`);
+      act("/official/live-restrict", { uid: selected.uid, [key]: 0 }, `${label} ban removed.`);
       return;
     }
     confirm(
-      `${label} band karna hai?`,
-      `${selected.username} ka ${label.toLowerCase()} ${days} din ke liye band hoga.`,
+      `Block ${label}?`,
+      `${selected.username}'s ${label.toLowerCase()} will be blocked for ${days} days.`,
       () =>
-        act("/official/live-restrict", { uid: selected.uid, [key]: days }, `${label} ${days} din ke liye band.`)
+        act("/official/live-restrict", { uid: selected.uid, [key]: days }, `${label} blocked for ${days} days.`)
     );
   };
 
@@ -182,13 +182,13 @@ export default function OfficialPanel() {
   const giveAgency = async () => {
     const n = agencyName.trim();
     if (!n) {
-      Alert.alert("Agency ka naam daalo");
+      Alert.alert("Enter the agency name");
       return;
     }
     await act(
       "/official/create-agency",
       { uid: selected.uid, agencyName: n, ownerName: ownerName.trim() },
-      "Agency de di gayi."
+      "Agency given."
     );
     setAgencyMode(false);
   };
@@ -231,7 +231,7 @@ export default function OfficialPanel() {
           style={[styles.chip, styles.chipLift, busy && { opacity: 0.5 }]}
           onPress={() => setRestrict(kind, 0)}
         >
-          <Text style={styles.chipText}>Hatao</Text>
+          <Text style={styles.chipText}>Remove</Text>
         </TouchableOpacity>
       )}
     </View>
@@ -279,7 +279,7 @@ export default function OfficialPanel() {
         <>
           <View style={styles.searchRow}>
             <TextInput
-              placeholder="Username search karo"
+              placeholder="Search username"
               placeholderTextColor="#777"
               value={query}
               onChangeText={setQuery}
@@ -301,7 +301,7 @@ export default function OfficialPanel() {
               keyExtractor={(i) => i.uid}
               keyboardShouldPersistTaps="handled"
               ListEmptyComponent={
-                <Text style={styles.empty}>{searched ? "Koi user nahi mila" : "Username likh kar search karo"}</Text>
+                <Text style={styles.empty}>{searched ? "No user found" : "Type a username to search"}</Text>
               }
               renderItem={({ item }) => (
                 <TouchableOpacity style={styles.card} onPress={() => setSelected(item)}>
@@ -329,7 +329,7 @@ export default function OfficialPanel() {
         <FlatList initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
           data={bans}
           keyExtractor={(i) => i.uid}
-          ListEmptyComponent={<Text style={styles.empty}>Abhi koi live ban nahi hai</Text>}
+          ListEmptyComponent={<Text style={styles.empty}>No live bans yet</Text>}
           renderItem={({ item }) => (
             <TouchableOpacity
               style={styles.card}
@@ -339,7 +339,7 @@ export default function OfficialPanel() {
                   const u = list.find((x) => x.uid === item.uid);
                   if (u) setSelected(u);
                 } catch (e) {
-                  Alert.alert("Error", e.message || "User load nahi hua");
+                  Alert.alert("Error", e.message || "Could not load the user");
                 }
               }}
             >
@@ -349,10 +349,10 @@ export default function OfficialPanel() {
                   {item.username}
                 </Text>
                 {item.entryBanUntil > 0 && (
-                  <Text style={styles.info}>Entry band: {banDaysLeft(item.entryBanUntil)} din baaki</Text>
+                  <Text style={styles.info}>Entry blocked: {banDaysLeft(item.entryBanUntil)} din baaki</Text>
                 )}
                 {item.liveBanUntil > 0 && (
-                  <Text style={styles.info}>Live band: {banDaysLeft(item.liveBanUntil)} din baaki</Text>
+                  <Text style={styles.info}>Live blocked: {banDaysLeft(item.liveBanUntil)} din baaki</Text>
                 )}
               </View>
             </TouchableOpacity>
@@ -386,14 +386,14 @@ export default function OfficialPanel() {
                   <View>
                     <Text style={styles.section}>Agency do</Text>
                     <TextInput
-                      placeholder="Agency ka naam"
+                      placeholder="Agency name"
                       placeholderTextColor="#888"
                       value={agencyName}
                       onChangeText={setAgencyName}
                       style={styles.formInput}
                     />
                     <TextInput
-                      placeholder="Owner ka naam"
+                      placeholder="Owner's name"
                       placeholderTextColor="#888"
                       value={ownerName}
                       onChangeText={setOwnerName}
@@ -423,7 +423,7 @@ export default function OfficialPanel() {
                       )}
                       {!!selected.isBD && (
                         <TouchableOpacity style={[styles.btn, styles.btnRed]} disabled={busy} onPress={removeBD}>
-                          <Text style={styles.btnText}>BD hatao</Text>
+                          <Text style={styles.btnText}>Remove BD</Text>
                         </TouchableOpacity>
                       )}
                       {!!selected.agencyName && (
@@ -441,13 +441,13 @@ export default function OfficialPanel() {
                     </View>
 
                     <Text style={styles.section}>
-                      Live room entry band
+                      Live room entry blocked
                       {selected.entryBanUntil > 0 ? `  (${formatBanUntil(selected.entryBanUntil)} tak)` : ""}
                     </Text>
                     <DayChips kind="entry" active={selected.entryBanUntil} />
 
                     <Text style={styles.section}>
-                      Live chalana band
+                      Going live blocked
                       {selected.liveBanUntil > 0 ? `  (${formatBanUntil(selected.liveBanUntil)} tak)` : ""}
                     </Text>
                     <DayChips kind="live" active={selected.liveBanUntil} />

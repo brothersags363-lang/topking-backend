@@ -16,10 +16,14 @@
 import { io } from 'socket.io-client';
 import { API_BASE } from './api';
 
-export function createLiveSocket({ roomId, isHost = false, onLike, onViewers, onStatus }) {
+// onMoved:  server ne bataya ki yahi ID doosre live me chali gayi (doosra phone) -> is room se bahar
+// onRejoin: socket toot ke wapas juda (2 min se zyada band tha to server ne audience se hata diya hoga)
+export function createLiveSocket({ roomId, isHost = false, onLike, onViewers, onStatus, onMoved, onRejoin }) {
   let socket = null;
   let closed = false;
   let up = false;
+  let joinedOnce = false;
+  let movedAway = false; // doosre live me chale gaye -> reconnect par is room me wapas mat jao
 
   const setUp = (v) => {
     if (up === v) return;
@@ -47,10 +51,13 @@ export function createLiveSocket({ roomId, isHost = false, onLike, onViewers, on
 
     socket.on('connect', () => {
       // reconnect par bhi dobara room join
+      if (movedAway) return;
       socket.emit('join', { roomId, host: !!isHost }, (ack) => {
         if (closed) return;
         if (ack && ack.ok) {
           setUp(true);
+          if (joinedOnce) { try { onRejoin && onRejoin(); } catch (_) {} }
+          joinedOnce = true;
           if (typeof ack.viewers === 'number') {
             try { onViewers && onViewers(ack.viewers); } catch (_) {}
           }
@@ -68,6 +75,13 @@ export function createLiveSocket({ roomId, isHost = false, onLike, onViewers, on
       if (n > 0) {
         try { onLike && onLike(n); } catch (_) {}
       }
+    });
+
+    socket.on('moved', (m) => {
+      if (closed) return;
+      movedAway = true;
+      setUp(false);
+      try { onMoved && onMoved(m || {}); } catch (_) {}
     });
 
     socket.on('viewers', (m) => {

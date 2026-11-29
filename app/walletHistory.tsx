@@ -5,7 +5,7 @@
 // mode=gift  -> Gift Stars ki kamai: Gift Income / Withdrawal / Convert
 // mode=stars -> Stars: Recharge / Gift Sent / Convert se mile
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, Platform, Pressable, SafeAreaView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Modal, Platform, Pressable, SafeAreaView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import { collection, doc, getDoc, getDocs, limit, orderBy, query, Timestamp, where } from 'firebase/firestore';
@@ -192,7 +192,7 @@ export default function WalletHistory() {
         <Text style={st.coinTxt}>T</Text>
       </View>
     ) : (
-      <Text style={{ fontSize: 15, marginLeft: 6 }}>⭐</Text>
+      <Image source={require('../assets/star-logo.webp')} style={{ width: 18, height: 18, marginLeft: 6 }} resizeMode="contain" />
     );
 
   return (
@@ -228,7 +228,7 @@ export default function WalletHistory() {
           showsVerticalScrollIndicator
           nestedScrollEnabled
           keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={<Text style={st.empty}>Is mahine koi record nahi hai</Text>}
+          ListEmptyComponent={<Text style={st.empty}>No records this month</Text>}
           renderItem={({ item }) => (
             <View style={st.row}>
               <View style={{ flex: 1, paddingRight: 10 }}>

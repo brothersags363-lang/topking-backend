@@ -24,6 +24,7 @@ import {
 } from "firebase/firestore";
 
 import { auth, db } from "./firebaseConfig";
+import { agencyFrameRecheck } from "../components/adminFrames";
 
 export default function AgencyRequest() {
 
@@ -94,6 +95,9 @@ const joinAgency = async (item) => {
         status: "accepted",
       }
     );
+
+    // 10 host pure hue to agency owner ko agency frame turant
+    agencyFrameRecheck(item.agencyId);
 
     Alert.alert(
       "Success",

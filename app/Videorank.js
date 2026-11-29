@@ -392,7 +392,7 @@ export default function VideoRank() {
       setVideoList(vids);
     } catch (e) {
       if (__DEV__) console.log("VideoRank load error", e);
-      setError("Data load nahi ho paaya. Internet check karke dobara try karo.");
+      setError("Could not load data. Check your internet connection and try again.");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -525,7 +525,7 @@ export default function VideoRank() {
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={GOLD} />
-          <Text style={styles.loadingText}>Stats ban rahe hain…</Text>
+          <Text style={styles.loadingText}>Building stats…</Text>
         </View>
       ) : error ? (
         <View style={styles.center}>
@@ -620,8 +620,7 @@ export default function VideoRank() {
             <View style={styles.notice}>
               <Ionicons name="information-circle" size={18} color={GOLD} />
               <Text style={styles.noticeText}>
-                Is mahine ka data record nahi hai. App kholte rahoge to har
-                mahine ka growth yaha save hota rahega.
+                No data recorded for this month. Keep opening the app and your monthly growth will be saved here.
               </Text>
             </View>
           )}
@@ -695,7 +694,7 @@ export default function VideoRank() {
               <View style={styles.emptyBox}>
                 <Ionicons name="videocam-outline" size={30} color="#555" />
                 <Text style={styles.emptyText}>
-                  Is mahine koi video growth nahi mili.
+                  No video growth this month.
                 </Text>
               </View>
             ) : (
@@ -737,8 +736,7 @@ export default function VideoRank() {
           </View>
 
           <Text style={styles.footNote}>
-            Pull down karke refresh karo. Gained = is mahine me badha, Lost = is
-            mahine me ghata.
+            Pull down to refresh. Gained = increased this month, Lost = decreased this month.
           </Text>
         </ScrollView>
       )}

@@ -234,9 +234,9 @@ function setCustomWords(cfg) {
   custom.allow = new Set(norm(cfg && cfg.allow));
 }
 
-const PROFANITY_TITLE = "Gali allowed nahi hai";
+const PROFANITY_TITLE = "Abusive language is not allowed";
 const PROFANITY_MESSAGE =
-  "Aapke message me galat shabd hain. Kripya izzat se baat karein.";
+  "Your message contains inappropriate words. Please be respectful.";
 
 module.exports = {
   findProfanity,

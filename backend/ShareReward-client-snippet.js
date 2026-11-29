@@ -11,11 +11,11 @@ export async function claimShareReward(videoId, getToken, BASE_URL) {
     const d = await r.json();
     if (d.success && d.rewarded) {
       // toast: "+5 Stars! Aaj ke shares: 1/3"
-      return { ok: true, msg: `+${d.starsAdded} Stars! Aaj ke shares: ${d.sharesToday}/3` };
+      return { ok: true, msg: `+${d.starsAdded} Stars! Today's shares: ${d.sharesToday}/3` };
     }
-    if (d.success && d.reason === "daily_limit") return { ok: false, msg: "Aaj ke 3 share rewards ho gaye" };
-    if (d.success && d.reason === "already_shared") return { ok: false, msg: "Ye video aaj pehle hi share ho chuka" };
-    return { ok: false, msg: "Reward nahi mila" };
+    if (d.success && d.reason === "daily_limit") return { ok: false, msg: "You've used all 3 share rewards for today" };
+    if (d.success && d.reason === "already_shared") return { ok: false, msg: "This video was already shared today" };
+    return { ok: false, msg: "No reward" };
   } catch (e) {
     return { ok: false, msg: "Network error" };
   }

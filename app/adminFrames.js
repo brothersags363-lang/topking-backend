@@ -64,7 +64,7 @@ export default function AdminFrames() {
       const res = await callApi("/admin/list-framed-users", {});
       setFramed(res.users || []);
     } catch (e) {
-      Alert.alert("Error", e.message || "List load nahi hui");
+      Alert.alert("Error", e.message || "Could not load the list");
     } finally {
       setLoading(false);
     }
@@ -113,7 +113,7 @@ export default function AdminFrames() {
       setPicked(list.length ? updated : null);   // popup khula rahe taaki aur frame bhi de sako
       loadFramed();
     } catch (e) {
-      Alert.alert("Error", e.message || "Frame set nahi hua");
+      Alert.alert("Error", e.message || "Could not set the frame");
     } finally {
       setBusy(false);
     }
@@ -137,7 +137,7 @@ export default function AdminFrames() {
       <Text style={styles.title}>Special Frames</Text>
 
       <TextInput
-        placeholder="Username search karo..."
+        placeholder="Search username..."
         placeholderTextColor="#777"
         value={query}
         onChangeText={setQuery}
@@ -147,7 +147,7 @@ export default function AdminFrames() {
       />
 
       <Text style={styles.sub}>
-        {showingSearch ? "Search results" : "Jin users ke paas abhi frame hai"}
+        {showingSearch ? "Search results" : "Users who currently have a frame"}
       </Text>
 
       {(loading && !showingSearch) || searching ? (
@@ -159,7 +159,7 @@ export default function AdminFrames() {
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
             <Text style={styles.empty}>
-              {showingSearch ? "Koi user nahi mila" : "Abhi kisi ko frame nahi diya"}
+              {showingSearch ? "No user found" : "No frames given yet"}
             </Text>
           }
           renderItem={({ item }) => (
@@ -184,8 +184,8 @@ export default function AdminFrames() {
       <Modal visible={!!picked} transparent animationType="slide" onRequestClose={() => setPicked(null)}>
         <View style={styles.modalBg}>
           <View style={styles.sheet}>
-            <Text style={styles.sheetTitle}>@{picked?.username} ko frame do</Text>
-            <Text style={styles.sheetHint}>Tap = frame de do (user ke paas jud jayega). Jo frame mil chuka hai us par tap = hatao.</Text>
+            <Text style={styles.sheetTitle}>Give a frame to @{picked?.username}</Text>
+            <Text style={styles.sheetHint}>Tap = give the frame (it will be added to the user). Tap a frame they already have = remove it.</Text>
             <FlatList initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
               data={ADMIN_FRAME_KEYS}
               numColumns={2}
@@ -203,7 +203,7 @@ export default function AdminFrames() {
                     <Text style={styles.frameLabel} numberOfLines={2}>
                       {ADMIN_FRAMES[k].label}
                     </Text>
-                    <Text style={active ? styles.current : styles.give}>{active ? "Mil chuka - hatane ke liye tap" : "Dene ke liye tap"}</Text>
+                    <Text style={active ? styles.current : styles.give}>{active ? "Already given - tap to remove" : "Tap to give"}</Text>
                   </TouchableOpacity>
                 );
               }}
@@ -214,7 +214,7 @@ export default function AdminFrames() {
                 style={styles.removeBtn}
                 onPress={() => applyFrame(picked, { frame: null })}
               >
-                <Text style={styles.removeText}>Saare frames hatao</Text>
+                <Text style={styles.removeText}>Remove all frames</Text>
               </TouchableOpacity>
             ) : null}
             <TouchableOpacity style={styles.cancelBtn} onPress={() => setPicked(null)}>

@@ -64,8 +64,8 @@ export default function AdminUserProfile() {
     Alert.alert(
       ban ? "Ban user?" : "Unban user?",
       ban
-        ? "User login band ho jayega aur wo app use nahi kar payega."
-        : "User dobara login kar sakega.",
+        ? "The user's login will be blocked and they won't be able to use the app."
+        : "The user will be able to log in again.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -81,10 +81,10 @@ export default function AdminUserProfile() {
   const toggleDeviceBan = () => {
     const ban = !user.deviceBanned;
     Alert.alert(
-      ban ? "Device ban karna hai?" : "Device unban karna hai?",
+      ban ? "Ban this device?" : "Unban this device?",
       ban
-        ? "Is user ka device ban ho jayega. Us device se ye user ya koi naya account kuch nahi kar payega, aur us device par login hue saare accounts band ho jayenge."
-        : "Device aur us par band hue accounts wapas chalu ho jayenge.",
+        ? "This user's device will be banned. Neither this user nor any new account can do anything from that device, and all accounts logged in on it will be blocked."
+        : "The device and the accounts blocked on it will be active again.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -94,7 +94,7 @@ export default function AdminUserProfile() {
             run(
               ban ? "/admin/ban-device" : "/admin/unban-device",
               { uid: user.id },
-              ban ? "Device ban ho gaya" : "Device unban ho gaya"
+              ban ? "Device banned" : "Device unbanned"
             ),
         },
       ]
@@ -104,14 +104,14 @@ export default function AdminUserProfile() {
   const deleteUser = () =>
     Alert.alert(
       "Delete ID?",
-      "User ka login, profile, saare videos aur stories hamesha ke liye delete honge. Ye wapas nahi hoga.",
+      "The user's login, profile, all videos and stories will be permanently deleted. This cannot be undone.",
       [
         { text: "Cancel", style: "cancel" },
         {
           text: "Delete",
           style: "destructive",
           onPress: () =>
-            run("/admin/delete-user", { uid: user.id }, "User delete ho gaya", () =>
+            run("/admin/delete-user", { uid: user.id }, "User deleted", () =>
               router.back()
             ),
         },
@@ -119,7 +119,7 @@ export default function AdminUserProfile() {
     );
 
   const deleteVideo = (v) =>
-    Alert.alert("Delete video?", "Ye video hamesha ke liye delete ho jayega.", [
+    Alert.alert("Delete video?", "This video will be permanently deleted.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Delete",
@@ -162,7 +162,7 @@ export default function AdminUserProfile() {
     ["Reports", user.reportCount || 0],
     ["Banned", user.banned ? "Yes" : "No"],
     ["Device banned", user.deviceBanned ? "Yes" : "No"],
-    ["Device linked", user.deviceRegistered ? "Yes" : "No (user ne updated app abhi nahi kholi)"],
+    ["Device linked", user.deviceRegistered ? "Yes" : "No (user hasn't opened the updated app yet)"],
     ["Videos", videos.length],
   ];
 

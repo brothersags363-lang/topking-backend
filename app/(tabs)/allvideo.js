@@ -465,7 +465,7 @@ const PlayerView = React.memo(
         {active && hasError && (
           <View style={styles.videoError} pointerEvents="none">
             <Ionicons name="cloud-offline-outline" size={42} color="#fff" />
-            <Text style={styles.loadingText}>Video load nahi ho pa raha</Text>
+            <Text style={styles.loadingText}>Video could not be loaded</Text>
           </View>
         )}
       </View>
@@ -865,6 +865,10 @@ export default function App() {
 
   const localLikesRef = useRef(localLikes);
   localLikesRef.current = localLikes;
+  const allVideosRef = useRef(allVideos);
+  allVideosRef.current = allVideos;
+  const currentUserRef = useRef(currentUserData);
+  currentUserRef.current = currentUserData;
 
   const likeFetching = useRef(new Set());
   const starSending = useRef(false);
@@ -1256,70 +1260,88 @@ export default function App() {
   // ======================================================
   // ACTIONS
   // ======================================================
-  const handleLike = useCallback(async (videoId) => {
+  // LIKE FIX: feed (index.tsx) jaisa hi likha jata hai, warna yahan ka like fail / adhoora tha:
+  //  - pehle sirf `likes` badhta tha (feed `likes` + `engagementScore` dono badhata hai) -> write
+  //    reject hota aur catch me like WAPAS hat jata tha (double-tap / heart dabane par "like nahi hua")
+  //  - userLikes/{uid}/likedVideos nahi banta tha -> feed + profile "Likes" tab me like dikhta hi nahi tha
+  // Ab: like doc + count + userLikes + notification, ek video ke taps line se (queue) chalte hain.
+  const likeQueueRef = useRef({});
+  const handleLike = useCallback((videoId) => {
     const user = auth.currentUser;
-    if (!user) return;
+    if (!user || !videoId) return;
 
     const liked = !!localLikesRef.current[videoId];
+    const nextLiked = !liked;
 
-    const likeRef = doc(db, 'all_videos', videoId, 'likes', user.uid);
-    const videoRef = doc(db, 'all_videos', videoId);
-
-    // UI turant update
-    localLikesRef.current = { ...localLikesRef.current, [videoId]: !liked };
-    setLocalLikes((prev) => ({ ...prev, [videoId]: !liked }));
-
+    // UI turant (optimistic)
+    localLikesRef.current = { ...localLikesRef.current, [videoId]: nextLiked };
+    setLocalLikes((prev) => ({ ...prev, [videoId]: nextLiked }));
     setAllVideos((prev) =>
       prev.map((item) =>
         item.id === videoId
-          ? {
-              ...item,
-              likes: liked
-                ? Math.max((item.likes || 0) - 1, 0)
-                : (item.likes || 0) + 1,
-            }
+          ? { ...item, likes: Math.max(0, (item.likes || 0) + (nextLiked ? 1 : -1)) }
           : item
       )
     );
 
-    try {
-      if (liked) {
-        await Promise.all([
-          deleteDoc(likeRef),
-          updateDoc(videoRef, { likes: increment(-1) }),
-        ]);
-      } else {
-        await Promise.all([
-          setDoc(likeRef, {
-            userId: user.uid,
-            createdAt: serverTimestamp(),
-          }),
-          updateDoc(videoRef, { likes: increment(1) }),
-        ]);
-        getDoc(videoRef)
-          .then((sn) => sn.exists() && notifyVideoLike(videoId, sn.data().likes))
-          .catch(() => {});
-      }
-    } catch (e) {
-      // Error aaye to UI rollback
-      localLikesRef.current = { ...localLikesRef.current, [videoId]: liked };
-      setLocalLikes((prev) => ({ ...prev, [videoId]: liked }));
+    const likeRef = doc(db, 'all_videos', videoId, 'likes', user.uid);
+    const videoRef = doc(db, 'all_videos', videoId);
+    const userLikeRef = doc(db, 'userLikes', user.uid, 'likedVideos', videoId);
+    const meta = (allVideosRef.current || []).find((v) => v.id === videoId) || {};
 
-      setAllVideos((prev) =>
-        prev.map((item) =>
-          item.id === videoId
-            ? {
-                ...item,
-                likes: liked
-                  ? (item.likes || 0) + 1
-                  : Math.max((item.likes || 0) - 1, 0),
+    const prevOp = likeQueueRef.current[videoId] || Promise.resolve();
+    const op = prevOp
+      .catch(() => {})
+      .then(async () => {
+        if (nextLiked) {
+          await setDoc(likeRef, { userId: user.uid, createdAt: serverTimestamp() });
+          await updateDoc(videoRef, { likes: increment(1), engagementScore: increment(5) });
+          // baaki sab peeche (UI ko wait nahi)
+          setDoc(userLikeRef, { videoId, ownerId: meta.userId || '', createdAt: serverTimestamp() }).catch(() => {});
+          getDoc(videoRef)
+            .then((sn) => {
+              if (!sn.exists()) return;
+              const v = sn.data();
+              notifyVideoLike(videoId, v.likes);
+              if (v.userId && v.userId !== user.uid) {
+                const me = currentUserRef.current || {};
+                addDoc(collection(db, 'users', v.userId, 'notifications'), {
+                  type: 'like',
+                  isRead: false,
+                  senderId: user.uid,
+                  senderName: me.name || user.displayName || 'User',
+                  senderPhoto: me.photo || DEFAULT_AVATAR,
+                  videoId,
+                  videoCaption: v.caption || '',
+                  videoThumbnail: v.thumbnail || v.videoThumbnail || '',
+                  createdAt: serverTimestamp(),
+                }).catch(() => {});
               }
-            : item
-        )
-      );
-
-      __DEV__ && console.log(e);
-    }
+            })
+            .catch(() => {});
+        } else {
+          await deleteDoc(likeRef);
+          await updateDoc(videoRef, { likes: increment(-1), engagementScore: increment(-5) });
+          deleteDoc(userLikeRef).catch(() => {});
+        }
+      })
+      .catch((e) => {
+        // sach me fail -> UI wapas (warna galat count dikhta)
+        __DEV__ && console.log('LIKE ERROR =', e?.code, e?.message);
+        localLikesRef.current = { ...localLikesRef.current, [videoId]: liked };
+        setLocalLikes((prev) => ({ ...prev, [videoId]: liked }));
+        setAllVideos((prev) =>
+          prev.map((item) =>
+            item.id === videoId
+              ? { ...item, likes: Math.max(0, (item.likes || 0) + (nextLiked ? -1 : 1)) }
+              : item
+          )
+        );
+      })
+      .finally(() => {
+        if (likeQueueRef.current[videoId] === op) delete likeQueueRef.current[videoId];
+      });
+    likeQueueRef.current[videoId] = op;
   }, []);
 
   // ---- SHARE: count + star reward (ek hi jagah) ----
@@ -1415,7 +1437,7 @@ export default function App() {
     try {
       const Clipboard = require('expo-clipboard');
       await Clipboard.setStringAsync(link);
-      Alert.alert('Link copied', 'Video link copy ho gaya');
+      Alert.alert('Link copied', 'Video link copied');
     } catch (e) {
       Share.share({ message: link }).catch(() => {});
     }
@@ -1469,8 +1491,27 @@ export default function App() {
         if (heartTimeout.current) clearTimeout(heartTimeout.current);
         heartTimeout.current = setTimeout(() => setHeartVideoId(null), 1000);
 
-        // Pehle se like nahi hai tabhi like karo
-        if (!localLikesRef.current[videoId]) handleLike(videoId);
+        // Pehle se like nahi hai tabhi like karo.
+        // Status abhi load nahi hua ho to pehle check (warna pehle se liked video dobara ginti).
+        const known = videoId in localLikesRef.current;
+        if (known) {
+          if (!localLikesRef.current[videoId]) handleLike(videoId);
+        } else if (auth.currentUser) {
+          getDoc(doc(db, 'all_videos', videoId, 'likes', auth.currentUser.uid))
+            .then((sn) => {
+              if (videoId in localLikesRef.current) {
+                if (!localLikesRef.current[videoId]) handleLike(videoId);
+                return;
+              }
+              if (sn.exists()) {
+                localLikesRef.current = { ...localLikesRef.current, [videoId]: true };
+                setLocalLikes((prev) => ({ ...prev, [videoId]: true }));
+              } else {
+                handleLike(videoId);
+              }
+            })
+            .catch(() => handleLike(videoId));
+        }
 
         return;
       }

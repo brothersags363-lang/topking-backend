@@ -104,7 +104,7 @@ export function useShare({ setVideos, router }: any) {
     try {
       const Clipboard = require('expo-clipboard');
       await Clipboard.setStringAsync(link);
-      Alert.alert('Link copied', 'Video link copy ho gaya');
+      Alert.alert('Link copied', 'Video link copied');
     } catch (e) {
       // expo-clipboard install nahi he -> share sheet se link do
       Share.share({ message: link }).catch(() => {});

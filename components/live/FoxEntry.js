@@ -29,19 +29,19 @@ const RUN_OUT_MS = 950; // beech se left gayab
 export const FOX_TOTAL_MS = WALK_IN_MS + HOLD_MS + RUN_OUT_MS;
 
 // ---- size ----
-const ART_W = 330; // fox_*.webp ka size
-const ART_H = 444;
-const FH = Math.min(height * 0.19, 150); // lomdi ki unchai (badi chahiye to 150 badhao)
-const FW = (FH * ART_W) / ART_H;
+const ART_W = 520; // fox_*.webp ka size (nayi Frost-Tipped lomdi, chehra right)
+const ART_H = 399;
+const FW = Math.min(width * 0.52, 210); // lomdi ki chaudai (badi chahiye to 210 badhao)
+const FH = (FW * ART_H) / ART_W;
 const PILL_H = 34;
 const LAYER_H = FH + PILL_H + 14;
 
 // parts ke ghoomne ki keel (canvas ka %)
 // NOTE: RN dashamlav wale % string ("65.5%") nahi padhta -> crash. Isliye pixel numbers [x, y, 0].
 const pivot = (px, py) => [Math.round((FW * px) / 100), Math.round((FH * py) / 100), 0];
-const TAIL_PIVOT = pivot(10.9, 65.5);
-const EAR_BIG_PIVOT = pivot(77.3, 12.8);
-const EAR_SMALL_PIVOT = pivot(60, 11.4);
+const TAIL_PIVOT = pivot(63.6, 50.8); // poonchh ki jad (kamar)
+const EAR_BIG_PIVOT = pivot(12.7, 10.9); // aage wala kaan
+const EAR_SMALL_PIVOT = pivot(22.1, 7.8); // peeche wala kaan
 
 // chalte waqt uchhal: progress ko zig-zag me badlo
 const STEPS = 7;
@@ -57,10 +57,10 @@ const hopRange = (amp) => {
 
 // lomdi ke aas-paas chamakte sitare (ruki hai tab)
 const TWINKLES = [
-  { x: -FW * 0.55, y: FH * 0.12, s: 11, d: 0 },
-  { x: FW * 0.5, y: FH * 0.05, s: 9, d: 0.35 },
-  { x: FW * 0.62, y: FH * 0.55, s: 12, d: 0.6 },
-  { x: -FW * 0.7, y: FH * 0.62, s: 8, d: 0.2 },
+  { x: -FW * 0.4, y: FH * 0.02, s: 11, d: 0 },
+  { x: FW * 0.15, y: FH * 0.05, s: 9, d: 0.35 },
+  { x: FW * 0.45, y: FH * 0.2, s: 12, d: 0.6 },
+  { x: -FW * 0.52, y: FH * 0.6, s: 8, d: 0.2 },
   { x: -FW * 0.1, y: -6, s: 10, d: 0.8 },
 ];
 // gayab hote waqt peeche chhoot-ti chamak
@@ -246,8 +246,8 @@ const FoxEntry = ({ data, onDone, top }) => {
           },
         ]}
       >
-        {/* chehra RIGHT taraf (art left-facing hai, isliye ulta) */}
-        <View style={[StyleSheet.absoluteFill, { transform: [{ scaleX: -1 }] }]}>
+        {/* chehra RIGHT taraf (nayi art pehle se right dekhti hai) */}
+        <View style={StyleSheet.absoluteFill}>
           <ExpoImage source={FOX_BODY} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" transition={0} />
           <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: TAIL_PIVOT, transform: [{ rotate: tailRot }] }]}>
             <ExpoImage source={FOX_TAIL} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" transition={0} />

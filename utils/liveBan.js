@@ -55,10 +55,10 @@ export function useLiveBanGuard(isHost, onKick) {
         shownRef.current = true;
         const why = d.reason ? `\n\nWajah: ${d.reason}` : "";
         Alert.alert(
-          isHost ? "Live band hai" : "Live room entry band hai",
+          isHost ? "Going live is blocked" : "Live room entry is blocked",
           isHost
-            ? `Aap ${formatBanUntil(until)} tak live nahi chala sakte.${why}`
-            : `Aap ${formatBanUntil(until)} tak live room me nahi ja sakte.${why}`
+            ? `You can't go live until ${formatBanUntil(until)}.${why}`
+            : `You can't enter live rooms until ${formatBanUntil(until)}.${why}`
         );
         try {
           if (typeof kickRef.current === "function") kickRef.current();

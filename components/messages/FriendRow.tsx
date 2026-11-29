@@ -8,6 +8,7 @@ import UserTick from '../UserTick';
 import { getLevelTheme, timeAgo, toMillis } from './data';
 import { rs } from './styles';
 import { DEFAULT_AVATAR } from './theme';
+import { goodImg } from '../../utils/messages/useLiveProfiles';
 
 type Props = { item: any; onOpen: (item: any) => void };
 
@@ -25,7 +26,7 @@ const FriendRow = memo(function FriendRow({ item, onOpen }: Props) {
   return (
     <TouchableOpacity style={rs.row} activeOpacity={0.7} onPress={() => onOpen(item)}>
       <View style={s.avatarWrap}>
-        <FastImage uri={item.profileImg || DEFAULT_AVATAR} style={s.avatar} />
+        <FastImage uri={goodImg(item.profileImg) || DEFAULT_AVATAR} placeholder={DEFAULT_AVATAR} style={s.avatar} />
         <AvatarFrame uid={uid} level={item.level} size={50} animated={false} />
       </View>
 

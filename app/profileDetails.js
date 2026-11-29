@@ -171,7 +171,7 @@ export default function ProfileDetails() {
         ListEmptyComponent={
           loading ? null : (
             <Text style={styles.empty}>
-              {searched ? "No user found" : "Username ya user ID type karke search karo"}
+              {searched ? "No user found" : "Search by typing a username or user ID"}
             </Text>
           )
         }

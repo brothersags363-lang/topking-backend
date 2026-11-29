@@ -2261,7 +2261,7 @@ app.post("/upload-url", uploadLimiter, verifyUser, async (req, res) => {
     });
   } catch (e) {
     console.error("UPLOAD-URL ERROR:", e.message);
-    return res.status(500).json({ success: false, error: "Upload url nahi ban paya" });
+    return res.status(500).json({ success: false, error: "Could not create the upload URL" });
   }
 });
 
@@ -2292,7 +2292,7 @@ app.post("/upload-audio-url", uploadLimiter, verifyUser, async (req, res) => {
     const contentType = String((req.body && req.body.contentType) || "audio/mpeg").toLowerCase();
     const ext = AUDIO_TYPES[contentType];
     if (!ext) {
-      return res.status(400).json({ success: false, error: "Ye audio format support nahi hai" });
+      return res.status(400).json({ success: false, error: "This audio format is not supported" });
     }
     const base = String(process.env.R2_PUBLIC_URL || "").replace(/\/+$/, "");
     const key = `music/${crypto.randomUUID()}.${ext}`;
@@ -2309,7 +2309,7 @@ app.post("/upload-audio-url", uploadLimiter, verifyUser, async (req, res) => {
     return res.json({ success: true, uploadUrl, audioUrl: `${base}/${key}`, contentType });
   } catch (e) {
     console.error("UPLOAD-AUDIO-URL ERROR:", e.message);
-    return res.status(500).json({ success: false, error: "Audio upload url nahi ban paya" });
+    return res.status(500).json({ success: false, error: "Could not create the audio upload URL" });
   }
 });
 
@@ -2750,7 +2750,7 @@ app.post(
       sendPushNotification(
         receiverUid,
         senderUid,
-        senderName + " ne message kiya",
+        senderName + " sent you a message",
         message,
         { senderName, senderImg }
       ).catch((e) =>
@@ -3463,8 +3463,8 @@ function runDpUpload(req, res, next) {
     if (!err) return next();
     const msg =
       err.code === "LIMIT_FILE_SIZE"
-        ? "Photo 5MB se badi hai. Chhoti photo chuno."
-        : "Sirf JPG, PNG ya WEBP photo chalegi.";
+        ? "The photo is larger than 5MB. Choose a smaller photo."
+        : "Only JPG, PNG or WEBP photos are allowed.";
     return res.status(400).json({ success: false, error: msg });
   });
 }
@@ -3545,14 +3545,14 @@ app.post(
     const file = req.file;
     try {
       if (!file) {
-        return res.status(400).json({ success: false, error: "Photo nahi mili" });
+        return res.status(400).json({ success: false, error: "Photo not found" });
       }
 
       const kind = await sniffImageType(file.path);
       if (!kind) {
         return res
           .status(400)
-          .json({ success: false, error: "Sirf JPG, PNG ya WEBP photo chalegi." });
+          .json({ success: false, error: "Only JPG, PNG or WEBP photos are allowed." });
       }
 
       const uid = req.user.uid;
@@ -3579,7 +3579,7 @@ app.post(
     } catch (e) {
       console.error("DP UPLOAD ERROR:", e);
       if (!res.headersSent) {
-        return res.status(500).json({ success: false, error: "Photo upload nahi hui" });
+        return res.status(500).json({ success: false, error: "Photo not uploaded" });
       }
     } finally {
       if (file && file.path) fsp.unlink(file.path).catch(() => {});
@@ -3605,13 +3605,13 @@ app.post(
     const file = req.file;
     try {
       if (!file) {
-        return res.status(400).json({ success: false, error: "Photo nahi mili" });
+        return res.status(400).json({ success: false, error: "Photo not found" });
       }
       const kind = await sniffImageType(file.path);
       if (!kind) {
         return res
           .status(400)
-          .json({ success: false, error: "Sirf JPG, PNG ya WEBP photo chalegi." });
+          .json({ success: false, error: "Only JPG, PNG or WEBP photos are allowed." });
       }
       const folder = String((req.query && req.query.kind) || "");
       if (!LOGO_KINDS.has(folder)) {
@@ -3640,7 +3640,7 @@ app.post(
       return res.json({ success: true, key, url: `${base}/${key}` });
     } catch (e) {
       console.error("LOGO UPLOAD ERROR:", e);
-      return res.status(500).json({ success: false, error: "Photo upload nahi hui" });
+      return res.status(500).json({ success: false, error: "Photo not uploaded" });
     } finally {
       if (file && file.path) fsp.unlink(file.path).catch(() => {});
     }
@@ -3984,13 +3984,13 @@ app.post(
         console.warn("ADMIN DELETE USER: self delete blocked");
         return res
           .status(400)
-          .json({ success: false, error: "Apna khud ka ID delete nahi kar sakte" });
+          .json({ success: false, error: "You can't delete your own ID" });
       }
       const targetAdmin = await db.collection("admins").doc(uid).get();
       if (targetAdmin.exists) {
         return res
           .status(400)
-          .json({ success: false, error: "Admin ID delete nahi ho sakta" });
+          .json({ success: false, error: "An Admin ID can't be deleted" });
       }
 
       // 1) User ke saare videos
@@ -4048,7 +4048,7 @@ async function setUserBan(req, res, ban) {
     if (ban && uid === req.user.uid) {
       return res
         .status(400)
-        .json({ success: false, error: "Apne aap ko ban nahi kar sakte" });
+        .json({ success: false, error: "You can't ban yourself" });
     }
     await admin.auth().updateUser(uid, { disabled: ban });
     if (ban) await admin.auth().revokeRefreshTokens(uid);
@@ -4151,7 +4151,7 @@ app.post("/device/check", generalLimiter, async (req, res) => {
 // (Owner ID banned ho, ya face reject ho jaye, to mobile phir se free ho jata hai.)
 // =====================================================
 const DEVICE_VERIFIED_MSG =
-  "Already verified on another ID. Is mobile par pehle se dusri ID verified hai, ek mobile par sirf ek hi ID verify ho sakti hai.";
+  "Already verified on another ID. This mobile already has another verified ID; only one ID can be verified per mobile.";
 
 function holdsDeviceVerification(ud) {
   if (!ud || ud.banned === true) return false;
@@ -4337,7 +4337,7 @@ async function setDeviceBan(req, res, ban, opts) {
       return res.status(404).json({
         success: false,
         error:
-          "Is user ka device abhi register nahi hai. User ko updated app ek baar kholni hogi.",
+          "This user's device is not registered yet. The user needs to open the updated app once.",
       });
     }
 
@@ -4345,7 +4345,7 @@ async function setDeviceBan(req, res, ban, opts) {
       if (uid === req.user.uid || (req.deviceHash && hashes.includes(req.deviceHash))) {
         return res
           .status(400)
-          .json({ success: false, error: "Apna khud ka device ban nahi kar sakte" });
+          .json({ success: false, error: "You can't ban your own device" });
       }
     }
 
@@ -4366,7 +4366,7 @@ async function setDeviceBan(req, res, ban, opts) {
         if (await isStaffUser(u)) {
           return res.status(403).json({
             success: false,
-            error: "Is device par Admin / Official ka account hai, isliye device ban nahi ho sakta",
+            error: "This device has an Admin / Official account, so it can't be banned",
           });
         }
       }
@@ -4502,7 +4502,7 @@ app.post("/admin/add-bd", generalLimiter, verifyUser, requireOfficialOrAdmin, as
   try {
     const username = cleanText(req.body && req.body.username, 80);
     if (!username) {
-      return res.status(400).json({ success: false, error: "Username daalo" });
+      return res.status(400).json({ success: false, error: "Enter a username" });
     }
     const q = await db.collection("users").where("username", "==", username).limit(1).get();
     if (q.empty) {
@@ -4514,7 +4514,7 @@ app.post("/admin/add-bd", generalLimiter, verifyUser, requireOfficialOrAdmin, as
 
     const existing = await db.collection("bds").doc(uid).get();
     if (existing.exists && existing.data().active !== false) {
-      return res.status(400).json({ success: false, error: "Ye user pehle se BD hai" });
+      return res.status(400).json({ success: false, error: "This user is already a BD" });
     }
 
     await db.collection("bds").doc(uid).set(
@@ -5050,15 +5050,15 @@ app.post("/wallet/gift", generalLimiter, verifyUser, async (req, res) => {
     const uid = req.user.uid;
     const uname = String((req.body && req.body.username) || "").trim().replace(/^@/, "").slice(0, 60);
     const amount = Math.floor(Number(req.body && req.body.stars));
-    if (!uname) return res.status(400).json({ success: false, error: "User ka username daalo" });
+    if (!uname) return res.status(400).json({ success: false, error: "Enter the user's username" });
     if (!Number.isFinite(amount) || amount < 1 || amount > 10000000) {
-      return res.status(400).json({ success: false, error: "Sahi Stars amount daalo" });
+      return res.status(400).json({ success: false, error: "Enter a valid Stars amount" });
     }
     const us = await db.collection("users").where("username", "==", uname).limit(1).get();
-    if (us.empty) return res.status(404).json({ success: false, error: "User nahi mila" });
+    if (us.empty) return res.status(404).json({ success: false, error: "User not found" });
     const receiverUid = us.docs[0].id;
     const receiverData = us.docs[0].data() || {};
-    if (receiverUid === uid) return res.status(400).json({ success: false, error: "Khud ko gift nahi bhej sakte" });
+    if (receiverUid === uid) return res.status(400).json({ success: false, error: "You can't send a gift to yourself" });
 
     const senderRef = db.collection("wallets").doc(uid);
     const receiverRef = db.collection("wallets").doc(receiverUid);
@@ -5087,7 +5087,7 @@ app.post("/wallet/gift", generalLimiter, verifyUser, async (req, res) => {
     });
     return res.json({ success: true, ...out });
   } catch (e) {
-    if (e && e.message === "NO_STARS") return res.status(400).json({ success: false, error: "Stars kam hai", code: "NO_STARS" });
+    if (e && e.message === "NO_STARS") return res.status(400).json({ success: false, error: "Not enough Stars", code: "NO_STARS" });
     console.error("WALLET GIFT ERROR:", e);
     return res.status(500).json({ success: false, error: "Server error" });
   }
@@ -5264,21 +5264,21 @@ app.post("/user/set-frame-prefs", generalLimiter, verifyUser, async (req, res) =
       } else if (/^lv\d+$/.test(c)) {
         const t = Number(c.slice(2));
         if (!LEVEL_FRAME_TIERS.includes(t) || t > owned.maxTier) {
-          return res.status(403).json({ success: false, error: "Ye frame abhi aapke paas nahi hai" });
+          return res.status(403).json({ success: false, error: "You don't have this frame yet" });
         }
         update.frameChoice = c;
         update.frameOff = del; // frame chuna = frame ON
       } else if (c.indexOf("adm:") === 0) {
         const k = c.slice(4);
         if (!owned.adminFrames.includes(k)) {
-          return res.status(403).json({ success: false, error: "Ye frame aapko admin se nahi mila" });
+          return res.status(403).json({ success: false, error: "This frame was not given to you by the admin" });
         }
         update.frameChoice = c;
         update.frameOff = del;
       } else if (c.indexOf("ang:") === 0) {
         const k = c.slice(4);
         if (!ANGEL_FRAME_KEYS.includes(k) || !angelOwnedOf(d).includes(k)) {
-          return res.status(403).json({ success: false, error: "Ye frame abhi aapke paas nahi hai" });
+          return res.status(403).json({ success: false, error: "You don't have this frame yet" });
         }
         update.frameChoice = c;
         update.frameOff = del;
@@ -5293,7 +5293,7 @@ app.post("/user/set-frame-prefs", generalLimiter, verifyUser, async (req, res) =
         update.entryChoice = del; // auto
       } else if (Object.prototype.hasOwnProperty.call(ENTRY_MIN_LEVEL, c)) {
         if (lvl < ENTRY_MIN_LEVEL[c]) {
-          return res.status(403).json({ success: false, error: "Ye entry abhi aapke paas nahi hai" });
+          return res.status(403).json({ success: false, error: "You don't have this entry yet" });
         }
         update.entryChoice = c;
         update.entryOff = del; // entry chuni = entry ON
@@ -5303,7 +5303,7 @@ app.post("/user/set-frame-prefs", generalLimiter, verifyUser, async (req, res) =
     }
 
     if (!Object.keys(update).length) {
-      return res.status(400).json({ success: false, error: "Kuch badla nahi" });
+      return res.status(400).json({ success: false, error: "Nothing changed" });
     }
     await ref.set(update, { merge: true });
 
@@ -5391,7 +5391,7 @@ app.post("/bd/create-agency", generalLimiter, verifyUser, requireBD, async (req,
     if (!agencyName || !ownerName || !ownerUsername) {
       return res
         .status(400)
-        .json({ success: false, error: "Agency name, owner name aur owner username zaroori hain" });
+        .json({ success: false, error: "Agency name, owner name and owner username are required" });
     }
     if (logo === null) {
       return res.status(400).json({ success: false, error: "Invalid logo" });
@@ -5407,7 +5407,7 @@ app.post("/bd/create-agency", generalLimiter, verifyUser, requireBD, async (req,
     if (ownerDoc.data().agencyId) {
       return res
         .status(400)
-        .json({ success: false, error: "Ye user pehle se kisi agency me hai" });
+        .json({ success: false, error: "This user is already in an agency" });
     }
 
     const bdSnap = await db.collection("bds").doc(req.user.uid).get();
@@ -5457,7 +5457,7 @@ app.post("/bd/update-agency", generalLimiter, verifyUser, requireBD, async (req,
     if (!agencyName || !ownerName) {
       return res
         .status(400)
-        .json({ success: false, error: "Agency name aur owner name zaroori hain" });
+        .json({ success: false, error: "Agency name and owner name are required" });
     }
     if (logo === null) {
       return res.status(400).json({ success: false, error: "Invalid logo" });
@@ -5569,10 +5569,10 @@ app.post("/admin/remove-agency-host", generalLimiter, verifyUser, requireAdminDo
       if (!uSnap.exists) throw Object.assign(new Error("User not found"), { code: 404 });
       const u = uSnap.data();
       if (u.agencyId !== agencyId) {
-        throw Object.assign(new Error("Ye user is agency me nahi hai"), { code: 400 });
+        throw Object.assign(new Error("This user is not in this agency"), { code: 400 });
       }
       if (aSnap.data().ownerUserId === userId) {
-        throw Object.assign(new Error("Owner ko host ki tarah nahi hata sakte. Agency delete karo."), { code: 400 });
+        throw Object.assign(new Error("The owner can't be removed like a host. Delete the agency instead."), { code: 400 });
       }
       tx.set(
         userRef,
@@ -5667,7 +5667,7 @@ app.post("/official/delete-agency", generalLimiter, verifyUser, requireOfficialO
     }
     const agencyId = String(uSnap.data().agencyId || "");
     if (!isValidUid(agencyId)) {
-      return res.status(404).json({ success: false, error: "Is user ki koi agency nahi hai" });
+      return res.status(404).json({ success: false, error: "This user has no agency" });
     }
     const ref = db.collection("agencies").doc(agencyId);
     const snap = await ref.get();
@@ -5677,7 +5677,7 @@ app.post("/official/delete-agency", generalLimiter, verifyUser, requireOfficialO
     if (snap.data().ownerUserId && snap.data().ownerUserId !== uid) {
       return res.status(400).json({
         success: false,
-        error: "Ye user agency ka owner nahi hai. Owner ko search karke delete karo.",
+        error: "This user is not an agency owner. Search for the owner and delete it.",
       });
     }
 
@@ -5766,7 +5766,7 @@ app.post("/official/add-bd", generalLimiter, verifyUser, requireOfficialOrAdmin,
 
     const existing = await db.collection("bds").doc(uid).get();
     if (existing.exists && existing.data().active !== false) {
-      return res.status(400).json({ success: false, error: "Ye user pehle se BD hai" });
+      return res.status(400).json({ success: false, error: "This user is already a BD" });
     }
     const u = uSnap.data();
     await db.collection("bds").doc(uid).set(
@@ -5796,13 +5796,13 @@ app.post("/official/create-agency", generalLimiter, verifyUser, requireOfficialO
     const agencyName = cleanText(req.body && req.body.agencyName, 80);
     const ownerName = cleanText(req.body && req.body.ownerName, 80);
     if (!isValidUid(uid)) return res.status(400).json({ success: false, error: "Invalid user" });
-    if (!agencyName) return res.status(400).json({ success: false, error: "Agency ka naam daalo" });
+    if (!agencyName) return res.status(400).json({ success: false, error: "Enter the agency name" });
 
     const uSnap = await db.collection("users").doc(uid).get();
     if (!uSnap.exists) return res.status(404).json({ success: false, error: "User not found" });
     const u = uSnap.data();
     if (u.agencyId) {
-      return res.status(400).json({ success: false, error: "Ye user pehle se kisi agency me hai" });
+      return res.status(400).json({ success: false, error: "This user is already in an agency" });
     }
 
     const agencyRef = db.collection("agencies").doc();
@@ -5839,12 +5839,12 @@ async function officialSetBan(req, res, ban) {
     const uid = String((req.body && req.body.uid) || "");
     if (!isValidUid(uid)) return res.status(400).json({ success: false, error: "Invalid user" });
     if (ban && uid === req.user.uid) {
-      return res.status(400).json({ success: false, error: "Apne aap ko ban nahi kar sakte" });
+      return res.status(400).json({ success: false, error: "You can't ban yourself" });
     }
     const uSnap = await db.collection("users").doc(uid).get();
     if (!uSnap.exists) return res.status(404).json({ success: false, error: "User not found" });
     if (ban && (uSnap.data().isOfficial === true || (await isAdminUser({ uid })))) {
-      return res.status(403).json({ success: false, error: "Admin / Official ko ban nahi kar sakte" });
+      return res.status(403).json({ success: false, error: "Admins / Officials can't be banned" });
     }
     await admin.auth().updateUser(uid, { disabled: ban });
     if (ban) await admin.auth().revokeRefreshTokens(uid);
@@ -5873,7 +5873,7 @@ const officialLiveRestrict = async (req, res) => {
     if (!isValidUid(uid)) return res.status(400).json({ success: false, error: "Invalid user" });
     const hasEntry = req.body && req.body.entryDays !== undefined;
     const hasLive = req.body && req.body.liveDays !== undefined;
-    if (!hasEntry && !hasLive) return res.status(400).json({ success: false, error: "Days daalo" });
+    if (!hasEntry && !hasLive) return res.status(400).json({ success: false, error: "Enter the number of days" });
 
     const ALLOWED = [0, 1, 3, 7, 15, 30];
     const userUpd = {};
@@ -5926,7 +5926,7 @@ app.post("/live/auto-video-ban", generalLimiter, verifyUser, async (req, res) =>
 
     const cur = Number((uSnap.data() || {}).liveBanUntil) || 0;
     const until = Math.max(cur, Date.now() + AUTO_VIDEO_BAN_MS);
-    const reason = "Video live me 5 minute se zyada face nahi dikha / black screen raha";
+    const reason = "Face not visible / black screen for more than 5 minutes in a video live";
 
     await uRef.set({ liveBanUntil: until }, { merge: true });
     await db.collection("liveBans").doc(uid).set(
@@ -6071,17 +6071,17 @@ const officialEndLive = async (req, res) => {
       const q = await db.collection("rooms").where("hostId", "==", uid).limit(5).get();
       q.docs.forEach((d) => rooms.push(d));
     } else {
-      return res.status(400).json({ success: false, error: "Room ya user chahiye" });
+      return res.status(400).json({ success: false, error: "Room or user required" });
     }
     if (!rooms.length) {
-      return res.status(404).json({ success: false, error: "Live nahi mili (shayad pehle hi band ho gayi)" });
+      return res.status(404).json({ success: false, error: "Live not found (it may have already ended)" });
     }
 
     let ended = 0;
     for (const r of rooms) {
       const hostId = String(r.data().hostId || "");
       if (hostId && hostId !== req.user.uid && (await isStaffUser(hostId))) {
-        return res.status(403).json({ success: false, error: "Admin / Official ki live band nahi kar sakte" });
+        return res.status(403).json({ success: false, error: "An Admin / Official's live can't be ended" });
       }
       await r.ref.delete(); // pehle doc: sabke "All Live" se turant gayab + sab bahar
       db.recursiveDelete(r.ref).catch((e) => console.error("END LIVE CLEANUP:", r.id, e.message)); // chat / audience
@@ -6120,14 +6120,14 @@ app.post("/bdlive/live-restrict", generalLimiter, verifyUser, bdLiveGuard, async
     const b = req.body || {};
     for (const k of ["entryDays", "liveDays"]) {
       if (b[k] !== undefined && !BD_LIVE_DAYS.includes(Number(b[k]))) {
-        return res.status(400).json({ success: false, error: "BD sirf 3, 7 ya 30 din laga sakta hai" });
+        return res.status(400).json({ success: false, error: "A BD can only set 3, 7 or 30 days" });
       }
     }
     const uid = String(b.uid || "");
     if (!isValidUid(uid)) return res.status(400).json({ success: false, error: "Invalid user" });
-    if (uid === req.user.uid) return res.status(400).json({ success: false, error: "Apne aap par nahi laga sakte" });
+    if (uid === req.user.uid) return res.status(400).json({ success: false, error: "You can't apply it to yourself" });
     if (await isStaffUser(uid)) {
-      return res.status(403).json({ success: false, error: "Admin / Official par pabandi nahi laga sakte" });
+      return res.status(403).json({ success: false, error: "Admins / Officials can't be restricted" });
     }
     return officialLiveRestrict(req, res);
   } catch (e) {
@@ -6167,7 +6167,7 @@ moderation = require("./moderation")({
 app.post("/admin/add-official", generalLimiter, verifyUser, requireAdminDoc, async (req, res) => {
   try {
     const raw = cleanText(req.body && req.body.username, 80).replace(/^@/, "");
-    if (!raw) return res.status(400).json({ success: false, error: "Username daalo" });
+    if (!raw) return res.status(400).json({ success: false, error: "Enter a username" });
     let q = await db.collection("users").where("username", "==", raw).limit(1).get();
     if (q.empty && raw.toLowerCase() !== raw) {
       q = await db.collection("users").where("username", "==", raw.toLowerCase()).limit(1).get();
@@ -6175,7 +6175,7 @@ app.post("/admin/add-official", generalLimiter, verifyUser, requireAdminDoc, asy
     if (q.empty) return res.status(404).json({ success: false, error: "User not found" });
     const uid = q.docs[0].id;
     if (q.docs[0].data().isOfficial === true) {
-      return res.status(400).json({ success: false, error: "Ye user pehle se Official hai" });
+      return res.status(400).json({ success: false, error: "This user is already an Official" });
     }
     await db.collection("users").doc(uid).set({ isOfficial: true }, { merge: true });
     console.log(`ADMIN ADD OFFICIAL: by=${req.user.uid} official=${uid}`);
@@ -6319,11 +6319,11 @@ app.post("/agency/request-join", generalLimiter, verifyUser, async (req, res) =>
       const a = aSnap.data();
       const u = uSnap.data();
 
-      if (a.status === "blocked") throw httpErr(400, "Ye agency abhi available nahi hai");
-      if (a.ownerUserId === uid) throw httpErr(400, "Ye aapki apni agency hai");
-      if (u.agencyId) throw httpErr(400, "Aap pehle se kisi agency me ho");
+      if (a.status === "blocked") throw httpErr(400, "This agency is not available right now");
+      if (a.ownerUserId === uid) throw httpErr(400, "This is your own agency");
+      if (u.agencyId) throw httpErr(400, "You are already in an agency");
       if (rSnap.exists && rSnap.data().status === "pending") {
-        throw httpErr(400, "Request pehle se bheji ja chuki hai");
+        throw httpErr(400, "Request already sent");
       }
 
       // same doc id -> duplicate pending request kabhi nahi banegi
@@ -6358,7 +6358,7 @@ app.post("/agency/cancel-join-request", generalLimiter, verifyUser, async (req, 
       .doc(joinReqId(agencyId, req.user.uid));
     const snap = await reqRef.get();
     if (!snap.exists || snap.data().status !== "pending") {
-      return res.status(404).json({ success: false, error: "Pending request nahi mili" });
+      return res.status(404).json({ success: false, error: "Pending request not found" });
     }
     await reqRef.update({
       status: "cancelled",
@@ -6427,7 +6427,7 @@ app.post("/agency/respond-join-request", generalLimiter, verifyUser, async (req,
       const rSnap = await tx.get(reqRef);
       if (!rSnap.exists) throw httpErr(404, "Request not found");
       const r = rSnap.data();
-      if (r.status !== "pending") throw httpErr(400, "Ye request pehle hi handle ho chuki hai");
+      if (r.status !== "pending") throw httpErr(400, "This request has already been handled");
 
       const agencyRef = db.collection("agencies").doc(r.agencyId);
       const userRef = db.collection("users").doc(r.userId);
@@ -6445,7 +6445,7 @@ app.post("/agency/respond-join-request", generalLimiter, verifyUser, async (req,
         return { joined: false };
       }
 
-      if (a.status === "blocked") throw httpErr(400, "Agency blocked hai");
+      if (a.status === "blocked") throw httpErr(400, "The agency is blocked");
       if (!uSnap.exists) throw httpErr(404, "User not found");
 
       // user is beech kisi aur agency me chala gaya ho
@@ -6473,7 +6473,7 @@ app.post("/agency/respond-join-request", generalLimiter, verifyUser, async (req,
     if (result.alreadyInAgency) {
       return res
         .status(400)
-        .json({ success: false, error: "Ye user ab kisi aur agency me hai" });
+        .json({ success: false, error: "This user is now in another agency" });
     }
 
     // naya host juda -> 10 pure hote hi owner ko agency frame turant
@@ -6751,7 +6751,7 @@ app.post("/event/leaderboard", generalLimiter, verifyUser, async (req, res) => {
     });
   } catch (e) {
     console.error("EVENT LEADERBOARD ERROR:", e && e.message);
-    return res.status(500).json({ success: false, error: "Event data load nahi hua" });
+    return res.status(500).json({ success: false, error: "Could not load event data" });
   }
 });
 
@@ -6777,13 +6777,13 @@ app.post("/recharge-request", generalLimiter, verifyUser, async (req, res) => {
       return res.status(400).json({ success: false, error: "Invalid amount" });
     }
     if (!/^[A-Za-z0-9]{6,30}$/.test(utr)) {
-      return res.status(400).json({ success: false, error: "Sahi UTR / Transaction ID daalo" });
+      return res.status(400).json({ success: false, error: "Enter a valid UTR / Transaction ID" });
     }
 
     // Same UTR dobara use na ho
     const dup = await db.collection("rechargeRequests").where("utr", "==", utr).limit(1).get();
     if (!dup.empty) {
-      return res.status(400).json({ success: false, error: "Ye UTR pehle hi submit ho chuka hai" });
+      return res.status(400).json({ success: false, error: "This UTR has already been submitted" });
     }
 
     const uSnap = await db.collection("users").doc(uid).get();
@@ -6829,21 +6829,21 @@ app.post("/withdraw/request", generalLimiter, verifyUser, async (req, res) => {
       return res.status(400).json({ success: false, error: "Invalid method" });
     }
     if (accountName.length < 3) {
-      return res.status(400).json({ success: false, error: "Account Holder Name sahi se bharo" });
+      return res.status(400).json({ success: false, error: "Enter the Account Holder Name correctly" });
     }
     if (!/^[6-9]\d{9}$/.test(mobile)) {
-      return res.status(400).json({ success: false, error: "Sahi 10 digit Mobile Number daalo" });
+      return res.status(400).json({ success: false, error: "Enter a valid 10-digit Mobile Number" });
     }
     if (method === "UPI") {
       if (!/^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/.test(upiId)) {
-        return res.status(400).json({ success: false, error: "Sahi UPI ID daalo (example: name@ybl)" });
+        return res.status(400).json({ success: false, error: "Enter a valid UPI ID (example: name@ybl)" });
       }
     } else {
       if (!/^\d{9,18}$/.test(accountNumber)) {
-        return res.status(400).json({ success: false, error: "Sahi Account Number daalo (9 se 18 digit)" });
+        return res.status(400).json({ success: false, error: "Enter a valid Account Number (9 to 18 digits)" });
       }
       if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) {
-        return res.status(400).json({ success: false, error: "Sahi IFSC Code daalo (example: SBIN0001234)" });
+        return res.status(400).json({ success: false, error: "Enter a valid IFSC Code (example: SBIN0001234)" });
       }
     }
 
@@ -6917,14 +6917,14 @@ app.post("/withdraw/request", generalLimiter, verifyUser, async (req, res) => {
       pendingSnap.forEach((d) => { pendingStars += Number(d.data().giftStars || d.data().stars || 0); });
 
       if (received - pendingStars < needStars) {
-        const err = new Error("Gift Stars kam hain (pending withdrawal ke baad)");
+        const err = new Error("Not enough Gift Stars (after pending withdrawals)");
         err.userFacing = true;
         throw err;
       }
 
       const lastAt = Number(w.lastWithdrawAt || 0);
       if (Date.now() - lastAt < WITHDRAW_GAP_MS) {
-        const err = new Error("Withdraw 7 din me ek hi baar ho sakta hai");
+        const err = new Error("You can withdraw only once every 7 days");
         err.userFacing = true;
         throw err;
       }
@@ -6988,7 +6988,7 @@ app.post("/admin/withdrawal-status", generalLimiter, verifyUser, requireAdminDoc
       return res.status(400).json({ success: false, error: "Invalid id" });
     }
     if (status !== "Success" && status !== "Failed") {
-      return res.status(400).json({ success: false, error: "Status Success ya Failed hona chahiye" });
+      return res.status(400).json({ success: false, error: "Status must be Success or Failed" });
     }
 
     const wdRef = db.collection("withdrawals").doc(id);
@@ -6996,13 +6996,13 @@ app.post("/admin/withdrawal-status", generalLimiter, verifyUser, requireAdminDoc
     const result = await db.runTransaction(async (tx) => {
       const wdSnap = await tx.get(wdRef);
       if (!wdSnap.exists) {
-        const err = new Error("Withdrawal nahi mila");
+        const err = new Error("Withdrawal not found");
         err.code404 = true;
         throw err;
       }
       const wd = wdSnap.data();
       if (wd.status !== "Pending") {
-        const err = new Error(`Ye request pehle hi ${wd.status} ho chuki hai`);
+        const err = new Error(`This request has already been marked ${wd.status}`);
         err.userFacing = true;
         throw err;
       }
@@ -7023,7 +7023,7 @@ app.post("/admin/withdrawal-status", generalLimiter, verifyUser, requireAdminDoc
         const received = Number((wSnap.exists && wSnap.data().receivedStars) || 0);
         const stars = Number(wd.giftStars || wd.stars || 0);
         if (received < stars) {
-          const err = new Error("User ke paas ab itne Gift Stars nahi bache");
+          const err = new Error("The user no longer has enough Gift Stars");
           err.userFacing = true;
           throw err;
         }

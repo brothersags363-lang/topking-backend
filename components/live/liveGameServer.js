@@ -60,11 +60,11 @@ export async function callSettle(payload, tries = 3) {
 export function friendlyError(e) {
   const code = String(e?.code || '');
   const msg = String(e?.message || '');
-  if (/not-found/.test(code)) return 'Game server deploy nahi hua (settleLiveGame nahi mila). firebase deploy --only functions chalao. [' + code + ']';
-  if (/unauthenticated/.test(code)) return 'Login expire ho gaya. App dobara kholo. [' + code + ']';
-  if (/expired/i.test(msg)) return 'Round khatam ho gaya. Agle round me bet lagao.';
-  if (/Not enough/i.test(msg)) return 'Stars kam hain.';
-  if (/Wallet not found/i.test(msg)) return 'Wallet document nahi mila (wallets/<uid>). [' + code + ']';
-  if (/unavailable|deadline|network/i.test(`${code} ${msg}`)) return 'Internet slow hai ya server tak nahi pahunch raha. Stars change nahi hue. [' + code + ']';
-  return (msg || 'Round settle nahi hua. Stars change nahi hue.') + (code ? ' [' + code + ']' : '');
+  if (/not-found/.test(code)) return 'Game server not deployed (settleLiveGame not found). Run firebase deploy --only functions. [' + code + ']';
+  if (/unauthenticated/.test(code)) return 'Login expired. Please reopen the app. [' + code + ']';
+  if (/expired/i.test(msg)) return 'The round has ended. Place your bet in the next round.';
+  if (/Not enough/i.test(msg)) return 'Not enough Stars.';
+  if (/Wallet not found/i.test(msg)) return 'Wallet document not found (wallets/<uid>). [' + code + ']';
+  if (/unavailable|deadline|network/i.test(`${code} ${msg}`)) return 'Internet is slow or the server can\'t be reached. Your Stars were not changed. [' + code + ']';
+  return (msg || 'The round was not settled. Your Stars were not changed.') + (code ? ' [' + code + ']' : '');
 }

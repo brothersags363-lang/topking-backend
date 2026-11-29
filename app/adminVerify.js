@@ -51,7 +51,7 @@ export default function AdminVerify() {
       setResults(Array.from(found.values()));
     } catch (e) {
       console.log(e);
-      Alert.alert("Error", "Search nahi ho paya, dobara try karo");
+      Alert.alert("Error", "Search failed, please try again");
     } finally {
       setSearching(false);
       setSearched(true);
@@ -60,8 +60,8 @@ export default function AdminVerify() {
 
   const apply = (user, verified, color) => {
     const msg = verified
-      ? `${user.username} ko ${color.toUpperCase()} tick dena hai?`
-      : `${user.username} ka tick hata dena hai?`;
+      ? `Give a ${color.toUpperCase()} tick to ${user.username}?`
+      : `Remove ${user.username}'s tick?`;
     Alert.alert("Verified", msg, [
       { text: "Cancel", style: "cancel" },
       {
@@ -106,7 +106,7 @@ export default function AdminVerify() {
         <Ionicons name="search" size={20} color="#aaa" />
         <TextInput
           style={styles.searchInput}
-          placeholder="User ka username likho..."
+          placeholder="Enter the user's username..."
           placeholderTextColor="#777"
           value={search}
           onChangeText={setSearch}
@@ -128,7 +128,7 @@ export default function AdminVerify() {
           keyExtractor={(i) => i.id}
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
-            searched ? <Text style={styles.empty}>Koi user nahi mila</Text> : null
+            searched ? <Text style={styles.empty}>No user found</Text> : null
           }
           renderItem={({ item }) => {
             const cur = item.verified ? item.verifiedColor || "white" : null;

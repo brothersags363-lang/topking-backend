@@ -1,4 +1,5 @@
 import LevelBadge from '../components/LevelBadge';
+import TCoin from '../components/TCoin';
 import { LiveChatItem } from '../components/live/ChatLine';
 import { UserLabel } from '../components/live/UserLabel';
 import { reportVoiceAbuse } from "../utils/voiceReport";
@@ -28,6 +29,8 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { withSingleLive, useSingleLiveHost } from '../utils/singleLive';
+import { useLive } from '../context/LiveContext';
 import { useRouter } from '../utils/safeRouter';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as ScreenCapture from 'expo-screen-capture';
@@ -53,9 +56,11 @@ import JoinEntry from '../components/live/JoinEntry';
 import { useJoinDelay } from '../components/live/useJoinDelay';
 import UserTick from '../components/UserTick';
 import useLiveSwipe from '../utils/useLiveSwipe';
+import { sortViewers } from '../utils/viewerSort';
 import LiveSwipeShell from '../components/live/LiveSwipeShell';
 import ProfileSheet, { SheetChip } from '../components/live/ProfileSheet';
 import { Image as ExpoImage } from 'expo-image';
+import LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
 
 let db = null;
 let auth = null;
@@ -181,6 +186,7 @@ const fetchAgoraToken = (channel, uid, isCancelled = () => false, onSlow, force 
 // ------------------------------------------------------------------
 const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onPublishError }) => {
   const engineRef = useRef(null);
+  const detachedRef = useRef(false); // CHHOTA BOX: engine box ko de diya -> unmount par release nahi
   const baseUid = useMemo(() => uidToAgora(myUid), [myUid]);
   const [activeUid, setActiveUid] = useState(null);
   const myAgoraUid = activeUid || baseUid;
@@ -344,7 +350,7 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
     return () => {
       mounted = false;
       clearJoinTimer();
-      const eng = engineRef.current || engine;
+      const eng = detachedRef.current ? null : (engineRef.current || engine);
       if (eng) {
         try { eng.stopPreview(); } catch (_) {}
         try { eng.leaveChannel(); } catch (_) {}
@@ -448,7 +454,22 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
 
   const retry = useCallback(() => { setStatus('Connecting...'); setRetryKey((k) => k + 1); }, []);
 
-  return { ready, status, retry, remoteVideoOn, speaking, netQuality, myAgoraUid, flip, applyBeauty, remoteUsersRef };
+  // CHHOTA BOX: engine bahar do (mic/camera band, sirf sunna/dekhna)
+  const detach = () => {
+    const engine = engineRef.current;
+    if (!engine || !ready) return null;
+    detachedRef.current = true;
+    engineRef.current = null;
+    publishingRef.current = false;
+    try { engine.muteLocalAudioStream(true); } catch (_) {}
+    try { engine.muteLocalVideoStream(true); } catch (_) {}
+    try { engine.stopPreview(); } catch (_) {}
+    try { engine.setClientRole(ClientRoleType.ClientRoleAudience); } catch (_) {}
+    try { engine.muteAllRemoteAudioStreams(false); } catch (_) {}
+    return engine;
+  };
+
+  return { ready, status, retry, remoteVideoOn, speaking, netQuality, myAgoraUid, flip, applyBeauty, remoteUsersRef, detach };
 };
 
 // ------------------------------------------------------------------
@@ -624,7 +645,7 @@ const MenuItem = ({ icon, label, onPress, active, danger }) => (
 // ------------------------------------------------------------------
 // SCREEN
 // ------------------------------------------------------------------
-export default function MultiGuestRoom() {
+function MultiGuestRoom() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, 0) + (Platform.OS === 'android' ? 10 : 8);
@@ -671,6 +692,7 @@ export default function MultiGuestRoom() {
 
   // ---------- ui ----------
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sharePopupVisible, setSharePopupVisible] = useState(false); // feed jaisa share popup
   const [exitVisible, setExitVisible] = useState(false);
   const [seatMenuKey, setSeatMenuKey] = useState(null);
   const [viewerListVisible, setViewerListVisible] = useState(false);
@@ -732,6 +754,9 @@ export default function MultiGuestRoom() {
   const seats = room?.seatsData || {};
   const hostId = room?.hostId || null;
   const isHost = !!myUid && hostId === myUid;
+  useSingleLiveHost(isHost); // EK ID = EK LIVE
+  const { handOffLive } = useLive();
+  const handedOffRef = useRef(false);
   useLiveBanGuard(isHost);
 
   // ---------- Screenshot / screen-recording block (host ke alawa sab) ----------
@@ -773,10 +798,12 @@ export default function MultiGuestRoom() {
   const rankedGifters = Object.values(room?.roomGifters || {})
     .filter((g) => g && g.uid && Number(g.stars) > 0)
     .sort((a, b) => Number(b.stars) - Number(a.stars));
-  const topViewers = useMemo(
-    () => [...audienceArray].sort((a, b) => Number(b.level || 1) - Number(a.level || 1)).slice(0, 3),
-    [audienceArray]
+  // ORDER: SVIP5 > ... > SVIP1 sabse upar, phir jisne is room me sabse zyada gift bheje (utils/viewerSort.js)
+  const sortedViewers = useMemo(
+    () => sortViewers(audienceArray.filter((u) => u.uid !== hostId), room?.roomGifters),
+    [audienceArray, hostId, room?.roomGifters]
   );
+  const topViewers = useMemo(() => sortedViewers.slice(0, 3), [sortedViewers]);
   const viewerCount = audienceArray.filter((u) => u.uid !== hostId).length;
   if (viewerCount > peakViewersRef.current) peakViewersRef.current = viewerCount;
 
@@ -861,7 +888,7 @@ export default function MultiGuestRoom() {
         if (leftRef.current) return; // hum khud nikle / host summary dekh raha hai
         setRoom(null);
         leftRef.current = true;
-        Alert.alert('Live ended', 'Host ne room band kar diya.');
+        Alert.alert('Live ended', 'The host has closed the room.');
         goBack();
         return;
       }
@@ -891,7 +918,7 @@ export default function MultiGuestRoom() {
       setLoading(false);
       if (data.status === 'ended' && !leftRef.current) {
         leftRef.current = true;
-        Alert.alert('Live ended', 'Host ne room band kar diya.');
+        Alert.alert('Live ended', 'The host has closed the room.');
         goBack();
       }
     }, () => setLoading(false));
@@ -903,7 +930,7 @@ export default function MultiGuestRoom() {
   useEffect(() => {
     if (hostId && hostId !== myUid && blockedIds.has(hostId) && !leftRef.current) {
       leftRef.current = true;
-      try { Alert.alert('Live', 'Ye live aapke liye available nahi hai'); } catch (_) {}
+      try { Alert.alert('Live', 'This live is not available for you'); } catch (_) {}
       goBack();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -963,7 +990,10 @@ export default function MultiGuestRoom() {
         await Promise.all(jobs);
       } catch (e) { __DEV__ && console.log('JOIN ERROR:', e); }
     })();
-    return () => { deleteDoc(audRef).catch(() => {}); };
+    return () => {
+      if (handedOffRef.current) return; // chhote box me live chal raha hai -> naam rehne do
+      deleteDoc(audRef).catch(() => {});
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId, myUid, profileReady, hostId]);
 
@@ -1148,7 +1178,7 @@ export default function MultiGuestRoom() {
       if (!first) {
         snap.docChanges().forEach((ch) => {
           if (ch.type === 'added' && ch.doc.data()?.status !== 'accepted') {
-            showToast(`${ch.doc.data()?.name || 'Koi'} ne seat request bheji 🙋`);
+            showToast(`${ch.doc.data()?.name || 'Someone'} requested a seat 🙋`);
           }
         });
       }
@@ -1174,7 +1204,7 @@ export default function MultiGuestRoom() {
         myReqPendingRef.current = false;
         setMyReqPending(false);
         deleteDoc(ref).catch(() => {});
-        showToast('Request accept ho gayi 🎉');
+        showToast('Request accepted 🎉');
         takeSeatRef.current && takeSeatRef.current(d.seatKey);
         return;
       }
@@ -1192,9 +1222,9 @@ export default function MultiGuestRoom() {
   const requestSeat = async () => {
     if (!db || !myUid || isHost || !profileReady) return;
     if (mySeatKey) return;
-    if (myReqPending || reqSendingRef.current) { showToast('Request pehle hi bhej di hai ⏳'); return; }
+    if (myReqPending || reqSendingRef.current) { showToast('Request already sent ⏳'); return; }
     if (!SEAT_KEYS.some((k, i) => i > 0 && !seats[k]?.userId)) {
-      Alert.alert('Room full', 'Saari seats bhar gayi hain.');
+      Alert.alert('Room full', 'All seats are full.');
       return;
     }
     reqSendingRef.current = true;
@@ -1206,9 +1236,9 @@ export default function MultiGuestRoom() {
       });
       myReqPendingRef.current = true;
       setMyReqPending(true);
-      showToast('Request bhej di ✅ Host accept karega tab seat milegi');
+      showToast('Request sent ✅ You\'ll get a seat when the host accepts');
     } catch (e) {
-      Alert.alert('Request', 'Request nahi ja saki, dobara try karo.');
+      Alert.alert('Request', 'Could not send the request, please try again.');
     }
     reqSendingRef.current = false;
   };
@@ -1225,7 +1255,7 @@ export default function MultiGuestRoom() {
     if (!db || !isMod) return;
     const sd = roomRef.current?.seatsData || {};
     const free = SEAT_KEYS.find((k, i) => i > 0 && !sd[k]?.userId);
-    if (!free) { Alert.alert('Room full', 'Saari seats bhar gayi hain.'); return; }
+    if (!free) { Alert.alert('Room full', 'All seats are full.'); return; }
     try {
       await updateDoc(doc(db, 'rooms', roomId, 'seatRequests', req.uid), { status: 'accepted', seatKey: free });
     } catch (e) { __DEV__ && console.log('ACCEPT ERROR:', e); }
@@ -1257,7 +1287,7 @@ export default function MultiGuestRoom() {
         tx.update(ref, updates);
       });
     } catch (e) {
-      Alert.alert('Seat', 'Ye seat abhi kisi ne le li, doosri try karo.');
+      Alert.alert('Seat', 'Someone just took this seat, please try another one.');
     }
     setBusySeat(false);
   };
@@ -1273,7 +1303,7 @@ export default function MultiGuestRoom() {
 
   const toggleMyMic = () => {
     if (!mySeat) return;
-    if (mySeat.hostMuted) { showToast('Host ne aapka mic band kiya hai'); return; }
+    if (mySeat.hostMuted) { showToast('The host has turned off your mic'); return; }
     patchMySeat({ isMuted: !mySeat.isMuted });
   };
   const toggleMyCam = () => { if (mySeat) patchMySeat({ isCamOff: !mySeat.isCamOff }); };
@@ -1358,8 +1388,38 @@ export default function MultiGuestRoom() {
       return;
     }
     await freeMySeat();
+    if (minimizeToBox()) return;
     goBack();
   };
+
+  // CHHOTA BOX: viewer bahar nikle -> live band nahi, chhota box peeche chalta rahe
+  function minimizeToBox() {
+    if (isHost || !roomId || !agora.ready) return false;
+    const rd = roomRef.current || room || {};
+    const s1 = (rd.seatsData || seats || {}).seat_1 || seats.seat_1 || {};
+    const aid = Number(s1.agoraUid || 0);
+    const hostVideo = !!aid && !s1.isCamOff && agora.remoteVideoOn[aid] === true;
+    const engine = agora.detach();
+    if (!engine) return false;
+    const ok = handOffLive({
+      roomId,
+      kind: hostVideo ? 'video' : 'audio',
+      engine,
+      videoUid: hostVideo ? aid : null,
+      hostId,
+      hostName: rd.hostName || 'Live',
+      hostImage: rd.hostImg || null,
+      roomName: rd.title || rd.roomName || 'Live',
+      reopen: { pathname: '/MultiGuestRoom', params: { id: roomId } },
+    });
+    if (!ok) {
+      try { engine.leaveChannel(); engine.release(); } catch (_) {}
+      return false;
+    }
+    handedOffRef.current = true;
+    goBack();
+    return true;
+  }
 
   useEffect(() => {
     const sub = scopedBackHandler('/MultiGuestRoom', 'hardwareBackPress', () => {
@@ -1402,11 +1462,8 @@ export default function MultiGuestRoom() {
     } catch (e) {}
   };
 
-  const shareRoom = async () => {
-    try {
-      await Share.share({ message: `🎥 Join ${room?.hostName || 'Host'}'s Live now!\nhttps://topking-short.vercel.app/live/${roomId}` });
-    } catch (e) {}
-  };
+  // SHARE: For You feed jaisa popup (TopKing Friends + WhatsApp + ...)
+  const shareRoom = () => setSharePopupVisible(true);
 
   const flushLikes = () => {
     likeTimerRef.current = null;
@@ -1603,7 +1660,7 @@ export default function MultiGuestRoom() {
     .map((k) => ({ uid: seats[k].userId, name: seats[k].userName || 'User', img: seats[k].userImg, seatKey: k }));
 
   const openGiftModal = (preselectUid) => {
-    if (!giftUsers.length) { Alert.alert('Gift', 'Abhi kisi seat par koi nahi hai jise gift bhej sako.'); return; }
+    if (!giftUsers.length) { Alert.alert('Gift', 'No one is on a seat right now to send a gift to.'); return; }
     const want = typeof preselectUid === 'string' && giftUsers.some((u) => u.uid === preselectUid) ? preselectUid : null;
     if (want) setSelectedGiftUser(want);
     else if (!giftUsers.some((u) => u.uid === selectedGiftUser)) {
@@ -1687,7 +1744,7 @@ export default function MultiGuestRoom() {
       await chargeLiveGift({ roomId, giftId: item.id, taps: qty, receiverIds: [receiverId] });
     } catch (e) {
       console.warn("GIFT CHARGE FAILED:", e?.code, e?.status, e?.message);
-      showToast(e?.code === 'NO_STARS' ? 'Not enough stars' : '⚠️ Gift nahi gaya (server), dobara try karo');
+      showToast(e?.code === 'NO_STARS' ? 'Not enough stars' : '⚠️ Gift failed (server), please try again');
       return;
     }
 
@@ -1821,7 +1878,7 @@ export default function MultiGuestRoom() {
                 <View key={v.uid} style={styles.viewerChip}>
                   <Image source={{ uri: v.img || DEFAULT_AVATAR }} style={styles.viewerImg} />
                   {/* FRAME: listener ka frame (level / SVIP / admin) */}
-                  <LevelFrame uid={v.uid} level={v.level} photo={28} style={styles.viewerFrame} />
+                  <LevelFrame square uid={v.uid} level={v.level} photo={28} style={styles.viewerFrame} />
                 </View>
               ))}
             </TouchableOpacity>
@@ -2132,9 +2189,9 @@ export default function MultiGuestRoom() {
         <TouchableOpacity style={styles.sheetOverlay} activeOpacity={1} onPress={() => setRequestsVisible(false)}>
           <TouchableOpacity activeOpacity={1} style={[styles.sheet, { height: height * 0.5 }]}>
             <Text style={styles.sheetTitle}>🙋 Seat Requests ({seatRequests.length})</Text>
-            <Text style={styles.sheetSub}>Accept karoge to user video par aa jayega.</Text>
+            <Text style={styles.sheetSub}>If you accept, the user will join the video.</Text>
             {seatRequests.length === 0 ? (
-              <Text style={styles.emptyTxt}>Abhi koi request nahi hai.</Text>
+              <Text style={styles.emptyTxt}>No requests yet.</Text>
             ) : (
               <FlatList initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
                 data={seatRequests}
@@ -2205,7 +2262,7 @@ export default function MultiGuestRoom() {
               <Text style={styles.emptyTxt}>No viewers yet. Share the live to get people in!</Text>
             ) : (
               <FlatList initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
-                data={[...audienceArray].filter((u) => u.uid !== hostId).sort((a, b) => Number(b.level || 1) - Number(a.level || 1))}
+                data={sortedViewers}
                 keyExtractor={(i) => i.uid}
                 renderItem={({ item }) => {
                   const th = getLevelTheme(item.level || 1);
@@ -2273,7 +2330,7 @@ export default function MultiGuestRoom() {
                       <Text style={styles.pkRowName} numberOfLines={1}>{item.name || 'User'}</Text>
                       <Text style={styles.pkRowSub}>LV {item.level || 1}</Text>
                     </View>
-                    <Text style={styles.rankStars}>⭐ {item.stars}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}><TCoin size={13} /><Text style={[styles.rankStars, { marginLeft: 4 }]}>{item.stars}</Text></View>
                   </TouchableOpacity>
                 )}
               />
@@ -2433,7 +2490,7 @@ export default function MultiGuestRoom() {
                     <Text style={{ color: ['#FFD700', '#C0C0C0', '#CD7F32'][i], fontWeight: '800', width: 20 }}>{i + 1}</Text>
                     <Image source={{ uri: g.img || DEFAULT_AVATAR }} style={{ width: 34, height: 34, borderRadius: 17 }} />
                     <Text style={styles.sumGifterName} numberOfLines={1}>{g.name}</Text>
-                    <Text style={styles.rankStars}>⭐ {g.stars}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}><TCoin size={13} /><Text style={[styles.rankStars, { marginLeft: 4 }]}>{g.stars}</Text></View>
                   </View>
                 ))}
               </View>
@@ -2450,6 +2507,14 @@ export default function MultiGuestRoom() {
       </Modal>
       {/* Official / Admin: live ke andar hi search + ID/device ban + live band */}
       <OfficialLiveTools roomId={roomId} hostId={hostId} />
+
+      <LiveSharePopup
+        visible={sharePopupVisible}
+        onClose={() => setSharePopupVisible(false)}
+        roomId={roomId}
+        hostName={room?.hostName || 'Host'}
+        kind="video"
+      />
 
     </View>
     </LiveSwipeShell>
@@ -2469,7 +2534,8 @@ const styles = StyleSheet.create({
     paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 6 : 8, paddingBottom: 6,
   },
   hostPill: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.4)', borderRadius: 22, padding: 3, paddingRight: 10, flexShrink: 1 },
-  hostPillImg: { width: 34, height: 34, borderRadius: 17 },
+  // Tiki jaisa header DP: gol kono wali chaukor (0.3 x size), safed ghera nahi
+  hostPillImg: { width: 34, height: 34, borderRadius: 10 },
   hostPillName: { color: '#fff', fontSize: 12, fontWeight: '800' },
   followPlus: { marginLeft: 8, width: 24, height: 24, borderRadius: 12, backgroundColor: '#F71084', justifyContent: 'center', alignItems: 'center' },
   coinRow: { flexDirection: 'row', alignItems: 'center', marginTop: 1 },
@@ -2477,7 +2543,7 @@ const styles = StyleSheet.create({
   coinText: { color: 'rgba(255,255,255,0.85)', fontSize: 10, fontWeight: '700' },
   viewerStrip: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end', marginRight: 6 },
   viewerChip: { width: 28, height: 28, marginLeft: 10 },
-  viewerImg: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)' },
+  viewerImg: { width: 28, height: 28, borderRadius: 8 },
   viewerFrame: { position: 'absolute', width: 38, height: 38, top: -5, left: -5 },
   countPill: { minWidth: 28, height: 28, borderRadius: 14, paddingHorizontal: 7, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center', marginRight: 8 },
   countText: { color: '#fff', fontSize: 12, fontWeight: '800' },
@@ -2657,3 +2723,5 @@ const styles = StyleSheet.create({
   endCentreTitle: { color: '#111', fontSize: 14, fontWeight: '800' },
   endCentreSub: { color: '#333', fontSize: 11, marginTop: 2 },
 });
+
+export default withSingleLive(MultiGuestRoom, '/MultiGuestRoom');

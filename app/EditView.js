@@ -766,7 +766,7 @@ export default function EditView() {
 
         Alert.alert(
           "No Video",
-          "Pehle video select karein."
+          "Please select a video first."
         );
 
         return;
@@ -883,7 +883,7 @@ export default function EditView() {
             "Video Error",
 
           alertOnFailMessage:
-            "Video load nahi ho paya.",
+            "Could not load the video.",
 
           alertOnFailCloseText:
             "OK",
@@ -907,7 +907,7 @@ export default function EditView() {
 
       Alert.alert(
         "Edit Error",
-        "Video editor open nahi ho paya."
+        "Could not open the video editor."
       );
 
     }
@@ -1175,7 +1175,7 @@ export default function EditView() {
 
           Alert.alert(
             "Microphone Permission",
-            "Voice record karne ke liye microphone permission allow karein."
+            "Please allow microphone permission to record your voice."
           );
 
           return;
@@ -1279,7 +1279,7 @@ export default function EditView() {
 
         Alert.alert(
           "Recording Error",
-          "Voice recording start nahi ho payi."
+          "Could not start voice recording."
         );
 
       }
@@ -1381,7 +1381,7 @@ export default function EditView() {
 
         Alert.alert(
           "Voice Added 🎙️",
-          "Aapki voice recording save ho gayi."
+          "Your voice recording has been saved."
         );
 
 
@@ -1439,7 +1439,7 @@ export default function EditView() {
 
           Alert.alert(
             "No Voice",
-            "Pehle apni voice record karein."
+            "Please record your voice first."
           );
 
           return;
@@ -1580,7 +1580,7 @@ export default function EditView() {
 
         Alert.alert(
           "Deleted",
-          "Voice recording delete ho gayi."
+          "Voice recording deleted."
         );
 
 
@@ -1858,7 +1858,7 @@ export default function EditView() {
         if (trimEditorOpenRef.current || isEditingVideo) {
           Alert.alert(
             "Please wait",
-            "Video editing abhi complete ho rahi hai."
+            "Video editing is still in progress."
           );
           return;
         }
@@ -2535,7 +2535,7 @@ export default function EditView() {
                 <Text
                   style={styles.effectModalHint}
                 >
-                  Final video me effect apply hoga
+                  The effect will be applied to the final video
                 </Text>
               </View>
 
@@ -3134,7 +3134,7 @@ export default function EditView() {
                     styles.recordHint
                   }
                 >
-                  Apne video ke upar boliye
+                  Speak over your video
                 </Text>
 
               </View>
@@ -3168,7 +3168,7 @@ export default function EditView() {
                     styles.recordHint
                   }
                 >
-                  Video chalte hue apni voice record karein
+                  Record your voice while the video plays
                 </Text>
 
               </View>
@@ -3350,7 +3350,7 @@ export default function EditView() {
 
                   Alert.alert(
                     "Record Voice",
-                    "Pehle voice record karein."
+                    "Please record your voice first."
                   );
 
                   return;
@@ -3365,7 +3365,7 @@ export default function EditView() {
 
                 Alert.alert(
                   "Voice Ready ✅",
-                  "Aapki voice video ke saath post hogi."
+                  "Your voice will be posted with the video."
                 );
 
               }}

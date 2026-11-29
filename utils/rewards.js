@@ -294,15 +294,15 @@ module.exports = function mountRewards({ app, db, admin, verifyUser, rateLimit }
 
         const d = normalize(snap.data(), today);
         const nowMs = Date.now();
-        if (type === "gift" && lock.exists) throw httpErr(400, "Aaj ka reward pehle hi le chuke ho");
+        if (type === "gift" && lock.exists) throw httpErr(400, "You've already claimed today's reward");
         applyGiftDelta(d, wSnap.exists ? num(wSnap.data().receivedStars) : 0);
 
         if (type === "live") {
           if (num(d.lastLiveClaimAt) && nowMs - num(d.lastLiveClaimAt) < REWARD.LIVE_WINDOW_MS) {
-            throw httpErr(400, "Live reward 24 ghante me ek baar milta hai");
+            throw httpErr(400, "The live reward is given once every 24 hours");
           }
           if (num(d.liveSeconds) < REWARD.LIVE_SECONDS) {
-            throw httpErr(400, "24 ghante me 2 ghanta live poora nahi hua");
+            throw httpErr(400, "You haven't completed 2 hours of live in the last 24 hours");
           }
           d.lastLiveClaimAt = nowMs;
           d.lastLiveClaimDate = today;
@@ -317,7 +317,7 @@ module.exports = function mountRewards({ app, db, admin, verifyUser, rateLimit }
         } else {
           if (d.giftRewardClaimed) throw httpErr(400, "Gift reward already claimed");
           if (num(d.dailyGifts) < REWARD.GIFT_TARGET) {
-            throw httpErr(400, `${REWARD.GIFT_TARGET} gift stars poore nahi hue`);
+            throw httpErr(400, `${REWARD.GIFT_TARGET} gift stars not reached yet`);
           }
           d.giftRewardClaimed = true;
           d.lastGiftClaimDate = today;

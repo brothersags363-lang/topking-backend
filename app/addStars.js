@@ -36,7 +36,7 @@ async function grantStars({ uid, username, stars, amount, level: manualLevel }) 
   const body = { uid, stars, amount };
   if (!(manualLevel === null || manualLevel === undefined)) body.level = manualLevel;
   const res = await callApi("/admin/add-stars", body);
-  if (res && res.success === false) throw new Error(res.error || "Stars add nahi hue");
+  if (res && res.success === false) throw new Error(res.error || "Stars not added");
   return res;
 }
 
@@ -87,7 +87,7 @@ export default function AddStars() {
       setResults(Array.from(found.values()));
     } catch (e) {
       console.log(e);
-      Alert.alert("Error", "Search nahi ho paya, dobara try karo");
+      Alert.alert("Error", "Search failed, please try again");
     } finally {
       setSearching(false);
       setSearched(true);
@@ -130,7 +130,7 @@ export default function AddStars() {
     if (!selected) return;
 
     if (!s || s < 1) {
-      Alert.alert("Stars daalo", "Kitne Stars dene hain wo likho");
+      Alert.alert("Enter Stars", "Enter how many Stars to give");
       return;
     }
 
@@ -139,16 +139,14 @@ export default function AddStars() {
     if (levelInput !== "") {
       lvl = Math.floor(Number(levelInput));
       if (!Number.isFinite(lvl) || lvl < 0 || lvl > 50) {
-        Alert.alert("Level galat hai", "Level 0 se 50 ke beech me likho");
+        Alert.alert("Invalid level", "Enter a level between 0 and 50");
         return;
       }
     }
 
     Alert.alert(
       "Confirm",
-      `${selected.username} ko ${s} Stars dene hain?${r ? `\n(₹${r} mile)` : ""}${
-        lvl !== null ? `\nLevel: ${lvl}` : "\nLevel: same rahega (kharche se badhta hai)"
-      }`,
+      `Give ${s} Stars to ${selected.username}?${r ? `\n(₹${r} received)` : ""}${lvl !== null ? `\nLevel: ${lvl}` : "\nLevel: unchanged (it increases with spending)"}`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -166,7 +164,7 @@ export default function AddStars() {
               });
               Alert.alert(
                 "Done ✅",
-                `${selected.username} ke wallet me ${s} Stars add ho gaye.\nAb total: ${res.total}\nLevel: ${res.level}`
+                `${s} Stars added to ${selected.username}'s wallet.\nNew total: ${res.total}\nLevel: ${res.level}`
               );
               setRupees("");
               setStars("");
@@ -176,8 +174,8 @@ export default function AddStars() {
               Alert.alert(
                 "Error",
                 e?.code === "permission-denied"
-                  ? "Permission nahi mili. Firestore Rules (v3.4) publish karo aur check karo ki admins/{aapka uid} me role: \"admin\" hai."
-                  : e?.message || "Stars add nahi hue, dobara try karo"
+                  ? "Permission denied. Publish the Firestore Rules (v3.4) and check that admins/{your uid} has role: \"admin\"."
+                  : e?.message || "Stars not added, please try again"
               );
             } finally {
               setBusy(false);
@@ -206,7 +204,7 @@ export default function AddStars() {
         <Ionicons name="search" size={20} color="#aaa" />
         <TextInput
           style={styles.searchInput}
-          placeholder="User ka username likho..."
+          placeholder="Enter the user's username..."
           placeholderTextColor="#777"
           value={search}
           onChangeText={setSearch}
@@ -230,7 +228,7 @@ export default function AddStars() {
             <View style={{ flex: 1 }}>
               <Text style={styles.name}>{selected.username}</Text>
               <Text style={styles.sub}>
-                Abhi Stars:{" "}
+                Current Stars:{" "}
                 {currentStars === null ? "..." : `⭐ ${currentStars}`}
                 {"   "}Level:{" "}
                 {currentLevel === null ? "..." : currentLevel}
@@ -247,7 +245,7 @@ export default function AddStars() {
           </TouchableOpacity>
 
           <TextInput
-            placeholder="Kitne rupiya mile (jaise 15)"
+            placeholder="Rupees received (e.g. 15)"
             placeholderTextColor="#777"
             keyboardType="numeric"
             style={styles.input}
@@ -256,7 +254,7 @@ export default function AddStars() {
           />
 
           <TextInput
-            placeholder="Kitne Stars dene hain (jaise 120)"
+            placeholder="How many Stars to give (e.g. 120)"
             placeholderTextColor="#777"
             keyboardType="numeric"
             style={styles.input}
@@ -296,7 +294,7 @@ export default function AddStars() {
           keyExtractor={(i) => i.id}
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
-            searched ? <Text style={styles.empty}>Koi user nahi mila</Text> : null
+            searched ? <Text style={styles.empty}>No user found</Text> : null
           }
           renderItem={({ item }) => (
             <TouchableOpacity
@@ -324,7 +322,7 @@ export default function AddStars() {
             ) : (
               <>
                 <View style={styles.dRow}>
-                  <Text style={styles.dLabel}>⭐ Wallet me Stars</Text>
+                  <Text style={styles.dLabel}>⭐ Stars in wallet</Text>
                   <Text style={styles.dValue}>{Number(wallet.stars || 0).toLocaleString("en-IN")}</Text>
                 </View>
                 <View style={styles.dRow}>

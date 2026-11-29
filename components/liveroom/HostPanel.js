@@ -148,7 +148,7 @@ export const HostPanelSheet = memo(
               showsVerticalScrollIndicator={false}
               ListEmptyComponent={
                 <Text style={{ color: '#777', textAlign: 'center', marginTop: 24 }}>
-                  Abhi koi listener nahi hai 😴
+                  No listeners yet 😴
                 </Text>
               }
             />

@@ -68,7 +68,7 @@ module.exports = function setupModeration(ctx) {
       return {
         code: "LIVE_ENTRY_BANNED",
         until: entryUntil,
-        error: `Aap ${fmt(entryUntil)} tak live room me nahi ja sakte.`,
+        error: `You can't enter live rooms until ${fmt(entryUntil)}.`,
       };
     }
     if (liveUntil > now) {
@@ -82,7 +82,7 @@ module.exports = function setupModeration(ctx) {
         return {
           code: "LIVE_START_BANNED",
           until: liveUntil,
-          error: `Aap ${fmt(liveUntil)} tak live nahi chala sakte.`,
+          error: `You can't go live until ${fmt(liveUntil)}.`,
         };
       }
     }
@@ -125,7 +125,7 @@ module.exports = function setupModeration(ctx) {
       uid,
       entryBanUntil: entryUntil,
       liveBanUntil: liveUntil,
-      reason: reason || "Live me gali dene ki wajah se",
+      reason: reason || "For abusive language in live",
       source: source || "auto",
       updatedBy: by || "system",
       updatedAt: FieldValue.serverTimestamp(),
@@ -163,7 +163,7 @@ module.exports = function setupModeration(ctx) {
         return res.status(400).json({ success: false, error: "Invalid request" });
       }
       if (reporter === target) {
-        return res.status(400).json({ success: false, error: "Khud ko report nahi kar sakte" });
+        return res.status(400).json({ success: false, error: "You can't report yourself" });
       }
 
       const roomRef = db.collection("rooms").doc(roomId);
@@ -172,14 +172,14 @@ module.exports = function setupModeration(ctx) {
         roomRef.collection("audience").doc(reporter).get(),
         roomRef.collection("audience").doc(target).get(),
       ]);
-      if (!roomSnap.exists) return res.status(404).json({ success: false, error: "Live room nahi mila" });
+      if (!roomSnap.exists) return res.status(404).json({ success: false, error: "Live room not found" });
       const hostId = (roomSnap.data() || {}).hostId;
 
       // Reporter aur target dono usi room me hone chahiye (bahar ke log fake report na kar saken)
       const reporterIn = repAud.exists || reporter === hostId;
       const targetIn = tgtAud.exists || target === hostId;
       if (!reporterIn || !targetIn) {
-        return res.status(403).json({ success: false, error: "Sirf room ke log report kar sakte hain" });
+        return res.status(403).json({ success: false, error: "Only people in the room can report" });
       }
 
       const weight = reporter === hostId ? HOST_REPORT_WEIGHT : 1;
@@ -204,7 +204,7 @@ module.exports = function setupModeration(ctx) {
 
       if (result.hit) {
         await applyAbuseBan(target, {
-          reason: "Live room me voice par gali dene ki wajah se (users ki report)",
+          reason: "For abusive language on voice in a live room (user reports)",
           source: "voice-report",
           roomId,
           evidence: `score=${result.score}`,
@@ -251,7 +251,7 @@ module.exports = function setupModeration(ctx) {
       if (!hit.found) return res.json({ success: true, banned: false });
 
       const r = await applyAbuseBan(uid, {
-        reason: "Live room me voice par gali dene ki wajah se",
+        reason: "For abusive language on voice in a live room",
         source: "voice-transcript",
         roomId,
         evidence: transcript,

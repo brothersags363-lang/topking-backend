@@ -77,7 +77,7 @@ module.exports = function registerLiveGift(app, { admin, db, verifyUser }) {
         return res.status(400).json({ success: false, error: "Invalid receiver" });
       }
       if (ids.includes(uid)) {
-        return res.status(400).json({ success: false, error: "Khud ko gift nahi de sakte" });
+        return res.status(400).json({ success: false, error: "You can't gift yourself" });
       }
 
       const unit = GIFT_PRICES[giftId] * taps;
@@ -89,11 +89,11 @@ module.exports = function registerLiveGift(app, { admin, db, verifyUser }) {
       // room hona chahiye aur khatam nahi hona chahiye
       const roomSnap = await db.collection("rooms").doc(roomId).get();
       if (!roomSnap.exists) {
-        return res.status(404).json({ success: false, error: "Live khatam ho gaya" });
+        return res.status(404).json({ success: false, error: "The live has ended" });
       }
       const st = String(roomSnap.data().status || "").toLowerCase().trim();
       if (st === "ended" || st === "inactive" || st === "closed") {
-        return res.status(404).json({ success: false, error: "Live khatam ho gaya" });
+        return res.status(404).json({ success: false, error: "The live has ended" });
       }
 
       // sender profile SERVER se (topGifters me phone ka likha naam/photo nahi)

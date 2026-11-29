@@ -701,7 +701,7 @@ export default function CameraPage() {
     console.error('Camera Mount Error:', error);
     if (mountedRef.current) {
       setIsCameraReady(false);
-      Alert.alert('Camera Error', 'Camera start nahi ho saki. Please camera permission check karein.');
+      Alert.alert('Camera Error', 'Could not start the camera. Please check the camera permission.');
     }
   }, []);
 
@@ -786,7 +786,7 @@ export default function CameraPage() {
 
       const selectedVideo = result.assets?.[0]?.uri;
       if (!selectedVideo) {
-        Alert.alert('Video', 'Video select nahi hua.');
+        Alert.alert('Video', 'No video selected.');
         return;
       }
       setThumbnail(selectedVideo);
@@ -803,7 +803,7 @@ export default function CameraPage() {
       });
     } catch (error) {
       console.error('Gallery Error:', error);
-      Alert.alert('Error', 'Gallery se video select nahi ho saka.');
+      Alert.alert('Error', 'Could not select a video from the gallery.');
     }
   }, [router, musicParams, buildFxString]);
 
@@ -937,11 +937,11 @@ export default function CameraPage() {
     if (!cameraRef.current || recordingRef.current) return;
 
     if (!cameraPermission?.granted || !microphonePermission?.granted) {
-      Alert.alert('Permission', 'Camera aur Microphone allow karein.');
+      Alert.alert('Permission', 'Please allow Camera and Microphone.');
       return;
     }
     if (!isCameraReady) {
-      Alert.alert('Wait', 'Camera ready ho raha hai, thoda rukiye.');
+      Alert.alert('Wait', 'The camera is getting ready, please wait.');
       return;
     }
 
@@ -997,7 +997,7 @@ export default function CameraPage() {
     } catch (error) {
       console.error('Recording Error:', error);
       resetSession();
-      if (mountedRef.current) Alert.alert('Recording Error', 'Video recording start nahi ho saki.');
+      if (mountedRef.current) Alert.alert('Recording Error', 'Could not start video recording.');
     }
   }, [
     cameraPermission?.granted,
@@ -1032,7 +1032,7 @@ export default function CameraPage() {
     if (!recordingRef.current || segStartWallRef.current) return;
     const { stopAt: outSec, speed: sp } = fxRef.current;
     if (keptSec() >= outSec * sp - 0.1) {
-      Alert.alert('Time', 'Max time pura ho gaya. ✓ dabaiye ya ⌫ se aakhri hissa hataiye.');
+      Alert.alert('Time', 'Max time reached. Tap ✓, or tap ⌫ to remove the last part.');
       return;
     }
     try {
@@ -1076,7 +1076,7 @@ export default function CameraPage() {
 
   // X / back while paused: poori recording hata do
   const discardRecording = useCallback(() => {
-    Alert.alert('Recording hataye?', 'Abhi tak ki recording delete ho jayegi.', [
+    Alert.alert('Recording hataye?', 'The recording so far will be deleted.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Discard',

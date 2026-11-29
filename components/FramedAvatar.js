@@ -1,7 +1,7 @@
 import React, { memo } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
-import LevelFrame from './LevelFrame';
+import LevelFrame, { useFrameExtent } from './LevelFrame';
 
 // ============================================================
 // FramedAvatar - avatar + uske upar user ka frame (apne aap).
@@ -33,6 +33,27 @@ export const AvatarFrame = memo(({ uid, level, special, size = 48, animated = fa
         photo={size}
         style={{ width: outer, height: outer }}
       />
+    </View>
+  );
+});
+
+// FRAME SPACE: avatar ke chaaron taraf utni hi jagah jitna frame bahar failta hai (profile header ke liye).
+// Frame na ho to sirf min jagah (purana layout). Frame ho to upar ka naam / neeche ka text nahi dhakta.
+export const FrameSpace = memo(({ uid, level, size = 80, minLeft = 12, minRight = 14, gap = 2, style, children }) => {
+  const ext = useFrameExtent(uid, level, size);
+  return (
+    <View
+      style={[
+        style,
+        {
+          marginTop: ext.top ? ext.top + gap : 0,
+          marginBottom: ext.bottom ? ext.bottom + gap : 0,
+          marginLeft: Math.max(minLeft, ext.left + gap),
+          marginRight: Math.max(minRight, ext.right + gap),
+        },
+      ]}
+    >
+      {children}
     </View>
   );
 });

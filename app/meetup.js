@@ -185,7 +185,7 @@ export default function MeetupScreen() {
           loading ? (
             <ActivityIndicator size="large" color="#FFD700" style={{ marginTop: 60 }} />
           ) : (
-            <Text style={styles.empty}>Abhi koi nahi mila</Text>
+            <Text style={styles.empty}>No one found yet</Text>
           )
         }
       />

@@ -1,5 +1,6 @@
 // @ts-nocheck
 import React, { memo } from 'react';
+import TCoin from '../TCoin';
 import { View, Text, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { GIFT_PAGE_W, width, height } from './constants';
@@ -15,7 +16,7 @@ export const GiftCard = memo(({ item, selected, onSelect }: any) => (
     <Image source={item.icon} style={{ width: 38, height: 38 }} resizeMode="contain" fadeDuration={0} />
     <Text style={styles.giftName} numberOfLines={1}>{item.name}</Text>
     <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2 }}>
-      <Ionicons name="star" size={9} color="#8E8E93" />
+      <TCoin size={10} />
       <Text style={styles.giftCoin}>{item.price}</Text>
     </View>
   </TouchableOpacity>

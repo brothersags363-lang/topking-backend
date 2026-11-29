@@ -79,7 +79,7 @@ export default function UserPage() {
         // Fetch Videos
         setUserVideos(await fetchUserVideos(id, 60));
       } else {
-        Alert.alert('Error', 'User nahi mila!');
+        Alert.alert('Error', 'User not found!');
       }
     } catch (e) {
       console.log('Firestore Error:', e);
@@ -118,7 +118,7 @@ export default function UserPage() {
 
           <TouchableOpacity
             onPress={() =>
-              Alert.alert('Share', 'Profile link copy ho gaya!')
+              Alert.alert('Share', 'Profile link copied!')
             }
           >
             <Ionicons

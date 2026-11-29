@@ -2,6 +2,7 @@ import React, { memo, useCallback } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import FastImage from '../FastImage';
 import { DEFAULT_AVATAR } from './theme';
+import { goodImg } from '../../utils/messages/useLiveProfiles';
 
 type Props = {
   item: any;
@@ -31,7 +32,7 @@ const NotificationRow = memo(function NotificationRow({
   return (
     <TouchableOpacity activeOpacity={0.8} onPress={openHome} style={s.row}>
       <TouchableOpacity onPress={openProfile}>
-        <FastImage uri={item.senderPhoto || DEFAULT_AVATAR} style={s.avatar} />
+        <FastImage uri={goodImg(item.senderPhoto) || DEFAULT_AVATAR} placeholder={DEFAULT_AVATAR} style={s.avatar} />
       </TouchableOpacity>
 
       <View style={s.body}>

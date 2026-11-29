@@ -98,7 +98,7 @@ function RestrictRow({ title, onPick, busy, days = DAYS }) {
         {days.map((d) => (
           <Chip key={d} label={`${d}d`} onPress={() => onPick(d)} busy={busy} color="#3a2a1a" />
         ))}
-        <Chip label="Hatao" onPress={() => onPick(0)} busy={busy} color="#1d3a28" />
+        <Chip label="Remove" onPress={() => onPick(0)} busy={busy} color="#1d3a28" />
       </View>
     </View>
   );
@@ -126,7 +126,7 @@ function UserCard({ u, myUid, currentRoomId, onChanged, onEndedCurrent, bdMode, 
         onChanged && onChanged(u.uid);
         if (okMsg) Alert.alert("Done ✅", okMsg);
       } catch (e) {
-        Alert.alert("Nahi hua", (e && e.message) || "Request failed");
+        Alert.alert("Failed", (e && e.message) || "Request failed");
       } finally {
         setBusy("");
       }
@@ -137,53 +137,53 @@ function UserCard({ u, myUid, currentRoomId, onChanged, onEndedCurrent, bdMode, 
   const confirm = (title, msg, destructive, onYes) =>
     Alert.alert(title, msg, [
       { text: "Cancel", style: "cancel" },
-      { text: "Haan", style: destructive ? "destructive" : "default", onPress: onYes },
+      { text: "Yes", style: destructive ? "destructive" : "default", onPress: onYes },
     ]);
 
   const toggleIdBan = () => {
     const ban = !u.banned;
     confirm(
-      ban ? "ID ban karein?" : "ID unban karein?",
-      `${name} ${ban ? "ka account band ho jayega (login nahi kar payega)." : "wapas chalu ho jayega."}`,
+      ban ? "Ban this ID?" : "Unban this ID?",
+      `${name} ${ban ? "'s account will be blocked (they won't be able to log in)." : "will be active again."}`,
       ban,
       () =>
-        run("id", ban ? "/official/ban-user" : "/official/unban-user", { uid: u.uid }, ban ? "ID ban ho gayi" : "ID unban ho gayi")
+        run("id", ban ? "/official/ban-user" : "/official/unban-user", { uid: u.uid }, ban ? "ID banned" : "ID unbanned")
     );
   };
 
   const toggleDeviceBan = () => {
     const ban = !u.deviceBanned;
     confirm(
-      ban ? "DEVICE ban karein?" : "DEVICE unban karein?",
+      ban ? "Ban this DEVICE?" : "Unban this DEVICE?",
       ban
-        ? `${name} ka phone band ho jayega. Us phone par jo bhi account login hue (naye bhi) sab band ho jayenge.`
-        : `${name} ka device aur us par ke accounts wapas chalu ho jayenge.`,
+        ? `${name}'s phone will be blocked. All accounts logged in on that phone (including new ones) will be blocked.`
+        : `${name}'s device and its accounts will be active again.`,
       ban,
       () =>
         run(
           "dev",
           ban ? "/official/ban-device" : "/official/unban-device",
           { uid: u.uid, reason: "Official: live moderation" },
-          ban ? "Device ban ho gaya" : "Device unban ho gaya"
+          ban ? "Device banned" : "Device unbanned"
         )
     );
   };
 
   const endLive = () =>
     confirm(
-      "Live band karein? 🔴",
-      `${name} ki live sabke liye turant band ho jayegi.`,
+      "End the live? 🔴",
+      `${name}'s live will end for everyone immediately.`,
       true,
-      () => run("end", "/official/end-live", { roomId: u.liveRoomId, uid: u.uid }, "Live band ho gayi")
+      () => run("end", "/official/end-live", { roomId: u.liveRoomId, uid: u.uid }, "Live ended")
     );
 
   const restrict = (field, days) => {
-    const label = field === "liveDays" ? "Live chalane par" : "Live dekhne par";
+    const label = field === "liveDays" ? "Going live" : "Watching lives";
     confirm(
-      days === 0 ? "Pabandi hatayein?" : "Pabandi lagayein?",
-      days === 0 ? `${name} par se ${label} ki pabandi hat jayegi.` : `${name} ko ${days} din tak ${label} pabandi lagegi.`,
+      days === 0 ? "Remove restriction?" : "Apply restriction?",
+      days === 0 ? `The ${label} restriction on ${name} will be removed.` : `${name} will be restricted from ${label.toLowerCase()} for ${days} days.`,
       days !== 0,
-      () => run("res", "/official/live-restrict", { uid: u.uid, [field]: days }, days === 0 ? "Pabandi hat gayi" : `${days} din ki pabandi lag gayi`)
+      () => run("res", "/official/live-restrict", { uid: u.uid, [field]: days }, days === 0 ? "Restriction removed" : `${days}-day restriction applied`)
     );
   };
 
@@ -214,7 +214,7 @@ function UserCard({ u, myUid, currentRoomId, onChanged, onEndedCurrent, bdMode, 
 
       {locked ? (
         <Text style={{ color: "#777", fontSize: 12, marginTop: 10 }}>
-          {isSelf ? "Ye aap khud ho." : "Official / Admin par action nahi ho sakta."}
+          {isSelf ? "This is you." : "Can't take action on an Official / Admin."}
         </Text>
       ) : (
         <View style={{ marginTop: 10 }}>
@@ -234,18 +234,18 @@ function UserCard({ u, myUid, currentRoomId, onChanged, onEndedCurrent, bdMode, 
               color={u.deviceBanned ? "#166534" : "#7c2d12"}
             />
             )}
-            {!!u.liveRoomId && <Chip label="🔴 Live band" onPress={endLive} busy={busy === "end"} color="#be123c" />}
-            <Chip label={showRestrict ? "▲ Pabandi" : "⏱ Pabandi"} onPress={() => setShowRestrict((v) => !v)} />
+            {!!u.liveRoomId && <Chip label="🔴 End live" onPress={endLive} busy={busy === "end"} color="#be123c" />}
+            <Chip label={showRestrict ? "▲ Restrict" : "⏱ Restrict"} onPress={() => setShowRestrict((v) => !v)} />
           </View>
           {!bdMode && !u.deviceKnown && !u.deviceBanned && (
             <Text style={{ color: "#777", fontSize: 11, marginTop: 2 }}>
-              Device ban tab hoga jab user ne updated app ek baar khol li ho.
+              The device ban will apply once the user has opened the updated app.
             </Text>
           )}
           {showRestrict && (
             <View>
-              <RestrictRow title="Live CHALANE par pabandi" onPick={(d) => restrict("liveDays", d)} busy={busy === "res"} days={bdMode ? BD_DAYS : DAYS} />
-              <RestrictRow title="Live DEKHNE (entry) par pabandi" onPick={(d) => restrict("entryDays", d)} busy={busy === "res"} days={bdMode ? BD_DAYS : DAYS} />
+              <RestrictRow title="Restrict GOING live" onPick={(d) => restrict("liveDays", d)} busy={busy === "res"} days={bdMode ? BD_DAYS : DAYS} />
+              <RestrictRow title="Restrict WATCHING lives (entry)" onPick={(d) => restrict("entryDays", d)} busy={busy === "res"} days={bdMode ? BD_DAYS : DAYS} />
             </View>
           )}
         </View>
@@ -288,7 +288,7 @@ export default function OfficialLiveTools({ roomId, hostId, onLiveEnded }) {
       const res = await callApi(api + "/live-search", { q: term });
       if (seq !== seqRef.current) return [];
       setUsers(res.users || []);
-      setSearchErr(res.users && res.users.length ? "" : "Koi user nahi mila");
+      setSearchErr(res.users && res.users.length ? "" : "No user found");
       return res.users || [];
     } catch (e) {
       if (seq === seqRef.current) setSearchErr((e && e.message) || "Search fail");
@@ -334,10 +334,10 @@ export default function OfficialLiveTools({ roomId, hostId, onLiveEnded }) {
   );
 
   const endThisLive = () =>
-    Alert.alert("Is live ko band karein? 🔴", "Host + sab viewers turant bahar ho jayenge.", [
+    Alert.alert("End this live? 🔴", "The host and all viewers will be removed immediately.", [
       { text: "Cancel", style: "cancel" },
       {
-        text: "Live band karo",
+        text: "End live",
         style: "destructive",
         onPress: async () => {
           if (endingRoom) return;
@@ -347,7 +347,7 @@ export default function OfficialLiveTools({ roomId, hostId, onLiveEnded }) {
             setOpen(false);
             onLiveEnded && onLiveEnded();
           } catch (e) {
-            Alert.alert("Nahi hua", (e && e.message) || "Request failed");
+            Alert.alert("Failed", (e && e.message) || "Request failed");
           } finally {
             setEndingRoom(false);
           }
@@ -423,7 +423,7 @@ export default function OfficialLiveTools({ roomId, hostId, onLiveEnded }) {
               <TextInput
                 value={q}
                 onChangeText={setQ}
-                placeholder="Username ya user ID search karo"
+                placeholder="Search username or user ID"
                 placeholderTextColor="#666"
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -441,7 +441,7 @@ export default function OfficialLiveTools({ roomId, hostId, onLiveEnded }) {
                 !q.trim() ? (
                   <View>
                     <Text style={{ color: "#fb7185", fontSize: 12, fontWeight: "800", marginBottom: 6 }}>
-                      IS LIVE KA HOST
+                      HOST OF THIS LIVE
                     </Text>
                     {hostUser ? (
                       <UserCard
@@ -457,7 +457,7 @@ export default function OfficialLiveTools({ roomId, hostId, onLiveEnded }) {
                         }}
                       />
                     ) : (
-                      <Text style={{ color: "#666", marginBottom: 10 }}>Host load ho raha hai…</Text>
+                      <Text style={{ color: "#666", marginBottom: 10 }}>Loading host…</Text>
                     )}
                     {!hostIsMe && (
                       <TouchableOpacity
@@ -476,12 +476,12 @@ export default function OfficialLiveTools({ roomId, hostId, onLiveEnded }) {
                         {endingRoom ? (
                           <ActivityIndicator color="#fff" />
                         ) : (
-                          <Text style={{ color: "#fff", fontWeight: "800", fontSize: 14 }}>🔴 Is live ko abhi band karo</Text>
+                          <Text style={{ color: "#fff", fontWeight: "800", fontSize: 14 }}>🔴 End this live now</Text>
                         )}
                       </TouchableOpacity>
                     )}
                     <Text style={{ color: "#666", fontSize: 12, marginTop: 6 }}>
-                      Kisi aur ko ban karna ho to upar search karo.
+                      To ban someone else, search above.
                     </Text>
                   </View>
                 ) : null

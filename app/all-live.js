@@ -9,6 +9,7 @@ import {
   Easing,
   FlatList,
   Image,
+  InteractionManager,
   Platform,
   SafeAreaView,
   ScrollView,
@@ -29,6 +30,9 @@ import useSwipeTabs from '../utils/useSwipeTabs';
 import { ensureUsername, hasUsernameCached } from '../utils/usernameGate';
 
 import AppBottomNav from "../components/AppBottomNav";
+// SMOOTH SCROLL: expo-image = disk+memory cache + photo ko card ke size me hi decode karta hai.
+// Pehle RN <Image> har card ki badi cover photo poori size me decode karta tha (scroll par atak).
+import FastImage from "../components/FastImage";
 
 let db;
 
@@ -165,15 +169,45 @@ const realDp = (v) => {
 const PROFILE_TTL = 10 * 60 * 1000;
 const profileStore = new Map(); // uid -> { data, at, subs:Set, loading }
 
-const subscribeProfile = (uid, cb) => {
-  let entry = profileStore.get(uid);
-  if (!entry) {
-    entry = { data: null, at: 0, subs: new Set(), loading: false };
-    profileStore.set(uid, entry);
+// ------------------------------------
+// SCROLL GATE (smooth scroll ka asli ilaaj)
+// ------------------------------------
+// Pehle: scroll karte hi naye cards bante -> har card (host + 9 seats) ka users/{uid} getDoc
+// turant chalta + jawab aate hi card dobara banta + list har 1.5s re-sort hoti (cards
+// scroll ke beech jagah badalte). Sab JS thread par = 20-30 live par scroll atakta tha.
+// Ab: ungli scroll kar rahi ho tab ye sab RUKA rehta hai, scroll rukte hi ek saath chalta hai.
+const scrollGate = { busy: false, pending: new Set(), onIdle: new Set(), safety: null };
+
+const runPendingProfiles = () => {
+  const uids = Array.from(scrollGate.pending);
+  scrollGate.pending.clear();
+  uids.forEach((uid) => {
+    const e = profileStore.get(uid);
+    if (e && e.subs.size) fetchProfile(uid, e);
+  });
+};
+
+const setScrolling = (busy) => {
+  if (scrollGate.safety) { clearTimeout(scrollGate.safety); scrollGate.safety = null; }
+  if (busy) {
+    scrollGate.busy = true;
+    // koi scroll-end event chhoot jaye to bhi 4 sec baad khud khul jaye
+    scrollGate.safety = setTimeout(() => setScrolling(false), 4000);
+    return;
   }
-  entry.subs.add(cb);
-  if (entry.data) cb(entry.data);
-  if (!entry.loading && Date.now() - entry.at > PROFILE_TTL) {
+  if (!scrollGate.busy) return;
+  scrollGate.busy = false;
+  InteractionManager.runAfterInteractions(() => {
+    if (scrollGate.busy) return;
+    runPendingProfiles();
+    scrollGate.onIdle.forEach((fn) => { try { fn(); } catch (e) {} });
+  });
+};
+
+const fetchProfile = (uid, entry) => {
+  if (entry.loading || Date.now() - entry.at <= PROFILE_TTL) return;
+  if (scrollGate.busy) { scrollGate.pending.add(uid); return; }
+  {
     entry.loading = true;
     const e = entry;
     getDoc(doc(db, 'users', uid))
@@ -189,6 +223,17 @@ const subscribeProfile = (uid, cb) => {
       .catch(() => { e.at = Date.now() - PROFILE_TTL + 30000; }) // fail => 30 sec baad dobara
       .finally(() => { e.loading = false; });
   }
+};
+
+const subscribeProfile = (uid, cb) => {
+  let entry = profileStore.get(uid);
+  if (!entry) {
+    entry = { data: null, at: 0, subs: new Set(), loading: false };
+    profileStore.set(uid, entry);
+  }
+  entry.subs.add(cb);
+  if (entry.data) cb(entry.data);
+  fetchProfile(uid, entry);
   return () => { entry.subs.delete(cb); };
 };
 
@@ -203,7 +248,7 @@ const useUserProfile = (uid, enabled = true) => {
 
 // DP ho to photo, nahi ho to user (account) icon
 const DpAvatar = memo(function DpAvatar({ uri, style, iconSize = 18 }) {
-  if (uri) return <Image source={{ uri }} style={style} fadeDuration={0} />;
+  if (uri) return <FastImage source={{ uri }} style={style} transition={0} />;
   return (
     <View style={[style, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#2b2b2b' }]}>
       <Ionicons name="person" size={iconSize} color="rgba(255,255,255,0.6)" />
@@ -354,11 +399,12 @@ const LiveCard = memo(function LiveCard({ stream, onPress, opening, isTop }) {
     >
       {/* Host / room banner */}
       {coverUri ? (
-        <Image
+        <FastImage
           source={{ uri: coverUri }}
           style={styles.cardImage}
-          resizeMode="cover"
-          fadeDuration={0}
+          contentFit="cover"
+          transition={100}
+          priority="normal"
         />
       ) : (
         // DP / cover dono nahi -> random photo nahi, user (account) icon
@@ -713,16 +759,50 @@ export default function AllLive() {
     try { writeScreenCache(LIVE_CACHE_KEY, arr.slice(0, 40)); } catch (e) {}
   }, []);
 
+  const flushPendingRef = useRef(false);
+
+  // Scroll chal raha ho to sirf yaad rakho; scroll rukte hi ek baar update
+  const flushOrDefer = useCallback(() => {
+    if (scrollGate.busy) { flushPendingRef.current = true; return; }
+    flushPendingRef.current = false;
+    flushNow();
+  }, [flushNow]);
+
   const scheduleFlush = useCallback(() => {
     if (flushTimerRef.current) return;
     flushTimerRef.current = setTimeout(() => {
       flushTimerRef.current = null;
-      flushNow();
+      flushOrDefer();
     }, LIST_FLUSH_MS);
-  }, [flushNow]);
+  }, [flushOrDefer]);
 
+  useEffect(() => {
+    const onIdle = () => { if (flushPendingRef.current) flushOrDefer(); };
+    scrollGate.onIdle.add(onIdle);
+    return () => {
+      scrollGate.onIdle.delete(onIdle);
+      if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+    };
+  }, [flushOrDefer]);
+
+  // Scroll events: drag shuru = busy; momentum khatam (ya bina momentum chhoda) = idle
+  const dragEndTimerRef = useRef(null);
+  const onScrollBegin = useCallback(() => {
+    if (dragEndTimerRef.current) { clearTimeout(dragEndTimerRef.current); dragEndTimerRef.current = null; }
+    setScrolling(true);
+  }, []);
+  const onDragEnd = useCallback(() => {
+    // momentum shuru na ho (dheere chhoda) to thodi der baad idle
+    if (dragEndTimerRef.current) clearTimeout(dragEndTimerRef.current);
+    dragEndTimerRef.current = setTimeout(() => { dragEndTimerRef.current = null; setScrolling(false); }, 120);
+  }, []);
+  const onMomentumEnd = useCallback(() => {
+    if (dragEndTimerRef.current) { clearTimeout(dragEndTimerRef.current); dragEndTimerRef.current = null; }
+    setScrolling(false);
+  }, []);
   useEffect(() => () => {
-    if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+    if (dragEndTimerRef.current) clearTimeout(dragEndTimerRef.current);
+    setScrolling(false);
   }, []);
 
   // ------------------------------------
@@ -826,11 +906,11 @@ export default function AllLive() {
           removed = true;
         }
       });
-      if (removed) flushNow();
+      if (removed) flushOrDefer();
     }, HEARTBEAT_CHECK_INTERVAL);
 
     return () => clearInterval(checkTimer);
-  }, [focused, flushNow]);
+  }, [focused, flushOrDefer]);
 
   // ------------------------------------
   // DERIVED DATA
@@ -970,11 +1050,16 @@ export default function AllLive() {
           ListEmptyComponent={emptyComponent}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          onScrollBeginDrag={onScrollBegin}
+          onMomentumScrollBegin={onScrollBegin}
+          onScrollEndDrag={onDragEnd}
+          onMomentumScrollEnd={onMomentumEnd}
           initialNumToRender={6}
           maxToRenderPerBatch={4}
-          updateCellsBatchingPeriod={60}
-          windowSize={5}
-          removeClippedSubviews={false}
+          updateCellsBatchingPeriod={50}
+          windowSize={7}
+          // SMOOTH: Android par screen ke bahar wale cards GPU se hatao (sirf photo cards, video nahi)
+          removeClippedSubviews={Platform.OS === 'android'}
         />
 
         <AppBottomNav />

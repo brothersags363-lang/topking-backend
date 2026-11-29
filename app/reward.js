@@ -223,7 +223,7 @@ const res = await callApi("/reward/claim",{ type:"live" });
 
 Alert.alert(
 "Congratulations 🎉",
-`${res.stars} Stars withdraw balance me add ho gaye`
+`${res.stars} Stars added to your withdraw balance`
 );
 
 }catch(error){

@@ -93,28 +93,28 @@ const routeAfterLogin = async (router: any, uid: string) => {
 const friendlyAuthError = (code?: string, fallback?: string) => {
   switch (code) {
     case 'auth/invalid-email':
-      return 'Email sahi nahi hai.';
+      return 'Invalid email.';
     case 'auth/user-not-found':
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
-      return 'Email ya password galat hai.';
+      return 'Wrong email or password.';
     case 'auth/email-already-in-use':
-      return 'Ye email pehle se use me hai. Login karo, ya agar Google se banaya tha to Google se login karo.';
+      return 'This email is already in use. Log in, or if you signed up with Google, log in with Google.';
     case 'auth/weak-password':
-      return 'Password kam se kam 6 characters ka rakho.';
+      return 'Password must be at least 6 characters.';
     case 'auth/too-many-requests':
-      return 'Bahut zyada try ho gaye. Thodi der baad dobara try karo.';
+      return 'Too many attempts. Please try again later.';
     case 'auth/network-request-failed':
-      return 'Internet check karo.';
+      return 'Check your internet connection.';
     case 'auth/invalid-verification-code':
     case 'auth/code-expired':
-      return 'OTP galat ya expire ho gaya hai.';
+      return 'The OTP is wrong or has expired.';
     case 'auth/invalid-phone-number':
-      return 'Phone number sahi nahi hai.';
+      return 'Invalid phone number.';
     case 'auth/user-disabled':
       return 'Your account has been banned by admin.';
     default:
-      return fallback || 'Kuch galat ho gaya. Dobara try karo.';
+      return fallback || 'Something went wrong. Please try again.';
   }
 };
 
@@ -215,7 +215,7 @@ export default function LoginScreen() {
     if (loading) return;
     const em = email.trim().toLowerCase();
     if (!em || !password) {
-      return Alert.alert('Email Login', 'Email aur password dono daalo.');
+      return Alert.alert('Email Login', 'Enter both email and password.');
     }
     setLoading(true);
     busy.current = true;
@@ -238,10 +238,10 @@ export default function LoginScreen() {
 
   const forgotPassword = async () => {
     const em = email.trim().toLowerCase();
-    if (!em) return Alert.alert('Forgot Password', 'Pehle apna email daalo.');
+    if (!em) return Alert.alert('Forgot Password', 'Enter your email first.');
     try {
       await sendPasswordResetEmail(auth, em);
-      Alert.alert('Email Bhej Diya', 'Password reset ka link aapke email par bhej diya hai.');
+      Alert.alert('Email Sent', 'A password reset link has been sent to your email.');
     } catch (e: any) {
       Alert.alert('Error', friendlyAuthError(e?.code, e?.message));
     }
@@ -334,7 +334,7 @@ export default function LoginScreen() {
 
       <View style={styles.linkRow}>
         <TouchableOpacity onPress={() => setEmailSignup((s) => !s)}>
-          <Text style={styles.link}>{emailSignup ? 'Already account hai? Log In' : 'Naya account banao'}</Text>
+          <Text style={styles.link}>{emailSignup ? 'Already have an account? Log In' : 'Create a new account'}</Text>
         </TouchableOpacity>
         {!emailSignup && (
           <TouchableOpacity onPress={forgotPassword}>
@@ -375,7 +375,7 @@ export default function LoginScreen() {
 
             <View style={styles.orRow}>
               <View style={styles.orLine} />
-              <Text style={styles.orText}>ya email se</Text>
+              <Text style={styles.orText}>or with email</Text>
               <View style={styles.orLine} />
             </View>
 

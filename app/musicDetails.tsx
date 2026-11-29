@@ -267,7 +267,7 @@ useEffect(() => {
 
   const shareMusic = () => {
     Share.share({
-      message: `🎵 ${firstParam(musicName) || "Original Music"} - TopKing par is gaane par video banao!`,
+      message: `🎵 ${firstParam(musicName) || "Original Music"} - Make a video with this song on TopKing!`,
     }).catch(() => {});
   };
 

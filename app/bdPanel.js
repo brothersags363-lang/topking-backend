@@ -45,7 +45,7 @@ export default function BDPanel() {
       const res = await callApi("/admin/list-bds", {});
       setBds(res.bds || []);
     } catch (e) {
-      Alert.alert("Error", e.message || "BD list load nahi hui");
+      Alert.alert("Error", e.message || "Could not load the BD list");
     } finally {
       setLoading(false);
     }
@@ -58,7 +58,7 @@ export default function BDPanel() {
   const addBD = async () => {
     const name = username.trim();
     if (!name) {
-      Alert.alert("Username daalo");
+      Alert.alert("Enter a username");
       return;
     }
     if (busy) return;
@@ -66,10 +66,10 @@ export default function BDPanel() {
     try {
       await callApi("/admin/add-bd", { username: name });
       setUsername("");
-      Alert.alert("Done", "BD add ho gaya. Ab usko profile menu me BD dikhega.");
+      Alert.alert("Done", "BD added. They will now see BD in their profile menu.");
       load();
     } catch (e) {
-      Alert.alert("Error", e.message || "BD add nahi hua");
+      Alert.alert("Error", e.message || "Could not add BD");
     } finally {
       setBusy(false);
     }
@@ -77,8 +77,8 @@ export default function BDPanel() {
 
   const removeBD = (item) =>
     Alert.alert(
-      "BD hatao?",
-      `${item.username} ka BD access band ho jayega. Uski banayi agencies chalti rahengi.`,
+      "Remove BD?",
+      `${item.username}'s BD access will be removed. The agencies they created will keep running.`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -89,7 +89,7 @@ export default function BDPanel() {
               await callApi("/admin/remove-bd", { uid: item.uid });
               load();
             } catch (e) {
-              Alert.alert("Error", e.message || "Remove nahi hua");
+              Alert.alert("Error", e.message || "Could not remove");
             }
           },
         },
@@ -112,7 +112,7 @@ export default function BDPanel() {
 
       <View style={styles.addRow}>
         <TextInput
-          placeholder="User ka username"
+          placeholder="User's username"
           placeholderTextColor="#777"
           value={username}
           onChangeText={setUsername}
@@ -134,7 +134,7 @@ export default function BDPanel() {
         <FlatList initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
           data={bds}
           keyExtractor={(i) => i.uid}
-          ListEmptyComponent={<Text style={styles.empty}>Abhi koi BD nahi hai</Text>}
+          ListEmptyComponent={<Text style={styles.empty}>No BDs yet</Text>}
           renderItem={({ item }) => (
             <View style={styles.card}>
               <Image source={{ uri: item.profileImg || PLACEHOLDER }} style={styles.avatar} />

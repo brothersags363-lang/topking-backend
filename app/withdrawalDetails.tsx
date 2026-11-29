@@ -87,8 +87,8 @@ export default function WithdrawalDetails() {
     Alert.alert(
       "Confirm",
       status === "Success"
-        ? `₹${data.amount} ${data.method === "BANK" ? "bank account" : "UPI"} me bhej diya?\nSuccess dabane par user ke ${data.giftStars} Gift Stars (${data.tk} TK) kat jayenge.`
-        : "Payment Failed karna hai? User ke stars nahi katenge.",
+        ? `Sent ₹${data.amount} to the ${data.method === "BANK" ? "bank account" : "UPI"}?\nTapping Success will deduct the user's ${data.giftStars} Gift Stars (${data.tk} TK).`
+        : "Mark the payment as Failed? The user's stars will not be deducted.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -100,8 +100,8 @@ export default function WithdrawalDetails() {
               Alert.alert(
                 "Done",
                 status === "Success"
-                  ? `Withdrawal Success. User ke ${r.starsDeducted} Gift Stars kat gaye.`
-                  : "Withdrawal Failed. User ke stars nahi kate."
+                  ? `Withdrawal Success. ${r.starsDeducted} Gift Stars deducted from the user.`
+                  : "Withdrawal Failed. The user's stars were not deducted."
               );
               router.back();
             } catch (e: any) {
@@ -171,7 +171,7 @@ export default function WithdrawalDetails() {
 
         <Row label="Amount to Pay" value={`₹ ${data.amount}`} />
         <Row label="Withdrawal TK" value={`${data.tk} TK`} />
-        <Row label="Gift Stars (Success par katenge)" value={`⭐ ${data.giftStars}`} />
+        <Row label="Gift Stars (deducted on Success)" value={`⭐ ${data.giftStars}`} />
 
         <Text style={styles.label}>Status</Text>
         <Text style={{ color: statusColor(status), fontSize: 18, fontWeight: "bold", marginTop: 5 }}>

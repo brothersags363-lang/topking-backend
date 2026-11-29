@@ -19,7 +19,7 @@ export const toMs = (t) => (t?.toMillis ? t.toMillis() : typeof t === "number" ?
 export const remainingText = (deadlineMs) => {
   if (!deadlineMs) return "";
   const diff = deadlineMs - Date.now();
-  if (diff <= 0) return "Review jaldi hoga";
+  if (diff <= 0) return "Review will be done soon";
   const h = Math.floor(diff / 3600000);
   const m = Math.floor((diff % 3600000) / 60000);
   return `${h}h ${m}m baki`;

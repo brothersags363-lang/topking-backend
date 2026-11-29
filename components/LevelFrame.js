@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useMemo } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { useFrameInfo, useFrameSpec, ADMIN_FRAMES } from './adminFrames';
@@ -8,7 +8,7 @@ import { useFrameInfo, useFrameSpec, ADMIN_FRAMES } from './adminFrames';
 //   1) User ne frame band kiya ('off')            -> koi frame nahi
 //   2) User ne apna frame chuna (lv30/lv40/lv50 ya admin ka diya) -> wahi
 //   3) Kuch chuna nahi (AUTO): admin ne frame diya ho to wo, warna level se:
-//        Level 30 - 39 -> lv30 (Gold Dragon), 40 - 49 -> lv40 (Purple Crown), 50+ -> lv50 (SVIP)
+//        Level 30 - 39 -> lv30 (Sky Blue), 40 - 49 -> lv40 (Royal Blue), 50+ -> lv50 (SVIP1)
 //        Level 30 se kam -> koi frame nahi
 // Admin ka diya frame user ke "Mere Frames" me bhi aata hai, wahan se wo badal sakta hai.
 // ============================================================
@@ -23,19 +23,23 @@ const STATIC = {
   70: require('../assets/frames/svip4.webp'),
 };
 
-// FIT: har frame image ke andar ke gol hole ka center (cx, cy) aur size (d) - poori image ka fraction.
-// Image se naap kar nikala hai. Isse DP har jagah frame ke hole me bilkul beech me aur sahi size me baithti hai
-// (pehle frame = DP * 1.3 / 1.7 alag-alag tha, isliye kahin ring chehra dhak leti thi, kahin DP bahar nikalti thi).
+// FIT v3: har frame image me DP kahan aur kitni badi baithe - poori image ka fraction.
+//   cx, cy = DP ka center,  d = DP ka diameter (frame image ki chaudai ka hissa).
+// Har frame ke andar ke khule hole ko image se naap kar (ek hi formula se) nikala hai:
+//   d = hole ko poora dhakne wala gola + thoda (DP ka kinara ring ke NEECHE chhupe, ring ke BAHAR na nikle).
+// Pehle har frame ka d alag tarike se naapa tha (+ 0.84 overlap) -> lv30/lv40 me DP ring ke bahar nikalti thi,
+// Gold Heart / Wings me side me khali gap dikhta tha. Ab sab frames DP ke saath ek jaisa baithte hain.
 export const LEVEL_FIT = {
-  30: { cx: 0.500, cy: 0.512, d: 0.54 },
-  40: { cx: 0.497, cy: 0.468, d: 0.56 },
-  50: { cx: 0.500, cy: 0.497, d: 0.53 },
-  60: { cx: 0.498, cy: 0.498, d: 0.53 },
-  65: { cx: 0.500, cy: 0.498, d: 0.53 },
-  70: { cx: 0.498, cy: 0.498, d: 0.53 },
+  // naye blue frames (Lv.30 halka blue, Lv.40 gehra blue) - hole naap kar (+6.6% ring ke neeche)
+  30: { cx: 0.499, cy: 0.536, d: 0.780 },
+  40: { cx: 0.499, cy: 0.535, d: 0.785 },
+  50: { cx: 0.504, cy: 0.548, d: 0.730 }, // naya SVIP1 (bronze) frame
+  60: { cx: 0.498, cy: 0.496, d: 0.610 },
+  65: { cx: 0.498, cy: 0.496, d: 0.610 },
+  70: { cx: 0.498, cy: 0.496, d: 0.605 },
 };
-// ring DP ke kinare ko thoda sa (4%) dhake - kinara saaf dikhe, chehra na chhupe
-const RING_OVERLAP = 0.92;
+// d ab seedha DP ka size hai, isliye overlap 1 (purane callers ke liye naam rakha hai)
+const RING_OVERLAP = 1;
 
 // frame image + DP size -> frame ko kahan aur kitna bada rakhna hai (box ke center = DP ka center)
 export const fitRect = (fit, photo, box, overlap = RING_OVERLAP) => {
@@ -68,14 +72,17 @@ export const framePhoto = (style, photo) => {
   return style;
 };
 export const MIN_FRAME_LEVEL = 30;
-export const FRAME_TIERS = [30, 40, 50];
-export const FRAME_TIER_LABEL = { 30: 'Gold Dragon', 40: 'Purple Crown', 50: 'SVIP' };
+// Jitna level, utna frame (My Privileges page ke hisaab se): 30 / 40 / 50 (SVIP1) / 60 (SVIP2) / 65 (SVIP3) / 70 (SVIP4)
+export const FRAME_TIERS = [30, 40, 50, 60, 65, 70];
+export const FRAME_TIER_LABEL = { 30: 'Sky Blue', 40: 'Royal Blue', 50: 'SVIP 1', 60: 'SVIP 2', 65: 'SVIP 3', 70: 'SVIP 4' };
 export const FRAME_IMAGES = { STATIC, ANIM };
 
-// level -> tier (30 / 40 / 50) ya 0 (frame nahi)
+// level -> tier (30 / 40 / 50 / 60 / 65 / 70) ya 0 (frame nahi)
 export const getTier = (level = 0) => {
   const lv = Number(level) || 0;
-  return lv >= 50 ? 50 : lv >= 40 ? 40 : lv >= 30 ? 30 : 0;
+  let t = 0;
+  for (let i = 0; i < FRAME_TIERS.length; i += 1) if (lv >= FRAME_TIERS[i]) t = FRAME_TIERS[i];
+  return t;
 };
 
 // uid do -> frame apne aap (server ki chhoti map se, koi extra Firestore read nahi).
@@ -102,7 +109,7 @@ const LevelFrame = ({ level = 0, size, style, animated = false, uid, special, lo
   const levelTier = getTier(lv);
 
   const adminKey = spec && ADMIN_FRAMES[spec] ? spec : null;
-  let chosenTier = spec && /^lv(30|40|50)$/.test(spec) ? Number(spec.slice(2)) : 0;
+  let chosenTier = spec && /^lv\d+$/.test(spec) && STATIC[Number(spec.slice(2))] ? Number(spec.slice(2)) : 0;
   // user ne jo level frame chuna tha wo uske ASLI level se bada nahi ho sakta (level gira to frame bhi)
   if (chosenTier && realLv != null && chosenTier > levelTier) chosenTier = levelTier;
   const tier = adminKey ? 0 : chosenTier || levelTier;
@@ -128,7 +135,7 @@ const LevelFrame = ({ level = 0, size, style, animated = false, uid, special, lo
             autoplay={false}
             cachePolicy="memory-disk"
             transition={0}
-            style={fitRect(def.fit, P, S, def.overlap || RING_OVERLAP)}
+            style={fitRect(def.fit, P, S, RING_OVERLAP)}
           />
         </View>
       );
@@ -165,6 +172,43 @@ const LevelFrame = ({ level = 0, size, style, animated = false, uid, special, lo
     </View>
   );
 };
+
+// ---- FRAME KI JAGAH (profile jaisi badi jagah ke liye) ----
+// Frame DP ke bahar kitna failta hai (upar / neeche / left / right, dp me). LevelFrame jaisa hi hisaab.
+// Isse profile header frame ke liye utni hi jagah chhodta hai -> frame upar ka naam / neeche ka text nahi dhakta.
+const NO_EXTENT = { top: 0, bottom: 0, left: 0, right: 0 };
+export function frameExtent(spec, lv, photo) {
+  if (spec === 'off' || !photo) return NO_EXTENT;
+  let fit = null;
+  let overlap = RING_OVERLAP;
+  const def = spec && ADMIN_FRAMES[spec];
+  if (def) {
+    if (!def.fit) return NO_EXTENT;
+    fit = def.fit;
+    overlap = RING_OVERLAP;
+  } else {
+    const levelTier = getTier(lv);
+    let t = spec && /^lv\d+$/.test(spec) && STATIC[Number(spec.slice(2))] ? Number(spec.slice(2)) : 0;
+    if (t > levelTier) t = levelTier;
+    t = t || levelTier;
+    if (!t) return NO_EXTENT;
+    fit = LEVEL_FIT[t];
+  }
+  const side = (photo / fit.d) * overlap;
+  const half = photo / 2;
+  return {
+    top: Math.max(0, Math.ceil(fit.cy * side - half)),
+    bottom: Math.max(0, Math.ceil((1 - fit.cy) * side - half)),
+    left: Math.max(0, Math.ceil(fit.cx * side - half)),
+    right: Math.max(0, Math.ceil((1 - fit.cx) * side - half)),
+  };
+}
+export function useFrameExtent(uid, level, photo) {
+  const spec = useFrameSpec(uid);
+  const info = useFrameInfo(uid || undefined);
+  const lv = info.loaded && info.level != null ? Number(info.level) || 0 : Number(level) || 0;
+  return useMemo(() => frameExtent(spec, lv, photo), [spec, lv, photo]);
+}
 
 // PREVIEW (Frames & Entries, admin page, privileges page): frame poore box me, DP uske hole ke size ki.
 // Frame box se bahar nahi jata, isliye card / list me safe.

@@ -1,5 +1,7 @@
 import { GIF_KEYS, gifSource } from '../../assets/emojiGifs';
-import React, { memo, useMemo } from 'react';
+import TCoin from '../TCoin';
+import React, { memo, useMemo, useEffect, useState } from 'react';
+import { doc, getDoc } from 'firebase/firestore';
 import {
   View, Text, Image, Modal, FlatList, TouchableOpacity, Pressable, StyleSheet, ScrollView,
 } from 'react-native';
@@ -61,19 +63,128 @@ const ViewerRow = memo(({ user, canKick, onKick, onPressUser }) => (
   </TouchableOpacity>
 ));
 
-export const ViewersSheet = ({ visible, onClose, users, isHost, onKick, onUserPress }) => (
-  <Sheet visible={visible} onClose={onClose} title={`Viewers · ${users.length}`} tall>
-    <FlatList maxToRenderPerBatch={8}
-      data={users}
-      keyExtractor={(u) => u.uid}
-      initialNumToRender={10}
-      windowSize={5}
-      showsVerticalScrollIndicator={false}
-      ListEmptyComponent={<Text style={s.empty}>Abhi koi viewer nahi hai</Text>}
-      renderItem={({ item }) => <ViewerRow user={item} canKick={isHost} onKick={onKick} onPressUser={onUserPress} />}
-    />
-  </Sheet>
-);
+// ---------- viewers (video live jaisa: "Viewers online (N)", jisne zyada gift bheja wo upar,
+// "+34 T", Follow button) ----------
+const fmtShort = (n) => {
+  const v = Number(n) || 0;
+  const t = (x) => String(Number(x.toFixed(2)));
+  if (v >= 1e6) return t(v / 1e6) + 'M';
+  if (v >= 1e3) return t(v / 1e3) + 'K';
+  return String(Math.floor(v));
+};
+
+// follows/{me}_{uid} ka result session bhar yaad (list baar baar kholne par dobara read nahi)
+const followCache = new Map(); // "me_uid" -> true/false
+
+const VlRow = memo(({ user, stars, me, db, canKick, onKick, onPressUser, onFollow }) => {
+  const uid = user.uid || user.userId;
+  const key = me + '_' + uid;
+  const isMe = !uid || uid === me;
+  const [following, setFollowing] = useState(followCache.has(key) ? followCache.get(key) : null);
+  useEffect(() => {
+    if (isMe || !db || !me || followCache.has(key)) return;
+    let alive = true;
+    getDoc(doc(db, 'follows', key))
+      .then((sn) => { const v = sn.exists(); followCache.set(key, v); if (alive) setFollowing(v); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [key, isMe, db, me]);
+  const follow = async () => {
+    followCache.set(key, true);
+    setFollowing(true);
+    const ok = onFollow ? await onFollow(user) : false;
+    if (ok === false) { followCache.delete(key); setFollowing(false); }
+  };
+  return (
+    <View style={vl.row}>
+      <TouchableOpacity style={vl.rowLeft} activeOpacity={0.75} onPress={() => onPressUser && onPressUser(user)}>
+        <Image source={{ uri: user.img || user.userImg || AVATAR }} style={vl.ava} />
+        <View style={{ flex: 1, marginLeft: 18 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Text style={vl.name} numberOfLines={1}>{user.username || user.name || user.userName || 'User'}</Text>
+            <Verified user={user} />
+          </View>
+          {stars > 0 && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}>
+              <Text style={vl.stars}>+{fmtShort(stars)} </Text>
+              <TCoin size={13} />
+            </View>
+          )}
+        </View>
+      </TouchableOpacity>
+      {!isMe && (
+        <TouchableOpacity
+          style={[vl.follow, following && vl.following]}
+          activeOpacity={0.85}
+          disabled={!!following}
+          onPress={follow}
+        >
+          <Text style={[vl.followTxt, following && { color: '#bbb' }]}>{following ? 'Following' : 'Follow'}</Text>
+        </TouchableOpacity>
+      )}
+      {canKick && !isMe && (
+        <TouchableOpacity style={vl.kick} hitSlop={8} onPress={() => onKick(user)}>
+          <Ionicons name="person-remove-outline" size={20} color="#ff6b6b" />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+});
+
+export const ViewersSheet = ({ visible, onClose, users, isHost, onKick, onUserPress, gifters, db, currentUid, onFollow }) => {
+  const starsOf = (uid) => Number(gifters?.[uid]?.stars || 0);
+  // jisne is live me sabse zyada gift bheja wo upar (stable sort: barabar par purana order)
+  const list = useMemo(
+    () => (users || []).slice().sort((a, b) => starsOf(b.uid) - starsOf(a.uid)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [users, gifters]
+  );
+  return (
+    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <Pressable style={vl.backdrop} onPress={onClose} />
+      <View style={vl.sheet}>
+        <Text style={vl.title}>Viewers online{list.length ? ` (${list.length})` : ''}</Text>
+        <FlatList
+          data={list}
+          keyExtractor={(u) => u.uid}
+          initialNumToRender={10}
+          maxToRenderPerBatch={8}
+          windowSize={5}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 24 }}
+          ListEmptyComponent={<Text style={s.empty}>No viewers yet. Share the live to get people in!</Text>}
+          renderItem={({ item }) => (
+            <VlRow
+              user={item}
+              stars={starsOf(item.uid)}
+              me={currentUid}
+              db={db}
+              canKick={isHost}
+              onKick={onKick}
+              onPressUser={onUserPress}
+              onFollow={onFollow}
+            />
+          )}
+        />
+      </View>
+    </Modal>
+  );
+};
+
+const vl = StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
+  sheet: { height: '60%', backgroundColor: '#0E0E0E', borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingHorizontal: 18, paddingTop: 18 },
+  title: { color: '#fff', fontSize: 18, fontWeight: '800', textAlign: 'center', marginBottom: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', marginTop: 18 },
+  rowLeft: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  ava: { width: 62, height: 62, borderRadius: 18, backgroundColor: '#2a2a2a' },
+  name: { color: '#fff', fontSize: 16, fontWeight: '700', flexShrink: 1, marginRight: 4 },
+  stars: { color: '#ddd', fontSize: 14 },
+  follow: { backgroundColor: '#FFE600', minWidth: 82, height: 40, borderRadius: 9, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, marginLeft: 10 },
+  following: { backgroundColor: '#2a2a2a' },
+  followTxt: { color: '#111', fontSize: 16, fontWeight: '700' },
+  kick: { marginLeft: 10, padding: 4 },
+});
 
 // ---------- top gifters ----------
 const MEDAL = ['#F5C451', '#C9CED6', '#D08A4E'];
@@ -95,7 +206,7 @@ export const GiftersSheet = ({ visible, onClose, gifters }) => {
         initialNumToRender={10}
         windowSize={5}
         showsVerticalScrollIndicator={false}
-        ListEmptyComponent={<Text style={s.empty}>Pehla gift bhejne wale bano top gifter</Text>}
+        ListEmptyComponent={<Text style={s.empty}>Send the first gift and become the top gifter</Text>}
         renderItem={({ item, index }) => (
           <View style={s.row}>
             <View style={s.rank}>
@@ -107,7 +218,7 @@ export const GiftersSheet = ({ visible, onClose, gifters }) => {
             </View>
             <Image source={{ uri: item.profileImg || AVATAR }} style={[s.ava, index < 3 && { borderWidth: 2, borderColor: MEDAL[index] }]} />
             <Text numberOfLines={1} style={[s.name, { flex: 1, marginLeft: 12 }]}>{item.name || item.username || 'User'}</Text>
-            <Ionicons name="star" size={13} color={T.gold} />
+            <TCoin size={13} />
             <Text style={s.stars}>{item.stars}</Text>
           </View>
         )}

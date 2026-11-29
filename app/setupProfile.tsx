@@ -33,22 +33,22 @@ const linkError = (code?: string, fallback?: string) => {
   switch (code) {
     case 'auth/email-already-in-use':
     case 'auth/credential-already-in-use':
-      return 'Ye email/number pehle se kisi aur account se juda hai.';
+      return 'This email/number is already linked to another account.';
     case 'auth/provider-already-linked':
-      return 'Ye pehle se juda hua hai.';
+      return 'This is already linked.';
     case 'auth/invalid-email':
-      return 'Email sahi nahi hai.';
+      return 'Invalid email.';
     case 'auth/weak-password':
-      return 'Password kam se kam 6 characters ka rakho.';
+      return 'Password must be at least 6 characters.';
     case 'auth/invalid-verification-code':
     case 'auth/code-expired':
-      return 'OTP galat ya expire ho gaya hai.';
+      return 'The OTP is wrong or has expired.';
     case 'auth/invalid-phone-number':
-      return 'Phone number sahi nahi hai.';
+      return 'Invalid phone number.';
     case 'auth/requires-recent-login':
-      return 'Dobara login karke try karo.';
+      return 'Please log in again and try.';
     default:
-      return fallback || 'Kuch galat ho gaya. Dobara try karo.';
+      return fallback || 'Something went wrong. Please try again.';
   }
 };
 
@@ -130,7 +130,7 @@ export default function SetupProfileScreen() {
       );
       router.replace('/profile');
     } catch (error: any) {
-      Alert.alert('Error', error?.userMessage || 'Skip nahi ho saka. Dobara try karo.');
+      Alert.alert('Error', error?.userMessage || 'Could not skip. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -166,19 +166,19 @@ export default function SetupProfileScreen() {
 
       router.replace('/profile');
     } catch (error: any) {
-      Alert.alert('Error', error?.userMessage || 'Profile save nahi ho saki.');
+      Alert.alert('Error', error?.userMessage || 'Could not save the profile.');
     } finally {
       setSaving(false);
     }
   };
 
-  // ---------- Email jodo (phone se bane account me) ----------
+  // ---------- Link email (phone se bane account me) ----------
   const linkEmail = async () => {
     const user = auth.currentUser;
     const em = email.trim().toLowerCase();
     if (!user) return;
     if (!em || password.length < 6) {
-      return Alert.alert('Email', 'Sahi email aur kam se kam 6 character ka password daalo.');
+      return Alert.alert('Email', 'Enter a valid email and a password of at least 6 characters.');
     }
     setLinking(true);
     try {
@@ -187,7 +187,7 @@ export default function SetupProfileScreen() {
       setHasEmail(true);
       setEmail('');
       setPassword('');
-      Alert.alert('Done', 'Email jud gaya. Ab is email se bhi login karoge to yahi profile khulegi.');
+      Alert.alert('Done', 'Email linked. Logging in with this email will also open this profile.');
     } catch (e: any) {
       Alert.alert('Email Error', linkError(e?.code, e?.message));
     } finally {
@@ -198,7 +198,7 @@ export default function SetupProfileScreen() {
   // ---------- Phone jodo (email / google se bane account me) ----------
   const sendLinkOtp = async () => {
     if (phone.length !== 10) {
-      return Alert.alert('Phone Number', 'Sahi 10 digit ka number daalo.');
+      return Alert.alert('Phone Number', 'Enter a valid 10-digit number.');
     }
     setLinking(true);
     try {
@@ -217,7 +217,7 @@ export default function SetupProfileScreen() {
     const user = auth.currentUser;
     if (!user) return;
     if (otp.length !== 6 || !verificationId.current) {
-      return Alert.alert('OTP', '6 digit ka OTP daalo.');
+      return Alert.alert('OTP', 'Enter the 6-digit OTP.');
     }
     setLinking(true);
     try {
@@ -228,7 +228,7 @@ export default function SetupProfileScreen() {
       setOtpSent(false);
       setPhone('');
       setOtp('');
-      Alert.alert('Done', 'Number jud gaya. Ab is number se bhi login karoge to yahi profile khulegi.');
+      Alert.alert('Done', 'Number linked. Logging in with this number will also open this profile.');
     } catch (e: any) {
       Alert.alert('OTP Error', linkError(e?.code, e?.message));
     } finally {
@@ -279,7 +279,7 @@ export default function SetupProfileScreen() {
               </View>
             </TouchableOpacity>
             <TouchableOpacity onPress={pickImage}>
-              <Text style={styles.photoLink}>{photo ? 'Photo badlo' : 'Photo lagao'}</Text>
+              <Text style={styles.photoLink}>{photo ? 'Photo badlo' : 'Add photo'}</Text>
             </TouchableOpacity>
 
             <View style={{ marginTop: 28 }}>
@@ -290,7 +290,7 @@ export default function SetupProfileScreen() {
                 onChangeText={(t) => setName(sanitizeName(t))}
                 maxLength={NAME_MAX}
                 autoCorrect={false}
-                placeholder="Apna naam (optional)"
+                placeholder="Your name (optional)"
                 placeholderTextColor="#555"
               />
               <Text style={styles.helper}>{name.length}/{NAME_MAX}</Text>
@@ -301,15 +301,15 @@ export default function SetupProfileScreen() {
             </TouchableOpacity>
 
             <TouchableOpacity onPress={handleSkip} disabled={saving} style={{ marginTop: 16 }}>
-              <Text style={styles.skipLink}>Abhi nahi, baad me</Text>
+              <Text style={styles.skipLink}>Not now, later</Text>
             </TouchableOpacity>
 
             {/* ---------- Account link: email + phone dono se same profile ---------- */}
             {(!hasEmail || !hasPhone) && (
               <View style={styles.linkBox}>
-                <Text style={styles.linkTitle}>Dono se login karo (optional)</Text>
+                <Text style={styles.linkTitle}>Log in with both (optional)</Text>
                 <Text style={styles.helper}>
-                  Email ya number jodo, phir kisi se bhi login karne par yahi profile khulegi.
+                  Link an email or number, then logging in with either will open this profile.
                 </Text>
 
                 {!hasEmail && (
@@ -334,7 +334,7 @@ export default function SetupProfileScreen() {
                       placeholderTextColor="#555"
                     />
                     <TouchableOpacity style={styles.linkBtn} onPress={linkEmail} disabled={linking}>
-                      {linking ? <ActivityIndicator size="small" color="#000" /> : <Text style={styles.linkBtnText}>Email jodo</Text>}
+                      {linking ? <ActivityIndicator size="small" color="#000" /> : <Text style={styles.linkBtnText}>Link email</Text>}
                     </TouchableOpacity>
                   </View>
                 )}
@@ -353,7 +353,7 @@ export default function SetupProfileScreen() {
                           placeholderTextColor="#555"
                         />
                         <TouchableOpacity style={styles.linkBtn} onPress={sendLinkOtp} disabled={linking}>
-                          {linking ? <ActivityIndicator size="small" color="#000" /> : <Text style={styles.linkBtnText}>OTP bhejo</Text>}
+                          {linking ? <ActivityIndicator size="small" color="#000" /> : <Text style={styles.linkBtnText}>Send OTP</Text>}
                         </TouchableOpacity>
                       </>
                     ) : (
@@ -368,7 +368,7 @@ export default function SetupProfileScreen() {
                           placeholderTextColor="#555"
                         />
                         <TouchableOpacity style={styles.linkBtn} onPress={verifyLinkOtp} disabled={linking}>
-                          {linking ? <ActivityIndicator size="small" color="#000" /> : <Text style={styles.linkBtnText}>Verify & Jodo</Text>}
+                          {linking ? <ActivityIndicator size="small" color="#000" /> : <Text style={styles.linkBtnText}>Verify & Link</Text>}
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => { setOtpSent(false); setOtp(''); }} style={{ marginTop: 10 }}>
                           <Text style={styles.skipLink}>Number badlo</Text>

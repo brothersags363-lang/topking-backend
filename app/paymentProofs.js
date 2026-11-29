@@ -108,7 +108,7 @@ export default function PaymentProofs() {
           keyExtractor={(i) => i.id}
           renderItem={({ item }) => <Row item={item} />}
           contentContainerStyle={{ padding: 14, paddingBottom: 40 }}
-          ListEmptyComponent={<Text style={s.empty}>Abhi koi payment nahi aayi</Text>}
+          ListEmptyComponent={<Text style={s.empty}>No payments yet</Text>}
         />
       )}
 
@@ -128,7 +128,7 @@ export default function PaymentProofs() {
                 <View style={s.okBox}>
                   <Ionicons name="checkmark-circle" size={44} color="#16C784" />
                   <Text style={s.bigAmount}>₹{Number(active.amount || 0).toLocaleString("en-IN")}</Text>
-                  <Text style={{ color: "#16C784", fontWeight: "bold" }}>Payment bhej di gayi</Text>
+                  <Text style={{ color: "#16C784", fontWeight: "bold" }}>Payment sent</Text>
                 </View>
 
                 <View style={s.detailBox}>
@@ -144,7 +144,7 @@ export default function PaymentProofs() {
                     <TouchableOpacity activeOpacity={0.9} onPress={() => setZoom(true)}>
                       <Image source={{ uri: active.imageUrl }} style={s.shot} resizeMode="contain" />
                     </TouchableOpacity>
-                    <Text style={s.tapHint}>Bada dekhne ke liye tap karo</Text>
+                    <Text style={s.tapHint}>Tap to view larger</Text>
                   </>
                 )}
               </ScrollView>

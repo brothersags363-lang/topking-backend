@@ -101,7 +101,7 @@ module.exports = function registerStreamHls({ app, db, verifyUser, uploadLimiter
         return res.status(400).json({ success: false, error: "Invalid video url" });
       }
       const r = await ingestFromUrl(videoUrl, `${req.user.uid}`);
-      if (!r || !r.uid) throw new Error("uid nahi mila");
+      if (!r || !r.uid) throw new Error("uid not found");
       return res.json({ success: true, uid: r.uid });
     } catch (e) {
       console.error("STREAM INGEST ERROR:", e.message);

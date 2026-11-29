@@ -5,12 +5,12 @@ import { API_BASE } from "./api";
 import { getDeviceId } from "./deviceId";
 
 export async function uploadImage(uri, kind = "agency") {
-  if (!uri) throw new Error("Photo select karo");
+  if (!uri) throw new Error("Select a photo");
   if (/^https?:\/\//i.test(uri)) return uri; // pehle se upload hai (R2 url)
 
   const { auth } = require("../app/firebaseConfig");
   const user = auth.currentUser;
-  if (!user) throw new Error("Please login dobara karo.");
+  if (!user) throw new Error("Please log in again.");
   const token = await user.getIdToken();
   const deviceId = await getDeviceId();
 
@@ -38,8 +38,8 @@ export async function uploadImage(uri, kind = "agency") {
   } catch (err) {
     throw new Error(
       err && err.message === "TIMEOUT"
-        ? "Server jawab nahi de raha. Thodi der baad dobara try karo."
-        : "Internet check karo, photo upload nahi hui."
+        ? "The server is not responding. Please try again later."
+        : "Check your internet, the photo was not uploaded."
     );
   } finally {
     clearTimeout(timer);
@@ -49,8 +49,8 @@ export async function uploadImage(uri, kind = "agency") {
   try { data = JSON.parse(up.body); } catch (e) {}
   if (!data || up.status < 200 || up.status >= 300 || !data.success || !data.url) {
     throw new Error(
-      up.status === 429 ? "Thodi der baad dobara try karo."
-        : (data && data.error) || "Photo upload nahi hui (" + up.status + ")"
+      up.status === 429 ? "Please try again later."
+        : (data && data.error) || "Photo not uploaded (" + up.status + ")"
     );
   }
   return data.url;

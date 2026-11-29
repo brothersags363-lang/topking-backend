@@ -169,7 +169,7 @@ export default function EffectEditor({ visible, player, fx, filterId, onSave, on
             );
           })}
         </ScrollView>
-        <Text style={styles.hint}>Dabaye rakho = utne hisse par effect · Tap = poori video</Text>
+        <Text style={styles.hint}>Hold = effect on that part · Tap = whole video</Text>
       </View>
     </Modal>
   );

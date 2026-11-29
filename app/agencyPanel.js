@@ -575,8 +575,8 @@ style={styles.deleteBtn}
 onPress={()=>{
 
 Alert.alert(
-"Agency delete karni hai?",
-`${item.agencyName || "Agency"} delete hogi. Owner access aur saare hosts agency se hat jayenge. Ye wapas nahi hoga.`,
+"Delete the agency?",
+`${item.agencyName || "Agency"} will be deleted. Owner access and all hosts will be removed from the agency. This cannot be undone.`,
 [
 { text:"Cancel", style:"cancel" },
 {
@@ -587,7 +587,7 @@ try{
 await callApi("/admin/delete-agency",{ agencyId:item.id });
 Alert.alert("Agency Deleted");
 }catch(e){
-Alert.alert("Error", e.message || "Delete nahi hui");
+Alert.alert("Error", e.message || "Could not delete");
 }
 }
 }

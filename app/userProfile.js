@@ -386,9 +386,9 @@ const AgencyJoinCard = memo(function AgencyJoinCard({ ownerId, agencyId }) {
       const res = await callApi("/agency/request-join", { agencyId: agency.id });
       if (res && res.success === false) throw new Error(res.error);
       setJoinStatus("pending");
-      Alert.alert("Request Sent", "Agency owner accept karega to aap join ho jaoge.");
+      Alert.alert("Request Sent", "You will join once the agency owner accepts.");
     } catch (e) {
-      Alert.alert("Error", e?.message || "Request nahi bheji ja saki");
+      Alert.alert("Error", e?.message || "Could not send the request");
     } finally {
       setSending(false);
     }
@@ -404,7 +404,7 @@ const AgencyJoinCard = memo(function AgencyJoinCard({ ownerId, agencyId }) {
       if (res && res.success === false) throw new Error(res.error);
       setJoinStatus("none");
     } catch (e) {
-      Alert.alert("Error", e?.message || "Request cancel nahi ho saki");
+      Alert.alert("Error", e?.message || "Could not cancel the request");
     } finally {
       setSending(false);
     }
@@ -414,12 +414,12 @@ const AgencyJoinCard = memo(function AgencyJoinCard({ ownerId, agencyId }) {
 
   const infoText =
     joinStatus === "member"
-      ? "Aap is agency ke member ho."
+      ? "You are a member of this agency."
       : joinStatus === "owner"
-      ? "Ye aapki apni agency hai."
+      ? "This is your own agency."
       : joinStatus === "blocked"
-      ? "Ye agency abhi available nahi hai."
-      : "Aap pehle se kisi agency me ho.";
+      ? "This agency is not available right now."
+      : "You are already in an agency.";
 
   return (
     <>
@@ -469,7 +469,7 @@ const AgencyJoinCard = memo(function AgencyJoinCard({ ownerId, agencyId }) {
             ) : joinStatus === "none" ? (
               <>
                 <Text style={styles.agencyPopupText}>
-                  Is agency ko join request bhejni hai?
+                  Send a join request to this agency?
                 </Text>
                 <View style={styles.agencyBtnRow}>
                   <TouchableOpacity
@@ -495,8 +495,7 @@ const AgencyJoinCard = memo(function AgencyJoinCard({ ownerId, agencyId }) {
             ) : joinStatus === "pending" ? (
               <>
                 <Text style={styles.agencyPopupText}>
-                  Request bhej di gayi hai. Agency owner ke accept karne ka
-                  intezaar hai.
+                  Request sent. Waiting for the agency owner to accept.
                 </Text>
                 <View style={styles.agencyBtnRow}>
                   <TouchableOpacity
@@ -581,6 +580,7 @@ export default function UserProfile() {
   const liveDataRef = useRef({ user: false, videos: false });
   // videos pehli baar aane tak grid ki jagah dhancha (khaali / "no videos" flash nahi)
   const [videosFetched, setVideosFetched] = useState(false);
+  const [videoTotal, setVideoTotal] = useState(0); // asli kul videos (server count), sirf loaded 30 nahi
   useEffect(() => {
     if (!userId || getProfileSeed(userId)) return;
     let alive = true;
@@ -770,14 +770,17 @@ export default function UserProfile() {
     if (!userId) return;
 
     try {
-      pagerRef.current = createVideoPager(userId, 30);
+      // SPEED: pehle 9 thumbnail (screen bhar), phir scroll par 12-12
+      pagerRef.current = createVideoPager(userId, 12, 9);
       const [list, totals] = await Promise.all([
         pagerRef.current.first(),
-        fetchUserVideoTotals(userId),
+        fetchUserVideoTotals(userId, { force: true }),
       ]);
       let likesCount = 0;
-      if (totals) likesCount = totals.likes;
+      if (totals && totals.likes != null) likesCount = totals.likes;
       else list.forEach((data) => { likesCount += Number(data.likes || 0); });
+      // Videos tab ka count = asli kul videos (100 dale to 100, 1000 dale to 1000)
+      if (totals && totals.count != null) setVideoTotal(totals.count);
 
       sortNewest(list); // newest video first
 
@@ -1120,7 +1123,7 @@ export default function UserProfile() {
   const openStarUp = useCallback(() => {
     const list = latest.current.videos || [];
     if (!list.length) {
-      Alert.alert("StarUp", "Is user ki abhi koi video nahi hai.");
+      Alert.alert("StarUp", "This user has no videos yet.");
       return;
     }
     const newest = list.reduce((a, b) =>
@@ -1320,7 +1323,7 @@ export default function UserProfile() {
             <View style={[styles.premiumCard, styles.starCardInner]}>
               {showStarCard && (
                 <View style={styles.premiumItem}>
-                  <MaterialCommunityIcons name="star-four-points" size={22} color="#FFD700" />
+                  <ExpoImage source={require("../assets/star-logo.webp")} style={{ width: 24, height: 24 }} contentFit="contain" />
                   <Text style={styles.premiumTitle}>{rankText}</Text>
                   <Ionicons name="chevron-forward" size={14} color="#9a9a9a" />
                 </View>
@@ -1394,7 +1397,7 @@ export default function UserProfile() {
             onPress={() => handleTabPress("Videos")}
           >
             <Text style={activeTab === "Videos" ? styles.activeTabText : styles.tabText}>
-              Videos {videos.length}
+              Videos {Math.max(videoTotal, videos.length)}
             </Text>
             <View
               style={[
@@ -1438,6 +1441,7 @@ export default function UserProfile() {
     familyShown,
     activeTab,
     videos.length,
+    videoTotal,
     likedCount,
     handleFollow,
     openChat,
@@ -1500,7 +1504,7 @@ export default function UserProfile() {
         ListHeaderComponent={listHeader}
         ListEmptyComponent={videosFetched ? null : <SkeletonGrid count={9} />}
         onEndReached={loadMoreVideos}
-        onEndReachedThreshold={0.8}
+        onEndReachedThreshold={1.5}
         ListFooterComponent={
           loadingMoreVideos ? <ActivityIndicator color="#FFD700" style={{ marginVertical: 18 }} /> : null
         }
@@ -1513,11 +1517,11 @@ export default function UserProfile() {
           />
         }
         showsVerticalScrollIndicator={false}
-        removeClippedSubviews={false}
-        initialNumToRender={12}
-        maxToRenderPerBatch={9}
-        windowSize={5}
-        updateCellsBatchingPeriod={50}
+        removeClippedSubviews
+        initialNumToRender={9}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        updateCellsBatchingPeriod={30}
         contentContainerStyle={styles.listContent}
       />
 

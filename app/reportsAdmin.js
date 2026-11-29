@@ -76,11 +76,11 @@ export default function ReportsAdmin() {
       { text: "Yes", style: "destructive", onPress: fn },
     ]);
   const deleteVideo = (id) =>
-    confirm("Delete video?", "Ye wapas nahi aayega.", () =>
+    confirm("Delete video?", "This cannot be undone.", () =>
       serverAction("/admin/delete-video", { videoId: id })
     );
   const banUser = (id) =>
-    confirm("Ban user?", "User login band ho jayega.", () =>
+    confirm("Ban user?", "The user's login will be blocked.", () =>
       serverAction("/admin/ban-user", { uid: id })
     );
   const unbanUser = (id) => serverAction("/admin/unban-user", { uid: id });

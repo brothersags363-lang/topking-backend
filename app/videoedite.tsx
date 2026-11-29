@@ -280,7 +280,7 @@ const VideoPlayerItem = React.memo(
         {active && hasError && (
           <View style={styles.videoError} pointerEvents="none">
             <Ionicons name="cloud-offline-outline" size={42} color="#fff" />
-            <Text style={styles.loadingText}>Net dhundh raha hai...</Text>
+            <Text style={styles.loadingText}>Looking for network...</Text>
           </View>
         )}
       </View>
@@ -841,7 +841,7 @@ export default function App() {
 
   const handleShare = async (videoUrl, videoId) => {
     if (!videoUrl) {
-      Alert.alert('Share', 'Is video ka link nahi mila.');
+      Alert.alert('Share', 'Could not find this video\'s link.');
       return;
     }
 
@@ -866,7 +866,7 @@ export default function App() {
       }
     } catch (e) {
       console.log('SHARE ERROR =', e);
-      Alert.alert('Share', 'Share nahi ho paya, dobara try karo.');
+      Alert.alert('Share', 'Could not share, please try again.');
     }
   };
 
@@ -877,14 +877,14 @@ export default function App() {
     try {
       const r = await setVideoPinned(item.id, user.uid, pin);
       if (!r.ok) {
-        Alert.alert('Pin limit', `Aap maximum ${MAX_PINNED} videos pin kar sakte ho. Pehle kisi ek video ko unpin karo.`);
+        Alert.alert('Pin limit', `You can pin up to ${MAX_PINNED} videos. Unpin a video first.`);
         return;
       }
       setAllVideos((prev) =>
         prev.map((v) => (v.id === item.id ? { ...v, pinned: r.pinned, pinnedAt: r.pinnedAt } : v))
       );
     } catch (e) {
-      Alert.alert('Error', 'Pin nahi ho paya, dobara try karo.');
+      Alert.alert('Error', 'Could not pin, please try again.');
     }
   };
 
@@ -897,13 +897,13 @@ export default function App() {
     }
 
     if (ownerId && ownerId !== user.uid) {
-      Alert.alert('Not allowed', 'Aap sirf apni video delete kar sakte ho.');
+      Alert.alert('Not allowed', 'You can only delete your own videos.');
       return;
     }
 
     if (deletingRef.current) return;
 
-    Alert.alert('Delete Video', 'Kya aap ye video delete karna chahte ho?', [
+    Alert.alert('Delete Video', 'Do you want to delete this video?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -941,7 +941,7 @@ export default function App() {
             }, 80);
           } catch (e) {
             console.log('DELETE VIDEO ERROR =', e);
-            Alert.alert('Error', 'Video delete nahi ho paya.');
+            Alert.alert('Error', 'Could not delete the video.');
           } finally {
             deletingRef.current = false;
           }
@@ -1018,7 +1018,7 @@ export default function App() {
     } catch (e) {
       console.log('POST COMMENT ERROR =', e);
       setCommentText(text);
-      Alert.alert('Error', 'Comment post nahi ho paya.');
+      Alert.alert('Error', 'Could not post the comment.');
     }
   };
 
@@ -1050,7 +1050,7 @@ export default function App() {
       );
     } catch (e) {
       console.log('POST REPLY ERROR =', e);
-      Alert.alert('Error', 'Reply post nahi ho paya.');
+      Alert.alert('Error', 'Could not post the reply.');
     }
   };
 
@@ -1611,7 +1611,7 @@ export default function App() {
           ) : visibleLikes.length === 0 ? (
             <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
               <Ionicons name="heart-outline" size={42} color="#666" />
-              <Text style={styles.likesEmpty}>Abhi tak kisi ne like nahi kiya</Text>
+              <Text style={styles.likesEmpty}>No likes yet</Text>
             </View>
           ) : (
             <FlatList initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}

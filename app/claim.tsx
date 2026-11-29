@@ -91,7 +91,7 @@ export default function ClaimScreen() {
       await callApi('/reward/ad', { ads: amount === REWARD_2_ADS ? 2 : 1 });
       return true;
     } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Star add nahi ho paye. Dobara try karo.');
+      Alert.alert('Error', e?.message || 'Could not add stars. Please try again.');
       return false;
     }
   };
@@ -100,7 +100,7 @@ export default function ClaimScreen() {
   const claimOneAd = async () => {
     if (busy) return;
     if (!ADS_ENABLED) {
-      Alert.alert('Ads available nahi hain', 'Abhi ads available nahi hain. Thodi der baad try karo.');
+      Alert.alert('Ads not available', 'Ads are not available right now. Please try again later.');
       return;
     }
     setBusy('one');
@@ -109,12 +109,12 @@ export default function ClaimScreen() {
       const watched = await showRewardedAd();
 
       if (!watched) {
-        Alert.alert('Ad adhura raha', 'Reward ke liye ad poora dekhna hoga.');
+        Alert.alert('Ad not finished', 'You must watch the full ad to get the reward.');
         return;
       }
 
       const ok = await giveStars(REWARD_1_AD);
-      if (ok) Alert.alert('Mubarak ho! 🎉', `${REWARD_1_AD} star mil gaye.`);
+      if (ok) Alert.alert('Congratulations! 🎉', `You got ${REWARD_1_AD} stars.`);
     } finally {
       setBusy(null);
     }
@@ -124,7 +124,7 @@ export default function ClaimScreen() {
   const claimTwoAds = async () => {
     if (busy) return;
     if (!ADS_ENABLED) {
-      Alert.alert('Ads available nahi hain', 'Abhi ads available nahi hain. Thodi der baad try karo.');
+      Alert.alert('Ads not available', 'Ads are not available right now. Please try again later.');
       return;
     }
     setBusy('two');
@@ -133,20 +133,20 @@ export default function ClaimScreen() {
     try {
       const first = await showRewardedAd();
       if (!first) {
-        Alert.alert('Ad adhura raha', 'Reward ke liye dono ads poore dekhne honge.');
+        Alert.alert('Ad not finished', 'You must watch both ads fully to get the reward.');
         return;
       }
       setProgress(1);
 
       const second = await showRewardedAd();
       if (!second) {
-        Alert.alert('Ad adhura raha', 'Reward ke liye dono ads poore dekhne honge.');
+        Alert.alert('Ad not finished', 'You must watch both ads fully to get the reward.');
         return;
       }
       setProgress(2);
 
       const ok = await giveStars(REWARD_2_ADS);
-      if (ok) Alert.alert('Mubarak ho! 🎉', `${REWARD_2_ADS} star mil gaye.`);
+      if (ok) Alert.alert('Congratulations! 🎉', `You got ${REWARD_2_ADS} stars.`);
     } finally {
       setBusy(null);
       setProgress(0);
@@ -194,7 +194,7 @@ export default function ClaimScreen() {
 
             <View style={{ flex: 1, marginLeft: 14 }}>
               <Text style={styles.offerTitle}>Watch 1 Ad</Text>
-              <Text style={styles.offerSub}>Ek ad dekho, turant star pao</Text>
+              <Text style={styles.offerSub}>Watch one ad, get stars instantly</Text>
             </View>
 
             <View style={styles.rewardPill}>
@@ -232,8 +232,8 @@ export default function ClaimScreen() {
               <Text style={styles.offerTitle}>Watch 2 Ads</Text>
               <Text style={styles.offerSub}>
                 {busy === 'two'
-                  ? `Ad ${Math.min(progress + 1, 2)} / 2 chal raha hai...`
-                  : 'Do ads dekho, zyada star pao'}
+                  ? `Playing ad ${Math.min(progress + 1, 2)} / 2...`
+                  : 'Watch two ads, get more stars'}
               </Text>
             </View>
 
@@ -265,8 +265,8 @@ export default function ClaimScreen() {
 
         <Text style={styles.note}>
           {ADS_ENABLED
-            ? 'Star tabhi milenge jab ad poora dekha ho.'
-            : 'Ads abhi available nahi hain. Jaldi hi shuru honge.'}
+            ? 'You only get stars if you watch the full ad.'
+            : 'Ads are not available right now. They will start soon.'}
         </Text>
       </ScrollView>
     </SafeAreaView>

@@ -260,7 +260,7 @@ export default function TopKingStarPage() {
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#f1c40f" />
           }
-          ListEmptyComponent={<Text style={s.empty}>Is mahine abhi koi nahi</Text>}
+          ListEmptyComponent={<Text style={s.empty}>No one yet this month</Text>}
         />
       )}
     </SafeAreaView>

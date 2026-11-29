@@ -1,6 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useRef, memo } from 'react';
-import { View, Text, StyleSheet, Image, Platform, Animated, Easing, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, Platform, Animated, Easing, ActivityIndicator } from 'react-native';
+import Image from '../FastImage'; // SPEED: cached image
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image as ExpoImage } from 'expo-image';
 import { STABLE_AVATAR, PK_TIPS, width } from './constants';

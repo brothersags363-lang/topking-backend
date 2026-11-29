@@ -95,8 +95,8 @@ module.exports = function mountPayments({ app, db, admin, verifyUser, rateLimit 
       return res.json({ success: true, ...result });
     } catch (e) {
       const map = {
-        VIDEO_NOT_FOUND: [404, "Video nahi mila"],
-        SELF_GIFT: [400, "Apne video ko star nahi de sakte"],
+        VIDEO_NOT_FOUND: [404, "Video not found"],
+        SELF_GIFT: [400, "You can't give stars to your own video"],
         NO_STARS: [400, "Not enough Stars"],
       };
       if (map[e.message]) return res.status(map[e.message][0]).json({ success: false, error: map[e.message][1] });
@@ -119,7 +119,7 @@ module.exports = function mountPayments({ app, db, admin, verifyUser, rateLimit 
       if (!PACKAGE_PRICES.includes(amount))
         return res.status(400).json({ success: false, error: "Invalid package" });
       if (!/^[A-Z0-9]{8,30}$/.test(utr))
-        return res.status(400).json({ success: false, error: "Sahi Transaction ID / UTR daalo" });
+        return res.status(400).json({ success: false, error: "Enter a valid Transaction ID / UTR" });
 
       const pending = await db
         .collection("rechargeRequests")
@@ -128,7 +128,7 @@ module.exports = function mountPayments({ app, db, admin, verifyUser, rateLimit 
         .limit(6)
         .get();
       if (pending.size >= 5)
-        return res.status(429).json({ success: false, error: "Pehle wale pending requests approve hone do" });
+        return res.status(429).json({ success: false, error: "Wait for your earlier pending requests to be approved" });
 
       const uSnap = await db.collection("users").doc(uid).get();
       const u = uSnap.exists ? uSnap.data() : {};
@@ -148,7 +148,7 @@ module.exports = function mountPayments({ app, db, admin, verifyUser, rateLimit 
         });
       } catch (e) {
         if (e.code === 6 || /already exists/i.test(e.message))
-          return res.status(409).json({ success: false, error: "Ye UTR pehle hi use ho chuka hai" });
+          return res.status(409).json({ success: false, error: "This UTR has already been used" });
         throw e;
       }
 
@@ -173,7 +173,7 @@ module.exports = function mountPayments({ app, db, admin, verifyUser, rateLimit 
       const stars = Math.floor(Number(req.body && req.body.stars));
       if (!id) return res.status(400).json({ success: false, error: "id required" });
       if (!Number.isFinite(stars) || stars < 1 || stars > 10000000)
-        return res.status(400).json({ success: false, error: "Stars sahi number hona chahiye" });
+        return res.status(400).json({ success: false, error: "Stars must be a valid number" });
 
       const reqRef = db.collection("rechargeRequests").doc(id);
 
@@ -211,8 +211,8 @@ module.exports = function mountPayments({ app, db, admin, verifyUser, rateLimit 
 
       return res.json({ success: true, ...out });
     } catch (e) {
-      if (e.message === "NOT_FOUND") return res.status(404).json({ success: false, error: "Request nahi mili" });
-      if (e.message === "DONE") return res.status(409).json({ success: false, error: "Ye request pehle hi process ho chuki hai" });
+      if (e.message === "NOT_FOUND") return res.status(404).json({ success: false, error: "Request not found" });
+      if (e.message === "DONE") return res.status(409).json({ success: false, error: "This request has already been processed" });
       console.error("APPROVE RECHARGE ERROR:", e);
       return res.status(500).json({ success: false, error: "Server error" });
     }
@@ -242,7 +242,7 @@ module.exports = function mountPayments({ app, db, admin, verifyUser, rateLimit 
       });
       return res.json({ success: true });
     } catch (e) {
-      if (e.message === "NOT_FOUND") return res.status(404).json({ success: false, error: "Request nahi mili" });
+      if (e.message === "NOT_FOUND") return res.status(404).json({ success: false, error: "Request not found" });
       if (e.message === "DONE") return res.status(409).json({ success: false, error: "Already processed" });
       console.error("REJECT RECHARGE ERROR:", e);
       return res.status(500).json({ success: false, error: "Server error" });

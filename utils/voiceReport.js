@@ -8,11 +8,11 @@ export async function reportVoiceAbuse(roomId, targetUid) {
   try {
     const r = await callApi("/moderation/voice-report", { roomId, targetUid });
     if (r && r.banned) {
-      Alert.alert("Action liya gaya", "Is user par 3 din ke liye live ban laga diya gaya hai.");
+      Alert.alert("Action taken", "This user has been banned from live for 3 days.");
     } else {
-      Alert.alert("Report mil gayi", "Dhanyavaad. Jaise hi kuch aur log bhi report karenge, user par action liya jayega.");
+      Alert.alert("Report received", "Thank you. Action will be taken once a few more people report this user.");
     }
   } catch (e) {
-    Alert.alert("Report", (e && e.message) || "Report nahi bhej paye. Dobara try karo.");
+    Alert.alert("Report", (e && e.message) || "Could not send the report. Please try again.");
   }
 }

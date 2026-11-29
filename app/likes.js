@@ -171,7 +171,7 @@ export default function LikesScreen() {
       ) : videos.length === 0 ? (
         <View style={styles.center}>
           <Ionicons name="heart-outline" size={40} color="#555" />
-          <Text style={styles.empty}>Abhi koi liked video nahi</Text>
+          <Text style={styles.empty}>No liked videos yet</Text>
         </View>
       ) : (
         <FlatList

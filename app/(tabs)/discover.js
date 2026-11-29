@@ -122,7 +122,7 @@ export default function DiscoverScreen() {
       loading ? (
         <ActivityIndicator size="large" color="#FFEB00" style={{ marginTop: 60 }} />
       ) : (
-        <Text style={styles.empty}>Abhi koi video nahi mila</Text>
+        <Text style={styles.empty}>No videos found yet</Text>
       ),
     [loading]
   );

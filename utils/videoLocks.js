@@ -61,8 +61,8 @@ export async function checkVideoAction(ownerUid, kind) {
       ok: false,
       message:
         kind === "share"
-          ? "Is video ka share band hai."
-          : "Is video par comments band hain.",
+          ? "Sharing is turned off for this video."
+          : "Comments are turned off for this video.",
     };
   }
   return { ok: true };

@@ -63,8 +63,8 @@ export default function StarGrants() {
         console.log("starGrants error", e?.code, e?.message);
         setErr(
           e?.code === "permission-denied"
-            ? "Permission nahi mili. Firestore Rules me admin ko starGrants read ki permission do."
-            : "Record load nahi hua, dobara try karo"
+            ? "Permission denied. In Firestore Rules, give the admin read permission for starGrants."
+            : "Could not load records, please try again"
         );
         setRows([]);
       }
@@ -149,7 +149,7 @@ export default function StarGrants() {
         <Ionicons name="search" size={20} color="#aaa" />
         <TextInput
           style={styles.searchInput}
-          placeholder="User ya admin ka naam..."
+          placeholder="User or admin name..."
           placeholderTextColor="#777"
           value={search}
           onChangeText={setSearch}
@@ -166,7 +166,7 @@ export default function StarGrants() {
       <View style={styles.sumRow}>
         <View style={styles.sumBox}>
           <Text style={styles.sumVal}>{num(totals.times)}</Text>
-          <Text style={styles.sumLbl}>Baar diya</Text>
+          <Text style={styles.sumLbl}>times given</Text>
         </View>
         <View style={styles.sumBox}>
           <Text style={styles.sumVal}>⭐ {num(totals.stars)}</Text>
@@ -174,7 +174,7 @@ export default function StarGrants() {
         </View>
         <View style={styles.sumBox}>
           <Text style={styles.sumVal}>₹{num(totals.amount)}</Text>
-          <Text style={styles.sumLbl}>Total Rupiya</Text>
+          <Text style={styles.sumLbl}>Total Rupees</Text>
         </View>
       </View>
 
@@ -203,7 +203,7 @@ export default function StarGrants() {
           data={tab === "history" ? filtered : byUser}
           keyExtractor={(i) => i.id || String(i.key)}
           ListEmptyComponent={
-            <Text style={styles.empty}>{err || "Abhi tak koi record nahi"}</Text>
+            <Text style={styles.empty}>{err || "No records yet"}</Text>
           }
           renderItem={({ item }) =>
             tab === "history" ? (
@@ -239,10 +239,10 @@ export default function StarGrants() {
                   <Text style={styles.stars}>⭐ {num(item.stars)}</Text>
                 </View>
                 <Text style={styles.sub}>
-                  {item.times} baar mile{item.amount ? `   ₹${num(item.amount)}` : ""}
+                  {item.times} times received{item.amount ? `   ₹${num(item.amount)}` : ""}
                 </Text>
                 <Text style={styles.sub}>
-                  Aakhri baar: {fmtDate(item.last)} {fmtTime(item.last)}
+                  Last time: {fmtDate(item.last)} {fmtTime(item.last)}
                 </Text>
               </TouchableOpacity>
             )

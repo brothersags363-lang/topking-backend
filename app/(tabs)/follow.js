@@ -127,7 +127,7 @@ export default function FollowScreen() {
         <ActivityIndicator size="large" color="#FFEB00" style={{ marginTop: 60 }} />
       ) : (
         <Text style={styles.empty}>
-          {uid ? 'Jin ko aap follow karte ho unke videos yahan dikhenge' : 'Follow dekhne ke liye login karo'}
+          {uid ? 'Videos from people you follow will appear here' : 'Log in to see who you follow'}
         </Text>
       ),
     [loading, uid]

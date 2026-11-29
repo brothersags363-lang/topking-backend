@@ -65,13 +65,8 @@ const RoleTag = ({ role }) => {
   );
 };
 
-// SVIP user ka message bubble halka rangeen (Tiki jaisa)
-const bubbleTint = (level) => {
-  const n = svipForLevel(level);
-  if (!n) return null;
-  const c = svipOf(n).chip[0];
-  return { backgroundColor: c + '73', borderWidth: 1, borderColor: c + 'CC' };
-};
+// Tiki jaisa: SVIP ho ya na ho, sabka bubble ek hi saada grey (SVIP sirf badge se dikhta hai)
+const bubbleTint = () => null;
 
 // ---------- ek chat row: join / gift / message ----------
 // onUser(chat)  -> naam par tap (profile)
@@ -151,14 +146,14 @@ const st = StyleSheet.create({
   bubble: {
     alignSelf: 'flex-start',
     maxWidth: '96%',
-    backgroundColor: 'rgba(0,0,0,0.32)',
-    borderRadius: 12,
+    backgroundColor: 'rgba(40,40,48,0.55)', // Tiki jaisa halka grey
+    borderRadius: 14,
     paddingHorizontal: 10,
     paddingVertical: 5,
     marginVertical: 2,
   },
   line: { fontSize: 14, lineHeight: 21, color: '#fff' },
-  name: { color: '#D2CFDC', fontSize: 14, fontWeight: '600' },
+  name: { color: '#E2D9F3', fontSize: 14, fontWeight: '600' }, // halka lavender naam (Tiki)
   sys: { color: '#fff', fontSize: 14 },
   msg: { color: '#fff', fontSize: 14 },
   giftName: { color: '#00FFFF', fontWeight: '700', fontSize: 14 },

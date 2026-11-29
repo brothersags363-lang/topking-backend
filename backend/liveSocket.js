@@ -25,6 +25,9 @@ const MAX_ROOMS_PER_SOCKET = 3;   // main room + PK opponent ke liye jagah
 const MAX_LIKES_PER_EVENT = 30;
 const LIKE_BURST = 80;            // ek socket ke liye bucket
 const LIKE_REFILL_PER_SEC = 30;
+// EK ID = EK LIVE: socket toota (app kill / net gaya) aur itne time me wapas na aaya
+// to audience list se naam hata do. Wapas aane par app khud presence dobara likh deti hai.
+const GONE_GRACE_MS = 2 * 60 * 1000;
 
 // ---------------------------------------------------------------------
 // Room ginti (pure logic: socket.io ke bina test ho sakta hai)
@@ -126,6 +129,22 @@ class RoomRegistry {
   ids() {
     return [...this.rooms.keys()];
   }
+
+  // EK ID = EK LIVE: ye user (viewer ke roop me) kin-kin rooms me hai -> [{ roomId, sockets:[...] }]
+  viewerRoomsOf(uid) {
+    const out = [];
+    this.rooms.forEach((r, roomId) => {
+      const set = r.viewers.get(uid);
+      if (set && set.size) out.push({ roomId, sockets: [...set] });
+    });
+    return out;
+  }
+
+  hasViewer(roomId, uid) {
+    const r = this.rooms.get(roomId);
+    const set = r && r.viewers.get(uid);
+    return !!(set && set.size);
+  }
 }
 
 // ---------------------------------------------------------------------
@@ -179,8 +198,64 @@ function register({ server, admin, db }) {
     }
   });
 
+  // ---- EK ID = EK LIVE helpers ----
+  // Firestore se us room ki meri presence (audience doc) + video guest seat hatao.
+  // Host ka room kabhi nahi chhuta. Room doc na ho to kuch nahi.
+  async function removeFromRoomDocs(roomId, uid) {
+    try {
+      await db.collection("rooms").doc(roomId).collection("audience").doc(uid).delete();
+    } catch (_) {}
+    try {
+      const ref = db.collection("rooms").doc(roomId);
+      const snap = await ref.get();
+      if (!snap.exists) return;
+      const d = snap.data() || {};
+      if (d.hostId === uid || roomId === uid) return;
+      if (d.guests && d.guests[uid]) {
+        await ref.update({ ["guests." + uid]: FieldValue.delete() });
+      }
+    } catch (_) {}
+  }
+
+  const goneTimers = new Map(); // "uid|roomId" -> timeout
+  const cancelGone = (uid, roomId) => {
+    const k = uid + "|" + roomId;
+    const t = goneTimers.get(k);
+    if (t) { clearTimeout(t); goneTimers.delete(k); }
+  };
+  const scheduleGone = (uid, roomId) => {
+    cancelGone(uid, roomId);
+    const k = uid + "|" + roomId;
+    const t = setTimeout(() => {
+      goneTimers.delete(k);
+      if (reg.hasViewer(roomId, uid)) return; // wapas aa gaya
+      removeFromRoomDocs(roomId, uid);
+    }, GONE_GRACE_MS);
+    if (t.unref) t.unref();
+    goneTimers.set(k, t);
+  };
+
+  // Viewer naye room me aaya -> baaki sab rooms (doosre phone / purani screen) se hatao
+  function moveViewer(uid, toRoomId) {
+    reg.viewerRoomsOf(uid).forEach(({ roomId, sockets }) => {
+      if (roomId === toRoomId) return;
+      sockets.forEach((sid) => {
+        const s = io.sockets.sockets.get(sid);
+        if (s) {
+          try { s.leave("r:" + roomId); } catch (_) {}
+          try { s.data.rooms.delete(roomId); s.data.hostRooms && s.data.hostRooms.delete(roomId); } catch (_) {}
+          try { s.emit("moved", { from: roomId, to: toRoomId }); } catch (_) {}
+        }
+        reg.leave(roomId, uid, sid);
+      });
+      cancelGone(uid, roomId);
+      removeFromRoomDocs(roomId, uid);
+    });
+  }
+
   io.on("connection", (socket) => {
     const uid = socket.data.uid;
+    socket.data.hostRooms = new Set();
 
     socket.on("join", (msg, ack) => {
       try {
@@ -189,9 +264,13 @@ function register({ server, admin, db }) {
         if (!socket.data.rooms.has(roomId) && socket.data.rooms.size >= MAX_ROOMS_PER_SOCKET) {
           return ack && ack({ ok: false, error: "too-many-rooms" });
         }
+        const isHost = !!(msg && msg.host);
+        if (!isHost) moveViewer(uid, roomId); // EK ID = EK LIVE
+        cancelGone(uid, roomId);
         socket.join("r:" + roomId);
         socket.data.rooms.add(roomId);
-        const n = reg.join(roomId, uid, !!(msg && msg.host), socket.id);
+        if (isHost) socket.data.hostRooms.add(roomId);
+        const n = reg.join(roomId, uid, isHost, socket.id);
         if (ack) ack({ ok: true, viewers: n });
       } catch (_) {
         if (ack) ack({ ok: false });
@@ -204,6 +283,7 @@ function register({ server, admin, db }) {
         if (typeof roomId !== "string" || !socket.data.rooms.has(roomId)) return;
         socket.leave("r:" + roomId);
         socket.data.rooms.delete(roomId);
+        socket.data.hostRooms.delete(roomId);
         reg.leave(roomId, uid, socket.id);
       } catch (_) {}
     });
@@ -224,8 +304,13 @@ function register({ server, admin, db }) {
 
     socket.on("disconnect", () => {
       try {
-        socket.data.rooms.forEach((roomId) => reg.leave(roomId, uid, socket.id));
+        socket.data.rooms.forEach((roomId) => {
+          reg.leave(roomId, uid, socket.id);
+          // viewer ka socket bina "leave" ke toota (app kill / net) -> thodi der baad naam hatao
+          if (!socket.data.hostRooms.has(roomId) && !reg.hasViewer(roomId, uid)) scheduleGone(uid, roomId);
+        });
         socket.data.rooms.clear();
+        socket.data.hostRooms.clear();
       } catch (_) {}
     });
   });

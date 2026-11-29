@@ -30,7 +30,7 @@ const inAgency = (u) =>
 
 // Is user ki final Live state: { on, label, color }
 const liveState = (u) => {
-  if (u.liveAccess === "granted") return { on: true, label: "LIVE: ON (Admin ne diya)", color: "#2ecc71" };
+  if (u.liveAccess === "granted") return { on: true, label: "LIVE: ON (given by Admin)", color: "#2ecc71" };
   if (u.liveAccess === "revoked") return { on: false, label: "LIVE: OFF (Admin ne roka)", color: "#e74c3c" };
   const on = isVerified(u) && inAgency(u);
   return {
@@ -69,7 +69,7 @@ export default function AdminLiveAccess() {
       setResults(Array.from(found.values()));
     } catch (e) {
       console.log(e);
-      Alert.alert("Error", "Search nahi ho paya, dobara try karo");
+      Alert.alert("Error", "Search failed, please try again");
     } finally {
       setSearching(false);
       setSearched(true);
@@ -81,10 +81,10 @@ export default function AdminLiveAccess() {
     const name = user.username || "user";
     const msg =
       mode === "grant"
-        ? `${name} ko Live dena hai?\n(Verify / agency / mobile rule ke bina bhi Live kar payega)`
+        ? `Give Live access to ${name}?\n(They can go Live even without verify / agency / mobile rules)`
         : mode === "revoke"
-        ? `${name} se Live chheen lena hai?\n(Verified + agency hone par bhi Live nahi kar payega)`
-        : `${name} ko wapas Auto rule par daalna hai?\n(Verified + agency wala normal rule)`;
+        ? `Take Live access away from ${name}?\n(They can't go Live even if verified + in an agency)`
+        : `Put ${name} back on the Auto rule?\n(Normal rule: verified + agency)`;
 
     Alert.alert("Live Access", msg, [
       { text: "Cancel", style: "cancel" },
@@ -127,7 +127,7 @@ export default function AdminLiveAccess() {
         <Ionicons name="search" size={20} color="#aaa" />
         <TextInput
           style={styles.searchInput}
-          placeholder="User ka username likho..."
+          placeholder="Enter the user's username..."
           placeholderTextColor="#777"
           value={search}
           onChangeText={setSearch}
@@ -149,7 +149,7 @@ export default function AdminLiveAccess() {
           keyExtractor={(i) => i.id}
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
-            searched ? <Text style={styles.empty}>Koi user nahi mila</Text> : null
+            searched ? <Text style={styles.empty}>No user found</Text> : null
           }
           renderItem={({ item }) => {
             const st = liveState(item);
@@ -165,8 +165,8 @@ export default function AdminLiveAccess() {
                     </Text>
                     <Text style={[styles.state, { color: st.color }]}>{st.label}</Text>
                     <Text style={styles.meta}>
-                      Verified: {isVerified(item) ? "Haan" : "Nahi"}  |  Agency:{" "}
-                      {inAgency(item) ? "Haan" : "Nahi"}
+                      Verified: {isVerified(item) ? "Yes" : "No"}  |  Agency:{" "}
+                      {inAgency(item) ? "Yes" : "No"}
                     </Text>
                   </View>
                 </View>

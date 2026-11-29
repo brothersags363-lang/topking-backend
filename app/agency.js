@@ -23,6 +23,7 @@ import { useRouter } from "../utils/safeRouter";
 import useIsAdmin from "./useIsAdmin";
 import useIsOfficial from "./useIsOfficial";
 import { callApi } from "../utils/api";
+import { agencyFrameRecheck, refreshAdminFrameMap } from "../components/adminFrames";
 
 import {
 doc,
@@ -583,7 +584,7 @@ const saveAgencyChanges = async () => {
         logoUrl = await uploadImage(newLogo, "agency");
       } catch (err) {
         console.log("AGENCY LOGO UPLOAD ERROR =", err);
-        Alert.alert("Upload Failed", err?.message || "Agency photo upload nahi ho paya.");
+        Alert.alert("Upload Failed", err?.message || "Could not upload the agency photo.");
         return;
       }
     }
@@ -608,7 +609,7 @@ const saveAgencyChanges = async () => {
     Alert.alert("Success", "Agency details successfully updated.");
   } catch (e) {
     console.log("AGENCY SAVE ERROR =", e);
-    Alert.alert("Error", e?.message || "Agency update nahi ho saki.");
+    Alert.alert("Error", e?.message || "Could not update the agency.");
   }
 };
 
@@ -627,7 +628,7 @@ const loadRequests = async (agencyId) => {
     const res = await callApi("/agency/join-requests", { agencyId });
 
     if (res && res.success === false) {
-      throw new Error(res.error || "Requests load nahi hui");
+      throw new Error(res.error || "Could not load requests");
     }
 
     setRequests((res && res.requests) || []);
@@ -658,7 +659,7 @@ const respondRequest = async (request, accept) => {
     });
 
     if (res && res.success === false) {
-      throw new Error(res.error || "Request handle nahi ho saki");
+      throw new Error(res.error || "Could not process the request");
     }
 
     setRequests((prev) => prev.filter((r) => r.id !== request.id));
@@ -669,12 +670,13 @@ const respondRequest = async (request, accept) => {
         totalMembers: (prev?.totalMembers || 0) + 1,
       }));
       loadHosts(agency.id);
-      Alert.alert("Joined", `${request.username} ab aapki agency me join ho gaya.`);
+      refreshAdminFrameMap(true); // server ne ginti kar li -> agency frame turant dikhe
+      Alert.alert("Joined", `${request.username} has joined your agency.`);
     }
 
   } catch (e) {
 
-    Alert.alert("Error", e?.message || "Kuch gadbad ho gayi");
+    Alert.alert("Error", e?.message || "Something went wrong");
     // list refresh: ho sakta hai request pehle hi handle ho chuki ho
     loadRequests(agency.id);
 
@@ -722,6 +724,9 @@ const removeHost = useCallback(async (host) => {
         totalMembers:increment(-1),
       }
     );
+
+    // host kam hua -> 10 se niche ho to agency frame hat jaye
+    agencyFrameRecheck(agency.id);
 
     loadAgency();
     loadHosts(agency.id);
@@ -971,7 +976,7 @@ Agency Hosts
 
 {hosts.length === 0 ? (
   <Text style={{ color: "#888", fontSize: 13, marginTop: 4 }}>
-    Abhi koi host nahi hai. "Add Host" se naya host jodein.
+    No hosts yet. Add a new host with "Add Host".
   </Text>
 ) : (
   // PERF FIX: pehle yahan FlatList (scrollEnabled=false) tha, jo bahar
@@ -1009,7 +1014,7 @@ onRequestClose={() => setRequestsVisible(false)}
 {requestsLoading && requests.length === 0 ? (
   <ActivityIndicator size="small" color="#FFD700" style={{ marginVertical: 20 }} />
 ) : requests.length === 0 ? (
-  <Text style={styles.noRequestsText}>Abhi koi pending request nahi hai.</Text>
+  <Text style={styles.noRequestsText}>No pending requests.</Text>
 ) : (
   <ScrollView style={{ marginTop: 10 }}>
     {requests.map((r) => (
@@ -1057,7 +1062,7 @@ onRequestClose={() => setEditVisible(false)}
   </View>
   <View style={{ flex: 1 }}>
     <Text style={styles.popupTitle}>Edit Agency</Text>
-    <Text style={styles.popupSubTitle}>Name ya photo change karein</Text>
+    <Text style={styles.popupSubTitle}>Change name or photo</Text>
   </View>
 </View>
 
@@ -1094,7 +1099,7 @@ onRequestClose={() => setEditVisible(false)}
       {newLogo ? "New photo selected" : "Change Agency Photo"}
     </Text>
     <Text style={styles.photoPickerHint}>
-      Photo select karne ke liye yahan tap karein
+      Tap here to select a photo
     </Text>
   </View>
 
@@ -1104,7 +1109,7 @@ onRequestClose={() => setEditVisible(false)}
 <View style={styles.saveHint}>
   <Ionicons name="cloud-upload-outline" size={18} color="#FFD700" />
   <Text style={styles.saveHintText}>
-    Save Changes dabane par photo Firebase me save hogi aur refresh/app reopen ke baad bhi rahegi.
+    Tap Save Changes to save the photo. It will stay after refresh or reopening the app.
   </Text>
 </View>
 

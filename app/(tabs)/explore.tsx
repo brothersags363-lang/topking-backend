@@ -972,7 +972,7 @@ const RankCard = memo(function RankCard({
       </View>
 
       {rows.length === 0 ? (
-        <Text style={styles.kingEmpty}>Is mahine abhi koi nahi</Text>
+        <Text style={styles.kingEmpty}>No one yet this month</Text>
       ) : (
         rows.map((r, i) => (
           <TouchableOpacity

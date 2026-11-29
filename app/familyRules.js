@@ -23,12 +23,12 @@ export default function FamilyRules() {
 
   const start = async () => {
     const uid = auth.currentUser?.uid;
-    if (!uid) return Alert.alert("Login", "Pehle login karo");
+    if (!uid) return Alert.alert("Login", "Please log in first");
     setBusy(true);
     try {
       const u = (await getDoc(doc(db, "users", uid))).data() || {};
-      if (!canCreateFamily(u)) return Alert.alert("Eligible nahi", "Family sirf Grey V creators bana sakte hain. Pehle Grey V tick lo.");
-      if (u.familyId) return Alert.alert("Pehle se family me ho", "Nayi family banane ke liye pehle apni family chhodo.");
+      if (!canCreateFamily(u)) return Alert.alert("Not eligible", "Only Grey V creators can create a family. Get the Grey V tick first.");
+      if (u.familyId) return Alert.alert("Already in a family", "Leave your current family to create a new one.");
       // ye check fail ho (jaise rules na ho) to bhi form khulne do; submit par dobara check hota hai
       let pending = false;
       try {
@@ -36,10 +36,10 @@ export default function FamilyRules() {
         pending = mine.docs.some((d) => d.data().status === "pending");
       } catch (e) { console.log("family check:", e?.code || e?.message); }
       if (pending)
-        return Alert.alert("Request pending", `Aapki family ka review chal raha hai (${REVIEW_HOURS} ghante).`);
+        return Alert.alert("Request pending", `Your family is under review (${REVIEW_HOURS} hours).`);
       router.push("/buildFamily");
     } catch (e) {
-      Alert.alert("Error", (e?.code || e?.message || "Dobara try karo") + "");
+      Alert.alert("Error", (e?.code || e?.message || "Please try again") + "");
     } finally { setBusy(false); }
   };
 
@@ -52,19 +52,19 @@ export default function FamilyRules() {
         <Text style={s.title}>Rules</Text>
       </View>
       <ScrollView contentContainerStyle={{ padding: 18, paddingBottom: 120 + insets.bottom }}>
-        <Section title="Family Guild Leader kyun banein?" lines={["Exclusive privileges", "Zyada rewards", "Apni khud ki team banao"]} />
-        <Section title="Kaun ban sakta hai?" lines={["Sirf Grey V creators (5 videos x 3000+ views ke baad Grey V milta hai)"]} />
-        <Section title="Family banane ka process" lines={[
-          "Family ka logo, naam, slogan aur contact (WhatsApp/email) bharo",
-          `Request admin ke paas jayegi — review me ${REVIEW_HOURS} ghante lag sakte hain`,
-          "Approve hote hi family ranking me dikhne lagegi aur log join kar sakenge",
-          "Reject hone par reason dikhega, aap nayi request bhej sakte ho",
+        <Section title="Why become a Family Guild Leader?" lines={["Exclusive privileges", "More rewards", "Build your own team"]} />
+        <Section title="Who can create one?" lines={["Only Grey V creators (Grey V is given after 5 videos with 3000+ views)"]} />
+        <Section title="How to create a family" lines={[
+          "Fill in the family logo, name, slogan and contact (WhatsApp/email)",
+          `The request goes to the admin — the review may take ${REVIEW_HOURS} hours`,
+          "Once approved, the family appears in the ranking and people can join",
+          "If rejected, you'll see the reason and can send a new request",
         ]} />
         <Section title="Ranking" lines={[
           "Family Points = Team stars received + Meetup points + Mission points",
           "Top 50 families ko tiered rewards milenge",
         ]} />
-        <Section title="Dhyan rakho" lines={["Fake/copy naam ya galat logo allow nahi hai", "Ek user ek hi family me reh sakta hai"]} />
+        <Section title="Dhyan rakho" lines={["Fake/copied names or wrong logos are not allowed", "A user can be in only one family"]} />
       </ScrollView>
       <View style={[s.footer, { paddingBottom: 14 + insets.bottom }]}>
         <TouchableOpacity style={s.cta} onPress={start} disabled={busy}>

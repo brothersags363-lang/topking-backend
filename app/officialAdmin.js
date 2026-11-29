@@ -41,7 +41,7 @@ export default function OfficialAdmin() {
       const res = await callApi("/admin/list-officials", {});
       setOfficials(res.officials || []);
     } catch (e) {
-      Alert.alert("Error", e.message || "Official list load nahi hui");
+      Alert.alert("Error", e.message || "Could not load the Official list");
     } finally {
       setLoading(false);
     }
@@ -54,7 +54,7 @@ export default function OfficialAdmin() {
   const addOfficial = async () => {
     const name = username.trim().replace(/^@/, "");
     if (!name) {
-      Alert.alert("Username daalo");
+      Alert.alert("Enter a username");
       return;
     }
     if (busy) return;
@@ -62,17 +62,17 @@ export default function OfficialAdmin() {
     try {
       await callApi("/admin/add-official", { username: name });
       setUsername("");
-      Alert.alert("Done", "Official ban gaya. Usko Settings me Official option dikhega.");
+      Alert.alert("Done", "Official added. They will see the Official option in Settings.");
       load();
     } catch (e) {
-      Alert.alert("Error", e.message || "Official add nahi hua");
+      Alert.alert("Error", e.message || "Could not add Official");
     } finally {
       setBusy(false);
     }
   };
 
   const removeOfficial = (item) =>
-    Alert.alert("Official hatao?", `${item.username} ka Official access band ho jayega.`, [
+    Alert.alert("Remove Official?", `${item.username}'s Official access will be removed.`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Remove",
@@ -82,7 +82,7 @@ export default function OfficialAdmin() {
             await callApi("/admin/remove-official", { uid: item.uid });
             load();
           } catch (e) {
-            Alert.alert("Error", e.message || "Remove nahi hua");
+            Alert.alert("Error", e.message || "Could not remove");
           }
         },
       },
@@ -102,13 +102,12 @@ export default function OfficialAdmin() {
     <View style={styles.container}>
       <Text style={styles.title}>Official</Text>
       <Text style={styles.hint}>
-        Official BD add kar sakta hai, agency de sakta hai, ID ban kar sakta hai, aur live entry /
-        live start band kar sakta hai.
+        An Official can add BDs, give agencies, ban IDs, and block live entry / live start.
       </Text>
 
       <View style={styles.addRow}>
         <TextInput
-          placeholder="User ka username"
+          placeholder="User's username"
           placeholderTextColor="#777"
           value={username}
           onChangeText={setUsername}
@@ -130,7 +129,7 @@ export default function OfficialAdmin() {
         <FlatList initialNumToRender={8} maxToRenderPerBatch={8} windowSize={7}
           data={officials}
           keyExtractor={(i) => i.uid}
-          ListEmptyComponent={<Text style={styles.empty}>Abhi koi Official nahi hai</Text>}
+          ListEmptyComponent={<Text style={styles.empty}>No Officials yet</Text>}
           renderItem={({ item }) => (
             <View style={styles.card}>
               <Image source={{ uri: item.profileImg || PLACEHOLDER }} style={styles.avatar} />

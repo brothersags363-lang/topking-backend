@@ -31,6 +31,8 @@ function useUserLite(uid, fallback) {
     username: (u && u.username) || fallback?.username || "",
     name: (u && u.name) || fallback?.name || "",
     verified: u ? !!u.verified : !!fallback?.verified,
+    // GREY V FIX: rang bhi chahiye, warna UserTick har tick ko safed (white) dikhata tha
+    verifiedColor: (u && u.verifiedColor) || fallback?.verifiedColor || "",
   };
 }
 
@@ -94,7 +96,7 @@ function MemberRow({ item, myUid, onOpen, onKick, canKick }) {
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: "row", alignItems: "center" }}>
           <Text style={s.mName} numberOfLines={1}>{info.username || info.name}</Text>
-          <UserTick uid={item.uid} verified={!!info.verified} size={15} />
+          <UserTick uid={item.uid} verified={!!info.verified} verifiedColor={info.verifiedColor} size={15} />
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", marginTop: 3 }}>
           <Text style={s.mPts}>🔥 {item.points || 0}</Text>
@@ -182,8 +184,8 @@ export default function FamilyDetail() {
   }, [isLeader, fam?.status, fid]);
 
   const apply = async () => {
-    if (me.familyId) return Alert.alert("Pehle se family me ho", "Ek user ek hi family me reh sakta hai.");
-    if ((fam.memberCount || 0) >= MAX_MEMBERS) return Alert.alert("Family full", "Is family me jagah nahi hai.");
+    if (me.familyId) return Alert.alert("Already in a family", "A user can be in only one family.");
+    if ((fam.memberCount || 0) >= MAX_MEMBERS) return Alert.alert("Family full", "This family is full.");
     setBusy(true);
     try {
       await setDoc(doc(db, "familyRequests", `${fid}_${uid}`), {
@@ -212,7 +214,7 @@ export default function FamilyDetail() {
 
   const reject = async (r) => { try { await updateDoc(doc(db, "familyRequests", r.id), { status: "rejected" }); } catch (e) {} };
 
-  const kick = (m) => Alert.alert("Remove member?", `@${m.username || m.name} ko family se hataye?`, [
+  const kick = (m) => Alert.alert("Remove member?", `Remove @${m.username || m.name} from the family?`, [
     { text: "Cancel", style: "cancel" },
     { text: "Remove", style: "destructive", onPress: async () => {
       try {
@@ -225,7 +227,7 @@ export default function FamilyDetail() {
     } },
   ]);
 
-  const leave = () => Alert.alert("Family chhodni hai?", "Aap is family se bahar ho jaoge.", [
+  const leave = () => Alert.alert("Leave the family?", "You will leave this family.", [
     { text: "Cancel", style: "cancel" },
     { text: "Leave", style: "destructive", onPress: async () => {
       try {
@@ -242,7 +244,7 @@ export default function FamilyDetail() {
   ]);
 
   if (fam === undefined) return <View style={s.center}><ActivityIndicator color={Y} /></View>;
-  if (fam === null) return <View style={s.center}><Text style={{ color: "#aaa" }}>Family nahi mili</Text></View>;
+  if (fam === null) return <View style={s.center}><Text style={{ color: "#aaa" }}>Family not found</Text></View>;
 
   const leader = members.find((m) => m.role === "leader");
   const others = members
@@ -256,17 +258,17 @@ export default function FamilyDetail() {
       {fam.status === "pending" && (
         <View style={s.banner}>
           <Ionicons name="time-outline" size={20} color={Y} />
-          <Text style={s.bannerT}>Review chal raha hai (72 ghante) · {remainingText(toMs(fam.reviewDeadline))}</Text>
+          <Text style={s.bannerT}>Under review (72 hours) · {remainingText(toMs(fam.reviewDeadline))}</Text>
         </View>
       )}
       {fam.status === "rejected" && (
         <View style={[s.banner, { backgroundColor: "#3a1515" }]}>
-          <Text style={[s.bannerT, { color: "#ff8a8a" }]}>Request reject hui. {fam.rejectReason ? `Reason: ${fam.rejectReason}` : ""}</Text>
+          <Text style={[s.bannerT, { color: "#ff8a8a" }]}>Request rejected. {fam.rejectReason ? `Reason: ${fam.rejectReason}` : ""}</Text>
         </View>
       )}
       {fam.status === "disabled" && (
         <View style={[s.banner, { backgroundColor: "#3a1515" }]}>
-          <Text style={[s.bannerT, { color: "#ff8a8a" }]}>Ye family admin ne band kar di hai.</Text>
+          <Text style={[s.bannerT, { color: "#ff8a8a" }]}>This family has been closed by the admin.</Text>
         </View>
       )}
       {isLeader && requests.length > 0 && (

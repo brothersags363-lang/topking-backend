@@ -204,8 +204,8 @@ const TeenPattiGame = ({ db, uid, roomId, stars = 0, bottom = 0, onClose }) => {
     const cur = betsRef.current;
     const total = cur.A + cur.B + cur.C;
     const c = chipRef.current;
-    if (total + c > MAX_BET_PER_ROUND) { setMsg('Ek round ki maximum bet 10,000 Stars hai ⭐'); return; }
-    if (balRef.current - total < c) { setMsg('Stars kam hain ⭐'); return; }
+    if (total + c > MAX_BET_PER_ROUND) { setMsg('The maximum bet per round is 10,000 Stars ⭐'); return; }
+    if (balRef.current - total < c) { setMsg('Not enough Stars ⭐'); return; }
     setMsg('');
     setBets((b) => ({ ...b, [slot]: b[slot] + c }));
   }, []);
@@ -300,25 +300,25 @@ const TeenPattiGame = ({ db, uid, roomId, stars = 0, bottom = 0, onClose }) => {
       {/* result / message */}
       <View style={st.msgRow}>
         {failed ? (
-          <Text style={[st.msgTxt, { color: '#c0282d' }]}>{msg || 'Result nahi mila. Stars change nahi hue.'}</Text>
+          <Text style={[st.msgTxt, { color: '#c0282d' }]}>{msg || 'Result not received. Your Stars were not changed.'}</Text>
         ) : phase === 'deal' && !outcome ? (
-          <Text style={st.msgTxt}>Cards baant rahe hain… 🃏</Text>
+          <Text style={st.msgTxt}>Dealing cards… 🃏</Text>
         ) : phase === 'reveal' && !outcome ? (
-          <Text style={st.msgTxt}>Result aa raha hai…</Text>
+          <Text style={st.msgTxt}>Getting the result…</Text>
         ) : revealed ? (
           outcome.spent === 0 ? (
             <Text style={st.msgTxt}>🏆 Winner: {outcome.winner} — {outcome.round.ev[outcome.winner].name}</Text>
           ) : net > 0 ? (
-            <Text style={[st.msgTxt, { color: '#0a7a37' }]}>🎉 {outcome.winner} jeeta ({outcome.round.ev[outcome.winner].name}) +{fmt(net)} ⭐</Text>
+            <Text style={[st.msgTxt, { color: '#0a7a37' }]}>🎉 {outcome.winner} won ({outcome.round.ev[outcome.winner].name}) +{fmt(net)} ⭐</Text>
           ) : net === 0 ? (
-            <Text style={st.msgTxt}>Bet wapas mili ⭐</Text>
+            <Text style={st.msgTxt}>Bet returned ⭐</Text>
           ) : (
-            <Text style={[st.msgTxt, { color: '#c0282d' }]}>😢 {outcome.winner} jeeta ({outcome.round.ev[outcome.winner].name}) -{fmt(-net)} ⭐</Text>
+            <Text style={[st.msgTxt, { color: '#c0282d' }]}>😢 {outcome.winner} won ({outcome.round.ev[outcome.winner].name}) -{fmt(-net)} ⭐</Text>
           )
         ) : msg ? (
           <Text style={[st.msgTxt, { color: '#c0282d' }]}>{msg}</Text>
         ) : (
-          <Text style={st.hintTxt}>Chair par tap karke A / B / C chuno 👆</Text>
+          <Text style={st.hintTxt}>Tap a chair to choose A / B / C 👆</Text>
         )}
       </View>
 
@@ -341,11 +341,11 @@ const TeenPattiGame = ({ db, uid, roomId, stars = 0, bottom = 0, onClose }) => {
       {showRules && (
         <TouchableOpacity activeOpacity={1} style={st.rulesBox} onPress={() => setShowRules(false)}>
           <Text style={st.rulesHead}>📜 Rules</Text>
-          <Text style={st.rulesLine}>1. {BET_MS / 1000}s me A, B ya C par chip lagao.</Text>
-          <Text style={st.rulesLine}>2. Jis hand ke paas sabse bada hand ho wo jeetega.</Text>
+          <Text style={st.rulesLine}>1. {BET_MS / 1000}s to place a chip on A, B or C.</Text>
+          <Text style={st.rulesLine}>2. The best hand wins.</Text>
           <Text style={st.rulesLine}>3. Trail &gt; Pure Seq &gt; Sequence &gt; Color &gt; Pair &gt; High Card</Text>
-          <Text style={st.rulesLine}>4. Jeetne par bet x {PAYOUT_MULT} milta hai. Maximum round bet 10,000 Stars.</Text>
-          <Text style={[st.rulesLine, { marginTop: 6, opacity: 0.7 }]}>(band karne ke liye tap karo)</Text>
+          <Text style={st.rulesLine}>4. Winning pays bet × {PAYOUT_MULT} · Maximum bet per round: 10,000 Stars.</Text>
+          <Text style={[st.rulesLine, { marginTop: 6, opacity: 0.7 }]}>(tap to close)</Text>
         </TouchableOpacity>
       )}
     </View>

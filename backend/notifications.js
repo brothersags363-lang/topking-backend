@@ -252,8 +252,8 @@ module.exports = function mountNotifications({ app, db, admin, verifyUser, rateL
       if (!targets.length) return;
 
       const message = buildMessage({
-        title: "🔴 " + hostName + " live aa gaye",
-        body: hostName + " live chala raha hai - abhi join karo!",
+        title: "🔴 " + hostName + " is live",
+        body: hostName + " is live now - join now!",
         data: {
           type: "live",
           roomId,
@@ -332,7 +332,7 @@ module.exports = function mountNotifications({ app, db, admin, verifyUser, rateL
 
       const message = buildMessage({
         title: "Congratulations! 🎉",
-        body: "Aapke video ko " + fmtCount(result.milestone) + " likes complete ho gaye!",
+        body: "Your video has reached " + fmtCount(result.milestone) + " likes!",
         data: {
           type: "video_like",
           videoId,
@@ -399,8 +399,8 @@ module.exports = function mountNotifications({ app, db, admin, verifyUser, rateL
       const img = str(me.profileImg, 400) || str(me.profile, 400);
 
       const message = buildMessage({
-        title: name + " ne aapko follow kiya",
-        body: "Profile dekhne ke liye tap karein",
+        title: name + " followed you",
+        body: "Tap to view the profile",
         data: { type: "follow", senderUid: uid, senderName: name, senderImg: img },
         channelId: "activity",
         tag: "follow_" + uid,

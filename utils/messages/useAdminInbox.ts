@@ -75,8 +75,8 @@ export function useAdminInbox(uid: string | undefined) {
       type: 'payment',
       title: 'Payments',
       subtitle: p
-        ? `₹${Number(p.amount || 0).toLocaleString('en-IN')} aapko bheja gaya`
-        : 'Koi payment nahi aayi',
+        ? `₹${Number(p.amount || 0).toLocaleString('en-IN')} has been sent to you`
+        : 'No payments yet',
       time: p ? timeAgo(toMillis(p.createdAt)) : undefined,
       unread: proofs.filter((x) => x.seen !== true).length,
       verified: true,
@@ -88,7 +88,7 @@ export function useAdminInbox(uid: string | undefined) {
       id: 'announcements',
       type: 'announcement',
       title: 'Announcements',
-      subtitle: a ? String(a.title || a.text || 'Nayi ghoshna').slice(0, 60) : 'Abhi koi ghoshna nahi',
+      subtitle: a ? String(a.title || a.text || 'New announcement').slice(0, 60) : 'No announcements yet',
       time: a ? timeAgo(Number(a.createdAtMs) || 0) : undefined,
       unread: anns.filter((x) => (Number(x.createdAtMs) || 0) > seenAt).length,
       verified: true,

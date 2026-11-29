@@ -196,7 +196,7 @@ export default function FollowListScreen({ mode }) {
         }
       } catch (e) {
         setFlag(was);
-        Alert.alert('Error', 'Kuch gadbad hui, dobara try karo.');
+        Alert.alert('Error', 'Something went wrong, please try again.');
       }
     },
     [myId]
@@ -286,10 +286,10 @@ export default function FollowListScreen({ mode }) {
           ListEmptyComponent={
             <Text style={styles.empty}>
               {isFollowers
-                ? 'Abhi koi follower nahi hai'
+                ? 'No followers yet'
                 : isMine
-                ? 'Aapne abhi kisi ko follow nahi kiya'
-                : 'Abhi kisi ko follow nahi kiya'}
+                ? 'You haven\'t followed anyone yet'
+                : 'Not following anyone yet'}
             </Text>
           }
         />

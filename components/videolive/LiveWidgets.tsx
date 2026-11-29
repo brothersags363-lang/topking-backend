@@ -163,7 +163,7 @@ export const ComboRow = memo(({ data, leaving }: any) => {
         <View style={{ width: 32, height: 32, marginLeft: 8 }}>
           <Image
             source={{ uri: data.senderImg || STABLE_AVATAR }}
-            style={{ width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.9)", backgroundColor: "#2a2b38" }}
+            style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: "#2a2b38" }}
           />
           {(!!data.senderId || Number(data.level) >= 10) && (
             <LevelFrame level={Number(data.level) || 1} uid={data.senderId} lookup={false} animated={false} photo={32}
@@ -183,7 +183,7 @@ export const ComboRow = memo(({ data, leaving }: any) => {
       <Animated.Text
         style={{
           transform: [{ scale: pop }],
-          color: "#fff", fontSize: 24, fontWeight: "900", fontStyle: "italic", marginLeft: 6,
+          color: "#fff", fontSize: 34, fontWeight: "900", fontStyle: "italic", marginLeft: 6, // Tiki jaisa bada x15
           textShadowColor: "rgba(0,0,0,0.55)", textShadowOffset: { width: 1, height: 2 }, textShadowRadius: 3,
         }}
       >

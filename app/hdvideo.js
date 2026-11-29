@@ -156,7 +156,7 @@ useEffect(() => {
 
       Alert.alert(
         "Error",
-        "Video quality save nahi ho saki."
+        "Could not save the video quality."
       );
     } finally {
       setSaving(false);

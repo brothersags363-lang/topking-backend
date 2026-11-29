@@ -67,7 +67,7 @@ export default function Announcements() {
             <Ionicons name="megaphone" size={18} color="#fff" />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={s.cTitle} numberOfLines={2}>{item.title || "Ghoshna"}</Text>
+            <Text style={s.cTitle} numberOfLines={2}>{item.title || "Announcement"}</Text>
             <Text style={s.cTime}>{fmt(Number(item.createdAtMs) || 0)}</Text>
           </View>
         </View>
@@ -102,7 +102,7 @@ export default function Announcements() {
           keyExtractor={(i) => i.id}
           renderItem={renderItem}
           contentContainerStyle={{ padding: 14, paddingBottom: 40 }}
-          ListEmptyComponent={<Text style={s.empty}>Abhi koi ghoshna nahi</Text>}
+          ListEmptyComponent={<Text style={s.empty}>No announcements yet</Text>}
         />
       )}
 

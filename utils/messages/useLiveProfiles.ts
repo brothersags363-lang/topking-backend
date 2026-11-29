@@ -8,29 +8,43 @@ export type LiveProfile = { name?: string; username?: string; profileImg?: strin
 // hote hain => hazaron reads. Ab: ek uid ek baar getDoc, 10 min tak cache (DP/naam itni baar nahi badalte).
 const TTL = 10 * 60 * 1000;
 const cache = new Map<string, { p: LiveProfile; at: number }>();
-const inflight = new Set<string>();
+// FIX (DP gayab): pehle inflight sirf Set tha -> jo uid load ho raha ho uska dusri baar
+// null milta tha, aur list badalne par (naya notification / naya friend) purana load
+// beech me chhod diya jata tha. Natija: cache me DP aa jati par screen tak kabhi nahi pahunchti
+// -> kisi kisi ki DP gayab / purani rehti thi. Ab promise share hota hai aur cache wala
+// profile bhi hamesha wapas milta hai.
+const inflight = new Map<string, Promise<LiveProfile | null>>();
 
-async function loadOne(id: string): Promise<LiveProfile | null> {
+// Sirf asli internet photo (http/https). Kisi ke phone ka local path (file://, content://)
+// ya khali text doosre phone par kabhi nahi khulta -> khali gola dikhta tha.
+export const goodImg = (v: any): string | undefined =>
+  typeof v === 'string' && /^https?:\/\//i.test(v.trim()) ? v.trim() : undefined;
+
+function loadOne(id: string): Promise<LiveProfile | null> {
   const hit = cache.get(id);
-  if (hit && Date.now() - hit.at < TTL) return null; // taaza hai, dobara nahi
-  if (inflight.has(id)) return null;
-  inflight.add(id);
-  try {
-    const snap = await getDoc(doc(getFirestore(), 'users', id));
-    if (!snap.exists()) return null;
-    const d: any = snap.data();
-    const p: LiveProfile = {
-      name: d.name || undefined,
-      username: d.username || undefined,
-      profileImg: d.profileImg || d.photoURL || undefined,
-    };
-    cache.set(id, { p, at: Date.now() });
-    return p;
-  } catch {
-    return null;
-  } finally {
-    inflight.delete(id);
-  }
+  if (hit && Date.now() - hit.at < TTL) return Promise.resolve(hit.p);
+  const running = inflight.get(id);
+  if (running) return running;
+  const pr = (async () => {
+    try {
+      const snap = await getDoc(doc(getFirestore(), 'users', id));
+      if (!snap.exists()) return hit ? hit.p : null;
+      const d: any = snap.data();
+      const p: LiveProfile = {
+        name: d.name || undefined,
+        username: d.username || undefined,
+        profileImg: goodImg(d.profileImg) || goodImg(d.photoURL),
+      };
+      cache.set(id, { p, at: Date.now() });
+      return p;
+    } catch {
+      return hit ? hit.p : null; // net fail: purana hi sahi
+    } finally {
+      inflight.delete(id);
+    }
+  })();
+  inflight.set(id, pr);
+  return pr;
 }
 
 const same = (a?: LiveProfile, b?: LiveProfile) =>

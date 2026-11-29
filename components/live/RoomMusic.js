@@ -116,7 +116,7 @@ export function useRoomMusic(engineRef) {
             } else {
               failRef.current = 0;
               resetState();
-              flashError("Ye song nahi chal paaya, doosra try karo");
+              flashError("This song couldn't play, try another one");
             }
           } else if (state === MIX_STOPPED && playingRef.current) {
             // sirf "poora bajkar khatam" par agla song (manual stop/next par nahi)
@@ -142,7 +142,7 @@ export function useRoomMusic(engineRef) {
       const q = listOverride || queueRef.current;
       if (!q.length) return;
       const e = engineRef.current;
-      if (!e) { flashError("Room abhi connect ho raha hai, thodi der baad try karo"); return; }
+      if (!e) { flashError("The room is still connecting, try again in a moment"); return; }
       if (busyRef.current) { wantRef.current = { i, list: listOverride || null }; return; } // last request jeetegi
       busyRef.current = true;
       setBusy(true);
@@ -179,7 +179,7 @@ export function useRoomMusic(engineRef) {
         if (failRef.current < q.length) return playAtRef.current(idx + 1); // is song ko chhod ke agla
         failRef.current = 0;
         resetState();
-        flashError("Song play nahi ho paaya");
+        flashError("Could not play the song");
       }
     },
     [engineRef, ensureHandler, resetState, flashError]
@@ -240,7 +240,7 @@ export function useRoomMusic(engineRef) {
       playList(added); // chune hue (max 10) seedha 1..N bajne lagte hain
     } catch (err) {
       console.log("RoomMusic pick error:", err?.message || err);
-      flashError("Song select nahi ho paaya");
+      flashError("Could not select the song");
     }
   }, [playList, flashError]);
 
@@ -487,7 +487,7 @@ export const MusicSheet = memo(function MusicSheet({ visible, onClose, onReopen,
   const toggleSel = useCallback((id) => {
     setSel((cur) => {
       if (cur.includes(id)) { setNote(""); return cur.filter((x) => x !== id); }
-      if (cur.length >= MAX_SONGS) { setNote("Ek baar me max " + MAX_SONGS + " songs"); return cur; }
+      if (cur.length >= MAX_SONGS) { setNote("Max " + MAX_SONGS + " songs"); return cur; }
       setNote("");
       return [...cur, id];
     });
@@ -496,7 +496,7 @@ export const MusicSheet = memo(function MusicSheet({ visible, onClose, onReopen,
   const selectAll = () => {
     if (sel.length) { setSel([]); setNote(""); return; }
     setSel(filtered.slice(0, MAX_SONGS).map((x) => x.id));
-    if (filtered.length > MAX_SONGS) setNote("Pehle " + MAX_SONGS + " songs select hue (max " + MAX_SONGS + ")");
+    if (filtered.length > MAX_SONGS) setNote("First " + MAX_SONGS + " songs selected (max " + MAX_SONGS + ")");
   };
 
   const playSelected = () => {
@@ -554,12 +554,12 @@ export const MusicSheet = memo(function MusicSheet({ visible, onClose, onReopen,
             </TouchableOpacity>
           </View>
 
-          <Text style={s.hint}>Jo songs aap bajayenge wo aapko aur room ke sabhi users ko sunayi denge.</Text>
+          <Text style={s.hint}>Songs you play will be heard by you and everyone in the room.</Text>
 
           {micMuted && (
             <TouchableOpacity style={s.warn} onPress={onToggleMic} activeOpacity={0.8}>
               <Ionicons name="mic-off" size={16} color="#fbbf24" />
-              <Text style={s.warnText}>Aapka mic mute hai - mute me room ko song sunayi nahi dega. Mic ON karne ke liye tap karo.</Text>
+              <Text style={s.warnText}>Your mic is muted - the room won't hear the song while muted. Tap to turn the mic ON.</Text>
             </TouchableOpacity>
           )}
 
@@ -571,7 +571,7 @@ export const MusicSheet = memo(function MusicSheet({ visible, onClose, onReopen,
 
           <TouchableOpacity style={s.pickBtn} onPress={handlePick} activeOpacity={0.8} disabled={music.busy}>
             <Ionicons name="folder-open" size={20} color="#fff" />
-            <Text style={s.pickText}>Phone / Gallery se songs chuno (10 tak)</Text>
+            <Text style={s.pickText}>Choose songs from Phone / Gallery (up to 10)</Text>
           </TouchableOpacity>
 
           <View style={s.tabs}>
@@ -589,7 +589,7 @@ export const MusicSheet = memo(function MusicSheet({ visible, onClose, onReopen,
                 <Ionicons name="search" size={16} color="#9ca3af" />
                 <TextInput
                   style={s.searchInput}
-                  placeholder="Song search karo"
+                  placeholder="Search songs"
                   placeholderTextColor="#9ca3af"
                   value={search}
                   onChangeText={setSearch}
@@ -610,7 +610,7 @@ export const MusicSheet = memo(function MusicSheet({ visible, onClose, onReopen,
                   maxToRenderPerBatch={10}
                   windowSize={5}
                   keyboardShouldPersistTaps="handled"
-                  ListEmptyComponent={<Text style={s.empty}>{music.songs.length ? "Koi song nahi mila" : "Upar button se phone ke songs chuno"}</Text>}
+                  ListEmptyComponent={<Text style={s.empty}>{music.songs.length ? "No songs found" : "Choose songs from your phone with the button above"}</Text>}
                 />
               )}
 
@@ -643,7 +643,7 @@ export const MusicSheet = memo(function MusicSheet({ visible, onClose, onReopen,
               style={{ flexGrow: 0, maxHeight: listMax }}
             />
           ) : (
-            <Text style={s.empty}>Phone se songs chuno, wo yahan playlist me aa jayenge</Text>
+            <Text style={s.empty}>Choose songs from your phone and they will appear in this playlist</Text>
           )}
 
           {music.current && (

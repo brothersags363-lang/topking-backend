@@ -51,7 +51,7 @@ export default function AdminPayments() {
       const r = await callApi("/admin/search-users", { q: t });
       setResults(Array.isArray(r.users) ? r.users : []);
     } catch (e) {
-      Alert.alert("Error", e.message || "Search nahi ho paya");
+      Alert.alert("Error", e.message || "Search failed");
     } finally {
       setSearching(false);
       setSearched(true);
@@ -62,7 +62,7 @@ export default function AdminPayments() {
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert("Permission", "Gallery ki permission do");
+        Alert.alert("Permission", "Please allow gallery permission");
         return;
       }
       const r = await ImagePicker.launchImageLibraryAsync({
@@ -71,7 +71,7 @@ export default function AdminPayments() {
       });
       if (!r.canceled && r.assets && r.assets[0]) setShot(r.assets[0].uri);
     } catch (e) {
-      Alert.alert("Error", "Photo nahi chuni ja saki");
+      Alert.alert("Error", "Could not pick the photo");
     }
   };
 
@@ -90,13 +90,13 @@ export default function AdminPayments() {
   const submit = () => {
     if (busy) return;
     const amt = Number(amount);
-    if (!selected) return Alert.alert("User", "Pehle user chuno");
-    if (!amt || amt <= 0) return Alert.alert("Amount", "Sahi amount likho");
-    if (!shot) return Alert.alert("Screenshot", "Payment ka screenshot lagao");
+    if (!selected) return Alert.alert("User", "Please select a user first");
+    if (!amt || amt <= 0) return Alert.alert("Amount", "Enter a valid amount");
+    if (!shot) return Alert.alert("Screenshot", "Add a payment screenshot");
 
     Alert.alert(
       "Confirm",
-      `${selected.name || selected.username} ko ₹${amt} ki payment ka screenshot bhejna hai?\n\nUser ko notification jayega.`,
+      `Send the payment screenshot of ₹${amt} to ${selected.name || selected.username}?\n\nThe user will get a notification.`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -113,10 +113,10 @@ export default function AdminPayments() {
                 note: note.trim(),
                 imageUrl,
               });
-              Alert.alert("Done ✅", "Payment details user ko bhej di gayi");
+              Alert.alert("Done ✅", "Payment details sent to the user");
               reset();
             } catch (e) {
-              Alert.alert("Error", e.message || "Nahi bhej paye");
+              Alert.alert("Error", e.message || "Could not send");
             }
             setBusy(false);
           },
@@ -138,8 +138,8 @@ export default function AdminPayments() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: "#000" }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-        <Text style={s.title}>Payment Proof Bhejo</Text>
-        <Text style={s.sub}>Jisko payment ki, uska screenshot yahan se submit karo</Text>
+        <Text style={s.title}>Send Payment Proof</Text>
+        <Text style={s.sub}>Submit the screenshot for the user you paid from here</Text>
 
         {/* 1. USER */}
         <Text style={s.label}>1. User</Text>
@@ -159,7 +159,7 @@ export default function AdminPayments() {
             <View style={s.searchRow}>
               <TextInput
                 style={[s.input, { flex: 1 }]}
-                placeholder="Username likho"
+                placeholder="Enter username"
                 placeholderTextColor="#777"
                 value={search}
                 onChangeText={setSearch}
@@ -171,7 +171,7 @@ export default function AdminPayments() {
                 {searching ? <ActivityIndicator color="#000" /> : <Ionicons name="search" size={20} color="#000" />}
               </TouchableOpacity>
             </View>
-            {searched && results.length === 0 && <Text style={s.empty}>Koi user nahi mila</Text>}
+            {searched && results.length === 0 && <Text style={s.empty}>No user found</Text>}
             {results.map((u) => (
               <TouchableOpacity key={u.uid} style={s.userCard} onPress={() => setSelected(u)}>
                 <Image source={{ uri: u.profileImg || PLACEHOLDER }} style={s.avatar} />
@@ -189,14 +189,14 @@ export default function AdminPayments() {
         <Text style={s.label}>2. Amount (₹)</Text>
         <TextInput
           style={s.input}
-          placeholder="Jaise 500"
+          placeholder="e.g. 500"
           placeholderTextColor="#777"
           keyboardType="numeric"
           value={amount}
           onChangeText={(t) => setAmount(t.replace(/[^0-9.]/g, ""))}
         />
 
-        <Text style={s.label}>3. Kaise bheja</Text>
+        <Text style={s.label}>3. How it was sent</Text>
         <View style={s.chips}>
           {METHODS.map((m) => (
             <TouchableOpacity key={m} style={[s.chip, method === m && s.chipOn]} onPress={() => setMethod(m)}>
@@ -231,7 +231,7 @@ export default function AdminPayments() {
           ) : (
             <View style={{ alignItems: "center" }}>
               <Ionicons name="image" size={38} color="#16C784" />
-              <Text style={{ color: "#aaa", marginTop: 6 }}>Screenshot chuno</Text>
+              <Text style={{ color: "#aaa", marginTop: 6 }}>Choose screenshot</Text>
             </View>
           )}
         </TouchableOpacity>

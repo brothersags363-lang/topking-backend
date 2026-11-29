@@ -21,7 +21,7 @@ export default function OpenVideo() {
         if (cancelled) return;
 
         if (!snap || !snap.exists()) {
-          Alert.alert("Video", "Ye video ab available nahi hai.");
+          Alert.alert("Video", "This video is no longer available.");
           router.replace("/");
           return;
         }

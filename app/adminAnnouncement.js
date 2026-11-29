@@ -31,7 +31,7 @@ export default function AdminAnnouncement() {
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert("Permission", "Gallery ki permission do");
+        Alert.alert("Permission", "Please allow gallery permission");
         return;
       }
       const r = await ImagePicker.launchImageLibraryAsync({
@@ -40,15 +40,15 @@ export default function AdminAnnouncement() {
       });
       if (!r.canceled && r.assets && r.assets[0]) setPhoto(r.assets[0].uri);
     } catch (e) {
-      Alert.alert("Error", "Photo nahi chuni ja saki");
+      Alert.alert("Error", "Could not pick the photo");
     }
   };
 
   const send = () => {
     if (busy) return;
-    if (!text.trim() && !photo) return Alert.alert("Ghoshna", "Kuch likho ya photo lagao");
+    if (!text.trim() && !photo) return Alert.alert("Announcement", "Write something or add a photo");
 
-    Alert.alert("Sabko bhejna hai?", "Ye ghoshna app ke SAARE users ko notification me jayegi.", [
+    Alert.alert("Send to everyone?", "This announcement will be sent as a notification to ALL app users.", [
       { text: "Cancel", style: "cancel" },
       {
         text: "Send",
@@ -61,12 +61,12 @@ export default function AdminAnnouncement() {
               text: text.trim(),
               imageUrl,
             });
-            Alert.alert("Bhej di ✅", "Ghoshna sabhi users ko bheji ja rahi hai");
+            Alert.alert("Sent ✅", "Sending the announcement to all users");
             setTitle("");
             setText("");
             setPhoto(null);
           } catch (e) {
-            Alert.alert("Error", e.message || "Nahi bhej paye");
+            Alert.alert("Error", e.message || "Could not send");
           }
           setBusy(false);
         },
@@ -87,23 +87,23 @@ export default function AdminAnnouncement() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: "#000" }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-        <Text style={s.title}>Ghoshna (Announcement)</Text>
-        <Text style={s.sub}>Likh ke ya photo ke saath bhejo - sabko notification jayega</Text>
+        <Text style={s.title}>Announcement</Text>
+        <Text style={s.sub}>Send with text or a photo - everyone will get a notification</Text>
 
         <Text style={s.label}>Heading (optional)</Text>
         <TextInput
           style={s.input}
-          placeholder="Jaise: Naya Event Shuru!"
+          placeholder="e.g. New Event Started!"
           placeholderTextColor="#777"
           value={title}
           onChangeText={setTitle}
           maxLength={80}
         />
 
-        <Text style={s.label}>Ghoshna likho</Text>
+        <Text style={s.label}>Write the announcement</Text>
         <TextInput
           style={[s.input, { minHeight: 140, textAlignVertical: "top" }]}
-          placeholder="Yahan apni ghoshna likho..."
+          placeholder="Write your announcement here..."
           placeholderTextColor="#777"
           value={text}
           onChangeText={setText}
@@ -119,13 +119,13 @@ export default function AdminAnnouncement() {
           ) : (
             <View style={{ alignItems: "center" }}>
               <Ionicons name="image" size={36} color="#8B5CF6" />
-              <Text style={{ color: "#aaa", marginTop: 6 }}>Photo chuno</Text>
+              <Text style={{ color: "#aaa", marginTop: 6 }}>Choose photo</Text>
             </View>
           )}
         </TouchableOpacity>
         {photo && (
           <TouchableOpacity onPress={() => setPhoto(null)} style={{ alignSelf: "center", marginTop: 6 }}>
-            <Text style={{ color: "#ff3b30", fontWeight: "bold" }}>Photo hatao</Text>
+            <Text style={{ color: "#ff3b30", fontWeight: "bold" }}>Remove photo</Text>
           </TouchableOpacity>
         )}
 
@@ -135,7 +135,7 @@ export default function AdminAnnouncement() {
           ) : (
             <>
               <Ionicons name="megaphone" size={18} color="#fff" />
-              <Text style={s.submitText}>Sabko Bhejo</Text>
+              <Text style={s.submitText}>Send to Everyone</Text>
             </>
           )}
         </TouchableOpacity>

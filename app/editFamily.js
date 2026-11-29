@@ -39,7 +39,7 @@ export default function EditFamily() {
 
   const pick = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) return Alert.alert("Permission", "Gallery ki permission do.");
+    if (!perm.granted) return Alert.alert("Permission", "Please allow gallery permission.");
     const r = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.5,
     });
@@ -47,7 +47,7 @@ export default function EditFamily() {
   };
 
   const save = async () => {
-    if (!fam || fam.leaderId !== uid) return Alert.alert("Error", "Sirf family leader edit kar sakta hai.");
+    if (!fam || fam.leaderId !== uid) return Alert.alert("Error", "Only the family leader can edit.");
     setBusy(true);
     try {
       let logoUrl = fam.logo || "";
@@ -57,14 +57,14 @@ export default function EditFamily() {
       });
       // leader ke users doc me bhi logo update (baaki members syncMyFamily se update honge)
       try { await updateDoc(doc(db, "users", uid), { familyLogo: logoUrl }); } catch (e) {}
-      Alert.alert("Done", "Family update ho gayi.", [{ text: "OK", onPress: () => router.back() }]);
+      Alert.alert("Done", "Family updated.", [{ text: "OK", onPress: () => router.back() }]);
     } catch (e) {
-      Alert.alert("Error", e?.message || "Update nahi hua.");
+      Alert.alert("Error", e?.message || "Update failed.");
     } finally { setBusy(false); }
   };
 
   if (fam === undefined) return <View style={s.center}><ActivityIndicator color={Y} /></View>;
-  if (fam === null) return <View style={s.center}><Text style={{ color: "#aaa" }}>Family nahi mili</Text></View>;
+  if (fam === null) return <View style={s.center}><Text style={{ color: "#aaa" }}>Family not found</Text></View>;
 
   return (
     <SafeAreaView style={s.container}>
@@ -78,7 +78,7 @@ export default function EditFamily() {
           <Image source={{ uri: logo || fam.logo || DEFAULT_AVATAR }} style={s.logoImg} />
           <View style={s.cam}><Ionicons name="camera" size={16} color="#000" /></View>
         </TouchableOpacity>
-        <Text style={s.hint}>Logo badalne ke liye tap karo</Text>
+        <Text style={s.hint}>Tap to change the logo</Text>
 
         <Text style={s.label}>Slogan</Text>
         <TextInput style={s.input} value={slogan} onChangeText={setSlogan} maxLength={60} placeholderTextColor="#666" placeholder="Slogan" />

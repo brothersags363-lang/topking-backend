@@ -112,7 +112,7 @@ function MotionPreview({ motion = "none", children }) {
           )}
           {motion === "mirror" && <View style={styles.vLine} />}
           <View style={styles.badge}>
-            <Text style={styles.badgeText}>Split screen final video me dikhega</Text>
+            <Text style={styles.badgeText}>Split screen will show in the final video</Text>
           </View>
         </View>
       )}

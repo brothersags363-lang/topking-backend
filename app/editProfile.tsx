@@ -177,7 +177,7 @@ export default function EditProfileScreen() {
 
     // ---- 1. Validate pehle ----
     if (mustSetUsername && !username.trim()) {
-      return Alert.alert('Username zaroori hai', 'Profile kholne ke liye pehle apna username add karo.');
+      return Alert.alert('Username is required', 'Add your username first to open your profile.');
     }
     const cleanUsername =
       !mustSetUsername && username === orig.username ? username : sanitizeUsername(username);
@@ -207,8 +207,8 @@ export default function EditProfileScreen() {
         const l = getUsernameLock(fresh.exists() ? fresh.data().usernameChangedAt : orig.usernameChangedAt);
         if (l.locked) {
           Alert.alert(
-            'Username abhi nahi badal sakte',
-            `Username sirf ${USERNAME_COOLDOWN_DAYS} din me ek baar badal sakte ho. ${l.daysLeft} din baad dobara try karo.`
+            'You can\'t change your username yet',
+            `You can change your username only once every ${USERNAME_COOLDOWN_DAYS} days. Try again in ${l.daysLeft} days.`
           );
           setUsername(orig.username);
           return;
@@ -226,7 +226,7 @@ export default function EditProfileScreen() {
       ]);
 
       if (usernameTaken) {
-        Alert.alert('Username Already Taken', 'Ye username kisi aur user ne use kiya hua hai.');
+        Alert.alert('Username Already Taken', 'This username is already taken by another user.');
         return;
       }
 
@@ -258,7 +258,7 @@ export default function EditProfileScreen() {
       }
     } catch (error) {
       console.log('Profile save error:', error);
-      Alert.alert('Error', (error && error.userMessage) || 'Profile save nahi ho saki.');
+      Alert.alert('Error', (error && error.userMessage) || 'Could not save the profile.');
     } finally {
       setSaving(false);
     }
@@ -316,15 +316,15 @@ export default function EditProfileScreen() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 maxLength={USERNAME_MAX}
-                placeholder="simple name, jaise: rahul ya rahul.k"
+                placeholder="simple name, e.g. rahul or rahul.k"
                 placeholderTextColor="#555"
               />
               <Text style={styles.helper}>
                 {mustSetUsername
-                  ? 'Profile kholne ke liye apna username add karo (3 se ' + USERNAME_MAX + ' characters), phir Save dabao.'
+                  ? 'Add your username to open your profile (3 to ' + USERNAME_MAX + ' characters), then tap Save.'
                   : lock.locked
-                  ? `Username ${lock.daysLeft} din baad badal sakte ho (${USERNAME_COOLDOWN_DAYS} din me sirf ek baar)`
-                  : `Letters, numbers, . aur _ use kar sakte ho (3 se ${USERNAME_MAX} characters). Ek baar badalne ke baad ${USERNAME_COOLDOWN_DAYS} din tak dobara nahi badlega.`}
+                  ? `You can change your username in ${lock.daysLeft} days (only once every ${USERNAME_COOLDOWN_DAYS} days)`
+                  : `You can use letters, numbers, . and _ (3 to ${USERNAME_MAX} characters). After changing it, you can't change it again for ${USERNAME_COOLDOWN_DAYS} days.`}
               </Text>
             </View>
 
@@ -337,11 +337,11 @@ export default function EditProfileScreen() {
                 onChangeText={(t) => setName(sanitizeName(t))}
                 maxLength={NAME_MAX}
                 autoCorrect={false}
-                placeholder="Apna naam"
+                placeholder="Your name"
                 placeholderTextColor="#555"
               />
               <Text style={styles.helper}>
-                {name.length}/{NAME_MAX} • sirf letters, numbers aur . _ -
+                {name.length}/{NAME_MAX} • only letters, numbers and . _ -
               </Text>
             </View>
 
@@ -354,7 +354,7 @@ export default function EditProfileScreen() {
                 onChangeText={(t) => setBio(clampBio(t))}
                 multiline
                 maxLength={BIO_MAX_CHARS}
-                placeholder="Apne baare me likho..."
+                placeholder="Write about yourself..."
                 placeholderTextColor="#555"
               />
               <Text style={styles.helper}>
@@ -416,7 +416,7 @@ export default function EditProfileScreen() {
                 <Ionicons name="mail-outline" size={16} color="#555" style={{ marginRight: 8 }} />
                 <Text style={styles.emailText}>{email}</Text>
               </View>
-              <Text style={styles.helper}>Security reasons ki wajah se Email change nahi ho sakta.</Text>
+              <Text style={styles.helper}>For security reasons, the email cannot be changed.</Text>
             </View>
 
             <TouchableOpacity style={styles.saveBtn} onPress={handleSave} disabled={saving} activeOpacity={0.8}>
