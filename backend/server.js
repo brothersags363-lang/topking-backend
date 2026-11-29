@@ -4072,6 +4072,8 @@ app.post("/admin/unban-user", generalLimiter, verifyUser, requireAdminDoc, (req,
 // =====================================================
 
 // App login ke baad is device ko user se jodti hai (har app launch par ek baar)
+const DEVICE_REG_TTL_MS = 12 * 60 * 60 * 1000;
+const deviceRegCache = new Map(); // "uid|deviceHash" -> last register time
 app.post("/device/register", generalLimiter, verifyUser, async (req, res) => {
   try {
     const dh = req.deviceHash || deviceHash(req.body && req.body.deviceId);
@@ -4096,6 +4098,13 @@ app.post("/device/register", generalLimiter, verifyUser, async (req, res) => {
       });
     }
     const uid = req.user.uid;
+    // WRITES SAVER: har app launch par 3 writes (devices + user_devices + users) hote the.
+    // Same user + same device 12 ghante me dobara aaye to ban-check ho chuka, writes skip.
+    const regKey = uid + "|" + dh;
+    const regAt = deviceRegCache.get(regKey) || 0;
+    if (Date.now() - regAt < DEVICE_REG_TTL_MS) {
+      return res.json({ success: true, cached: true });
+    }
     const platform = String((req.body && req.body.platform) || "").slice(0, 20);
     const FV = admin.firestore.FieldValue;
     await Promise.all([
@@ -4115,6 +4124,8 @@ app.post("/device/register", generalLimiter, verifyUser, async (req, res) => {
         { merge: true }
       ),
     ]);
+    deviceRegCache.set(regKey, Date.now());
+    if (deviceRegCache.size > 50000) deviceRegCache.clear();
     return res.json({ success: true });
   } catch (e) {
     console.error("DEVICE REGISTER ERROR:", e);
@@ -6487,6 +6498,9 @@ require("./rewards")({
 });
 
 // Google Play Billing - Stars recharge verify (backend/playBilling.js)
+// VIEWS: phone se aaye views memory me jodkar 3 min me ek write per video (backend/viewCounter.js)
+const viewCounter = require("./viewCounter")({ app, db, admin, verifyUser, generalLimiter });
+
 require("./playBilling")({
   app,
   db,
@@ -6527,7 +6541,11 @@ const EVENT_END_MS = new Date("2026-12-10T23:59:59+05:30").getTime();
 // Agency ka default target (members ko mile total STARS). Kisi agency ko alag target dena ho to
 // agencies/{id} me `eventTarget` (number) daal do.
 const EVENT_AGENCY_TARGET = 100000;
-const EVENT_CACHE_MS = 60 * 1000;
+// PEHLE 60 sec tha -> har minute ~13,000+ Firestore reads (saare event videos + users + wallets).
+// Ab 20 min cache + Firestore me ek snapshot doc, taki server restart / Render sleep ke baad bhi
+// sirf 1 read lage. Leaderboard 20 min me refresh hota hai, event ke liye kaafi hai.
+const EVENT_CACHE_MS = 20 * 60 * 1000;
+const EVENT_SNAPSHOT_REF = () => db.collection("appCache").doc("eventBoard");
 const EVENT_MAX_VIDEOS = 20000;
 
 let eventCache = { at: 0, data: null, pending: null };
@@ -6652,11 +6670,56 @@ async function buildEventBoard() {
   };
 }
 
+// Snapshot doc chhota rakho: ranked = [uid, name, dp, videos, views, rank] compact arrays
+function packBoard(b) {
+  return {
+    ...b,
+    ranked: b.ranked.map((r) => [r.uid, r.name, r.dp, r.videos, r.views, r.rank]),
+  };
+}
+function unpackBoard(d) {
+  return {
+    ...d,
+    ranked: (d.ranked || []).map((a) => ({ uid: a[0], name: a[1], dp: a[2], videos: a[3], views: a[4], rank: a[5] })),
+  };
+}
+
+function eventBoardFresh(b, now) {
+  if (!b) return false;
+  // Event khatam hone ke baad (end + 1 ghanta) jo board bana wahi final hai -> dobara kabhi mat padho
+  if (b.updatedAt > EVENT_END_MS + 60 * 60 * 1000) return true;
+  return now - b.updatedAt < EVENT_CACHE_MS;
+}
+
+async function loadOrBuildEventBoard() {
+  const now = Date.now();
+  // Event shuru hi nahi hua -> koi read nahi
+  if (now < EVENT_START_MS) {
+    return { startMs: EVENT_START_MS, endMs: EVENT_END_MS, updatedAt: now, totalCreators: 0, totalVideos: 0, totalViews: 0, ranked: [], agencies: [] };
+  }
+  // 1) Firestore snapshot (1 read) - server restart ke baad bhi poora rebuild nahi
+  try {
+    const sn = await EVENT_SNAPSHOT_REF().get();
+    if (sn.exists) {
+      const b = unpackBoard(sn.data());
+      if (eventBoardFresh(b, now)) return b;
+    }
+  } catch (_) {}
+  // 2) Rebuild (mehnga) aur snapshot save
+  const data = await buildEventBoard();
+  try {
+    await EVENT_SNAPSHOT_REF().set(packBoard(data));
+  } catch (e) {
+    console.warn("EVENT SNAPSHOT SAVE FAIL:", e && e.message);
+  }
+  return data;
+}
+
 async function getEventBoard() {
   const now = Date.now();
-  if (eventCache.data && now - eventCache.at < EVENT_CACHE_MS) return eventCache.data;
+  if (eventCache.data && eventBoardFresh(eventCache.data, now)) return eventCache.data;
   if (eventCache.pending) return eventCache.pending; // ek hi baar DB padho, baaki wait karein
-  eventCache.pending = buildEventBoard()
+  eventCache.pending = loadOrBuildEventBoard()
     .then((data) => {
       eventCache = { at: Date.now(), data, pending: null };
       return data;
@@ -7083,6 +7146,9 @@ async function shutdown(
     `${signal} received. Shutting down...`
   );
 
+
+  // band hone se pehle jama views Firestore me likh do (warna 3 min tak ke views kho jaate)
+  try { await viewCounter.flush(); } catch (_) {}
 
   server.close(
     async () => {

@@ -13,6 +13,7 @@ import {
   View,
   BackHandler,
   Dimensions,
+  AppState,
 } from "react-native";
 import { scopedBackHandler } from "../utils/scopedBack";
 import { Ionicons } from "@expo/vector-icons";
@@ -31,7 +32,7 @@ const EVENT_START = new Date(2026, 10, 10, 0, 0, 0);
 const EVENT_END = new Date(2026, 11, 10, 23, 59, 59);
 
 // Auto refresh (millisecond). Server 60 sec cache karta hai, isliye isse kam mat karo.
-const REFRESH_MS = 60000;
+const REFRESH_MS = 5 * 60 * 1000; // server 20 min me board banata hai, 1 min polling bekaar thi
 
 const SCREEN_W = Dimensions.get("window").width;
 
@@ -425,7 +426,8 @@ export default function EventScreen() {
 
   useEffect(() => {
     load(false);
-    const t = setInterval(() => load(true), REFRESH_MS);
+    // app background me ho to poll mat karo (battery + data)
+    const t = setInterval(() => { if (AppState.currentState === "active") load(true); }, REFRESH_MS);
     return () => clearInterval(t);
   }, [load]);
 

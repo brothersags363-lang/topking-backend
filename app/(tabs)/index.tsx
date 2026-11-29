@@ -17,6 +17,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { usePathname, useFocusEffect } from 'expo-router';
 import { useRouter } from '../../utils/safeRouter';
 import { getRecentRooms } from '../../utils/recentRooms';
+import { queueView } from '../../utils/viewQueue';
 import { db } from '../firebaseConfig';
 import { loadDiscover, loadFollow } from '../../utils/homeData';
 import useSwipeTabs from '../../utils/useSwipeTabs';
@@ -2417,7 +2418,7 @@ const playStarAnimation = () => {
       setVideos(prev => prev.map(v =>
         v.id === videoId ? { ...v, views: (Number(v.views) || 0) + 1 } : v
       ));
-      await updateDoc(doc(db, 'all_videos', videoId), { views: increment(1), engagementScore: increment(2) });
+      queueView(videoId); // WRITES SAVER: server views jodkar 3 min me 1 write/video karta hai
     } catch (error) {}
   };
 

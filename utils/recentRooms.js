@@ -131,7 +131,22 @@ function applyRooms(s, rooms) {
 }
 
 // Backend na chale to ek-baar ka Firestore read (listener nahi) - sirf bhagwan bharose ka rasta
+// READS LEAK FIX: pehle server so raha ho (Render cold start / deploy) to HAR phone har 5-17 sec
+// me pichhle 24h ke SAARE rooms padhta tha (2 query). Ab poori app me 3 min me max ek baar,
+// beech me wahi result dobara use hota hai.
+const FALLBACK_GAP_MS = 3 * 60 * 1000;
+let fbCache = { at: 0, rooms: null, job: null };
 async function firestoreFallback(db) {
+  if (fbCache.job) return fbCache.job;
+  if (Date.now() - fbCache.at < FALLBACK_GAP_MS) return fbCache.rooms;
+  fbCache.at = Date.now();
+  fbCache.job = firestoreFallbackRead(db)
+    .then((rooms) => { fbCache.rooms = rooms; return rooms; })
+    .catch(() => fbCache.rooms)
+    .finally(() => { fbCache.job = null; });
+  return fbCache.job;
+}
+async function firestoreFallbackRead(db) {
   const since = Date.now() - ONE_DAY;
   const [a, b] = await Promise.all([
     getDocs(query(collection(db, 'rooms'), where('createdAt', '>', since))).catch(() => null),
@@ -187,7 +202,8 @@ async function poll(s, db) {
     }
   } finally {
     s.inFlight = false;
-    if (shared === s) schedule(s, db, ok ? POLL_MS : (lastStatus === 429 ? 30000 : FAIL_RETRY_MS)); // 429 par 30 sec ruko
+    // 429 par 30 sec ruko; lagatar fail ho to 5s -> 10s -> 20s -> max 30s (server jaag raha ho to spam nahi)
+    if (shared === s) schedule(s, db, ok ? POLL_MS : (lastStatus === 429 ? 30000 : Math.min(30000, FAIL_RETRY_MS * Math.pow(2, Math.max(0, s.fails - 1)))));
   }
 }
 

@@ -212,6 +212,13 @@ module.exports = function creatorTicks({ app, db, admin, verifyUser, generalLimi
     if (sweeping) return;
     sweeping = true;
     try {
+      // READS SAVER: Render free server baar-baar so/jaag jata hai aur har start par ye poori
+      // sweep chalti thi. Ab Firestore me last-run likha rehta hai -> 6 ghante me sirf ek baar.
+      const markRef = db.collection("appCache").doc("tickSweep");
+      const mark = await markRef.get().catch(() => null);
+      const lastAt = mark && mark.exists ? Number(mark.get("at") || 0) : 0;
+      if (Date.now() - lastAt < 6 * 60 * 60 * 1000 - 60 * 1000) return;
+      await markRef.set({ at: Date.now() }).catch(() => {});
       const per = new Map();
       const snap = await db.collection("all_videos").where("views", ">=", WHITE_VIEWS).select("userId", "views").get();
       snap.forEach((d) => {

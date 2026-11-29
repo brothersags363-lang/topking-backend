@@ -62,6 +62,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
+import { queueView } from '../../utils/viewQueue';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { db } from '../firebaseConfig';
@@ -907,10 +908,7 @@ export default function App() {
             v.id === activeVideoId ? { ...v, views: (Number(v.views) || 0) + 1 } : v
           )
         );
-        await updateDoc(doc(db, 'all_videos', activeVideoId), {
-          views: increment(1),
-          engagementScore: increment(2),
-        });
+        queueView(activeVideoId); // WRITES SAVER: server pe jama hokar 1 write/video
       } catch (e) {}
     }, 800);
     return () => {

@@ -1,9 +1,9 @@
 // SPEED: release build me console.log band (sabse pehle, taaki baaki imports ke logs bhi band hon)
 import '../utils/silenceLogs';
-import { Stack, usePathname, useGlobalSearchParams } from 'expo-router';
+import { Stack, usePathname, useGlobalSearchParams, router as expoRouter } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, AppState, BackHandler, Linking, Platform, View, Text, TouchableOpacity } from 'react-native';
+import { Alert, BackHandler, InteractionManager, Linking, Platform, View, Text, TouchableOpacity } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { getApp } from '@react-native-firebase/app';
@@ -23,10 +23,13 @@ import { Image as ExpoImage } from 'expo-image';
 import { AVATAR_FALLBACK } from '../utils/profileHelpers';
 import LiveMiniPlayer from '../components/LiveMiniPlayer';
 import ScreenDepthGate from '../components/ScreenDepthGate';
+import ResumeReconnect from '../components/ResumeReconnect';
 import { LiveProvider } from '../context/LiveContext';
-import { API_BASE, registerDevice } from '../utils/api';
+import { registerDevice } from '../utils/api';
 import { onDeviceBanned } from '../utils/deviceId';
 import { startKeepWarm } from '../utils/warmBackend';
+// @ts-ignore (JS file)
+import { cleanupStaleLiveOnLaunch } from '../utils/singleLive';
 import { setCurrentPath } from '../utils/scopedBack';
 // @ts-ignore (JS file)
 import { GUEST_ALLOWED } from '../utils/requireLogin';
@@ -90,6 +93,19 @@ try {
 } catch (e) {}
 
 
+// SPEED (app start): jo kaam pehli screen dikhne ke liye zaroori nahi, wo pehla
+// feed/video ban jane ke BAAD chale. Pehle sab ek saath app khulte hi chalta tha
+// (permission dialog, device register, purana live cleanup, image prefetch) aur
+// pehla video / feed der se aata tha.
+function afterStartup(fn: () => void, ms = 1200) {
+  let task: any = null;
+  const t = setTimeout(() => {
+    task = InteractionManager.runAfterInteractions(() => { try { fn(); } catch (e) {} });
+  }, ms);
+  return () => { clearTimeout(t); try { task && task.cancel && task.cancel(); } catch (e) {} };
+}
+
+
 // Sirf ye chhota component route badalne par re-render hota hai (UI kuch nahi dikhata).
 function RouteTracker({ currentRef, pathRef }: { currentRef: any; pathRef: any }) {
   const pathname = usePathname();
@@ -138,7 +154,7 @@ export default function RootLayout() {
   // SPEED: jinki photo nahi unki default photo (flaticon) app khulte hi ek baar phone me.
   // Pehle har list / comment / chat me pehli baar net se aati thi (slow net par khaali gola).
   useEffect(() => {
-    try { ExpoImage.prefetch([AVATAR_FALLBACK], 'memory-disk').catch(() => {}); } catch (e) {}
+    return afterStartup(() => { ExpoImage.prefetch([AVATAR_FALLBACK], 'memory-disk').catch(() => {}); }, 800);
   }, []);
 
 
@@ -151,6 +167,9 @@ export default function RootLayout() {
 
   // Render server ko app khulte hi jagao + khula rahe to jagaye rakho ("Waking up server" 30-40 sec wali deri)
   useEffect(() => startKeepWarm(), []);
+
+  // EK ID = EK LIVE: pichli baar app kill hua tha to kisi live me atka naam hatao
+  useEffect(() => afterStartup(() => { cleanupStaleLiveOnLaunch(); }, 1500), []);
 
 
   useEffect(() => {
@@ -169,6 +188,9 @@ export default function RootLayout() {
 
     permReady.current = (async () => {
       try {
+        // SPEED: pehle feed dikhe, phir permission dialog (app khulte hi dialog = pehla frame atakta tha)
+        await new Promise<void>((r) => setTimeout(r, 1500));
+        if (cancelled) return;
         let perm = await Notifications.getPermissionsAsync();
         if (cancelled || perm.granted) return;
 
@@ -335,13 +357,22 @@ export default function RootLayout() {
       if (!user) return;
 
       // Har app launch par device ko user se jodo (banned ho to api.js khud DEVICE_BANNED event deta hai)
-      registerDevice().catch(() => {});
+      setTimeout(() => { registerDevice().catch(() => {}); }, 2000);
 
       try {
         await permReady.current; // permission dialog khatam hone do, phir token lo
         const token = await getFCMToken();
         if (token) {
-          await setDoc(doc(db, 'users', user.uid), { fcmToken: token }, { merge: true });
+          // WRITES SAVER: har launch par users doc likhna (aur uska Cloud Function trigger) band.
+          // Token sirf tab likho jab badla ho, ya 7 din se dobara confirm na hua ho.
+          const tkKey = 'fcmTokenSaved:' + user.uid;
+          const saved = await AsyncStorage.getItem(tkKey).catch(() => null);
+          let prev: any = null;
+          try { prev = saved ? JSON.parse(saved) : null; } catch (_) {}
+          if (!prev || prev.t !== token || Date.now() - (prev.at || 0) > 7 * 24 * 60 * 60 * 1000) {
+            await setDoc(doc(db, 'users', user.uid), { fcmToken: token }, { merge: true });
+            AsyncStorage.setItem(tkKey, JSON.stringify({ t: token, at: Date.now() })).catch(() => {});
+          }
         }
       } catch (e) {}
 
@@ -352,20 +383,8 @@ export default function RootLayout() {
   }, []);
 
 
-  // Render server so jata hai -> pehla message late jata hai. Isliye jagao.
-  useEffect(() => {
-
-    const wake = () => { fetch(API_BASE + '/health').catch(() => {}); };
-
-    wake();
-
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') wake();
-    });
-
-    return () => sub.remove();
-
-  }, []);
+  // (Server jagane ka kaam ab sirf startKeepWarm karta hai - wahi app khulte + wapas aate
+  // hi /health ping karta hai. Pehle yahan dusra duplicate ping bhi tha.)
 
 
   return (
@@ -393,6 +412,8 @@ export default function RootLayout() {
 
       <AuthGate />
 
+      <ResumeReconnect />
+
       <LiveMiniPlayer />
 
     </LiveProvider>
@@ -404,17 +425,43 @@ export default function RootLayout() {
 
 // Kisi screen ke render me error aaye to poori app band nahi hogi,
 // sirf ye screen dikhegi aur "Try again" se wapas chalegi.
+// AUTO-RESET: pehli baar chup-chap khud retry (user ko kuch dikhta bhi nahi);
+// 15 sec me dobara crash ho tabhi ye page dikhega, "Home" se seedha feed par.
+let rootLastAutoRetry = 0;
 export function ErrorBoundary({ retry }: { error: Error; retry: () => Promise<void> }) {
+  const [auto] = useState(() => Date.now() - rootLastAutoRetry > 15000);
+  useEffect(() => {
+    if (!auto) return;
+    rootLastAutoRetry = Date.now();
+    const t = setTimeout(() => { retry().catch(() => {}); }, 300);
+    return () => clearTimeout(t);
+  }, [auto]);
+
+  if (auto) return <View style={{ flex: 1, backgroundColor: '#000' }} />;
+
+  const goHome = () => {
+    try { expoRouter.replace('/' as any); } catch (e) {}
+    retry().catch(() => {});
+  };
+
   return (
     <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
       <Text style={{ color: '#fff', fontSize: 18, fontWeight: '700', marginBottom: 8 }}>Something went wrong</Text>
       <Text style={{ color: '#aaa', fontSize: 14, textAlign: 'center', marginBottom: 20 }}>Please try again.</Text>
-      <TouchableOpacity
-        onPress={() => retry()}
-        style={{ backgroundColor: '#f1c40f', paddingHorizontal: 28, paddingVertical: 12, borderRadius: 24 }}
-      >
-        <Text style={{ color: '#000', fontWeight: '700' }}>Try again</Text>
-      </TouchableOpacity>
+      <View style={{ flexDirection: 'row' }}>
+        <TouchableOpacity
+          onPress={() => { retry().catch(() => {}); }}
+          style={{ backgroundColor: '#f1c40f', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 24, marginHorizontal: 6 }}
+        >
+          <Text style={{ color: '#000', fontWeight: '700' }}>Try again</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={goHome}
+          style={{ borderWidth: 1, borderColor: '#555', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 24, marginHorizontal: 6 }}
+        >
+          <Text style={{ color: '#fff', fontWeight: '600' }}>Home</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
