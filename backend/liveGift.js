@@ -28,13 +28,8 @@ const GIFT_PRICES = {
   king3d: 3999,
   trophy3d: 15999,
   // naye gifts (assets/giftsData.js ke saath same)
-  heartballoon: 20,
-  icecream: 99,
-  teddy: 299,
   ring: 999,
   bike: 1999,
-  rocket: 4999,
-  castle: 9999,
 };
 
 const MAX_TAPS = 999;
