@@ -9,7 +9,7 @@ import { FeedSkeleton } from '../../components/Skeleton';
 import warmAhead from '../../utils/warmAhead';
 import React, { memo, useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { View, FlatList, Platform, StatusBar, ActivityIndicator, RefreshControl, Share, Alert, BackHandler, Keyboard, Animated, Easing, AppState, PanResponder, PixelRatio, unstable_batchedUpdates } from 'react-native';
+import { View, FlatList, Platform, StatusBar, ToastAndroid, ActivityIndicator, RefreshControl, Share, Alert, BackHandler, Keyboard, Animated, Easing, AppState, PanResponder, PixelRatio, unstable_batchedUpdates } from 'react-native';
 import { scopedBackHandler } from '../../utils/scopedBack';
 import StarToastView from '../../utils/StarToastView';
 import { collection, query, orderBy, onSnapshot, doc, updateDoc, increment, getDoc, setDoc, deleteDoc, serverTimestamp, limit, addDoc, getDocs, startAfter, where, documentId, writeBatch } from 'firebase/firestore';
@@ -37,12 +37,19 @@ import { StarPopup } from '../../components/home/StarPopup';
 import { SharePopup } from '../../components/home/SharePopup';
 import { CommentsSheet } from '../../components/home/CommentsSheet';
 import { useShare } from '../../components/home/useShare';
+import useIsOfficial from '../useIsOfficial';
+import { callApi } from '../../utils/api';
+
+// Official ne jo videos For You se hataye (is app session me) -> turant har list se bahar.
+// Server par forYouRemoved: true lag jata hai, isliye agli baar Firestore se bhi nahi aayenge.
+const forYouRemovedIds = new Set<string>();
 
 export default function BottomNav() {
   const router = useRouter();
   const pathname = usePathname();
   const [videos, setVideos] = useState([]);
   const { showSharePopup, setShowSharePopup, selectedShareVideo, setSelectedShareVideo, SHARE_APPS, onSharePick, copyVideoLink } = useShare({ setVideos, router });
+  const isOfficial = useIsOfficial() === true; // sirf official ko "Remove from For You" dikhta hai
   // TOP BAR tab: 'foryou' (default) | 'follow' | 'discover' (discover alag screen kholta hai)
   const [feedTab, setFeedTab] = useState('foryou');
   const feedTabRef = useRef('foryou');
@@ -816,6 +823,7 @@ const toVideo = (docItem) => {
 const isAllowedVideo = (data) =>
   data.status !== "blocked" &&
   data.hidden !== true &&
+  data.forYouRemoved !== true &&
   !blockedRef.current.includes(data.userId);
 
 // ======================================================
@@ -925,6 +933,7 @@ const ingestDocs = async (snap, session) => {
   snap.forEach((docItem) => {
     if (fetchedIdsRef.current.has(docItem.id)) return;
     fetchedIdsRef.current.add(docItem.id);
+    if (forYouRemovedIds.has(docItem.id)) return;
     if (!isAllowedVideo(docItem.data())) return;
     fresh.push(toVideo(docItem));
   });
@@ -1064,7 +1073,7 @@ useEffect(() => {
         if (!(memResume && memResume.videos && memResume.videos.length)) {
           const now = Date.now();
           const list = warmList.filter(
-            (v) => v.status !== "blocked" && v.hidden !== true && !isRecentlySeen(warmSeen, v.id, now)
+            (v) => v.status !== "blocked" && v.hidden !== true && v.forYouRemoved !== true && !forYouRemovedIds.has(v.id) && !isRecentlySeen(warmSeen, v.id, now)
           );
           if (list.length >= 3) {
             warmShown = list;
@@ -1120,6 +1129,8 @@ useEffect(() => {
             v.id &&
             v.status !== "blocked" &&
             v.hidden !== true &&
+            v.forYouRemoved !== true &&
+            !forYouRemovedIds.has(v.id) &&
             !blockedIds.includes(v.userId)
         );
         const aliveOk = alive.length ? await keepVerifiedAuthors(alive) : [];
@@ -2272,6 +2283,62 @@ const onOpenShare = useCallback((item) => {
     .catch(() => {});
 }, []);
 
+// ======================================================
+// OFFICIAL: "Remove from For You"
+// Turant (optimistic) list se hatao -> agla video usi jagah aa ke chal padta hai,
+// koi scroll / reload nahi. Server call peeche chalta hai.
+// ======================================================
+const onRemoveForYou = useCallback((video) => {
+  const id = video?.id;
+  setShowSharePopup(false);
+  if (!id) return;
+
+  forYouRemovedIds.add(id);
+  poolRef.current = poolRef.current.filter((v) => v.id !== id);
+  const snap = forYouSnapRef.current;
+  if (snap?.videos) {
+    forYouSnapRef.current = { ...snap, videos: snap.videos.filter((v) => v.id !== id) };
+  }
+
+  const list = videosRef.current;
+  const idx = list.findIndex((v) => v.id === id);
+  if (idx >= 0) {
+    const next = list.filter((v) => v.id !== id);
+    const cur = currentIndexRef.current || 0;
+    let newIdx = idx < cur ? cur - 1 : cur;
+    if (newIdx > next.length - 1) newIdx = Math.max(0, next.length - 1);
+    const nextItem = next[newIdx];
+
+    // Viewability ko pehle hi bata do -> duplicate play/re-render nahi
+    lastViewableIndexRef.current = newIdx;
+    lastViewableIdRef.current = nextItem?.id ?? null;
+    silenceOthers(nextItem?.id);
+
+    unstable_batchedUpdates(() => {
+      setVideos(next);
+      setCurrentIndex(newIdx);
+      setActiveVideo(newIdx);
+      setMountIndex(newIdx);
+      setPausedVideoId(null);
+    });
+
+    requestAnimationFrame(() => {
+      if (newIdx !== cur) {
+        scrollRef.current?.scrollToOffset?.({ offset: newIdx * listHRef.current, animated: false });
+      }
+      if (nextItem?.id) playActiveNow(nextItem.id);
+    });
+
+    try { saveNextUp(next.slice(newIdx + 1)); } catch (e) {}
+  }
+
+  if (Platform.OS === 'android') ToastAndroid.show('Removed from For You', ToastAndroid.SHORT);
+
+  callApi('/official/remove-foryou', { videoId: id }).catch((e) => {
+    Alert.alert('Remove failed', e?.message || 'Network error. Dobara try karein.');
+  });
+}, []);
+
 const onOpenStar = useCallback((videoId) => {
   if (!requireLogin(routerRef.current)) return;
   setSelectedVideoId(videoId);
@@ -3046,7 +3113,7 @@ disableIntervalMomentum={true}
 
 
 {showSharePopup && (
-  <SharePopup SHARE_APPS={SHARE_APPS} copyVideoLink={copyVideoLink} onSharePick={onSharePick} router={router} selectedShareVideo={selectedShareVideo} setShowSharePopup={setShowSharePopup} />
+  <SharePopup SHARE_APPS={SHARE_APPS} copyVideoLink={copyVideoLink} onSharePick={onSharePick} router={router} selectedShareVideo={selectedShareVideo} setShowSharePopup={setShowSharePopup} onRemoveForYou={isOfficial && feedTab === 'foryou' && !showGrid ? onRemoveForYou : undefined} />
 )}
 
 

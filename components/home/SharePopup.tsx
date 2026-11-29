@@ -2,7 +2,8 @@ import { View, Text, TouchableOpacity, Pressable, StyleSheet, ScrollView, Share 
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { styles } from './feedStyles';
 
-export function SharePopup({ SHARE_APPS, copyVideoLink, onSharePick, router, selectedShareVideo, setShowSharePopup }: any) {
+// onRemoveForYou sirf OFFICIAL + For You tab par aata hai -> tabhi "Remove" button dikhta hai
+export function SharePopup({ SHARE_APPS, copyVideoLink, onSharePick, router, selectedShareVideo, setShowSharePopup, onRemoveForYou }: any) {
   return (
 
 <View style={styles.sharePopupContainer}>
@@ -98,6 +99,19 @@ export function SharePopup({ SHARE_APPS, copyVideoLink, onSharePick, router, sel
         </View>
         <Text style={styles.shareItemText}>Report</Text>
       </TouchableOpacity>
+
+      {onRemoveForYou ? (
+        <TouchableOpacity
+          style={styles.shareItem}
+          activeOpacity={0.7}
+          onPress={() => onRemoveForYou(selectedShareVideo)}
+        >
+          <View style={[styles.shareCircleDark, { backgroundColor: '#E5383B' }]}>
+            <MaterialCommunityIcons name="eye-off" size={24} color="#fff" />
+          </View>
+          <Text style={styles.shareItemText} numberOfLines={2}>Remove from For You</Text>
+        </TouchableOpacity>
+      ) : null}
     </ScrollView>
 
   </View>

@@ -5599,6 +5599,32 @@ async function requireOfficialOrAdmin(req, res, next) {
   return res.status(403).json({ success: false, error: "Official access required" });
 }
 
+// body: { videoId } -> video ko FOR YOU se hamesha ke liye hatao.
+// Video delete nahi hota: owner ki profile / follow / link par chalta rahega,
+// bas For You feed me dobara kabhi nahi aayega (forYouRemoved: true).
+app.post("/official/remove-foryou", generalLimiter, verifyUser, requireOfficialOrAdmin, async (req, res) => {
+  try {
+    const videoId = String((req.body && req.body.videoId) || "");
+    if (!isValidUid(videoId)) {
+      return res.status(400).json({ success: false, error: "Invalid video" });
+    }
+    const ref = db.collection("all_videos").doc(videoId);
+    const snap = await ref.get();
+    if (!snap.exists) {
+      return res.status(404).json({ success: false, error: "Video not found" });
+    }
+    await ref.set(
+      { forYouRemoved: true, forYouRemovedBy: req.user.uid, forYouRemovedAt: Date.now() },
+      { merge: true }
+    );
+    console.log(`OFFICIAL REMOVE FORYOU: by=${req.user.uid} video=${videoId}`);
+    return res.json({ success: true });
+  } catch (e) {
+    console.error("OFFICIAL REMOVE FORYOU ERROR:", e);
+    return res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
 // body: { uid }  -> BD access hatao (admin /admin/remove-bd jaisa)
 app.post("/official/remove-bd", generalLimiter, verifyUser, requireOfficialOrAdmin, async (req, res) => {
   try {
