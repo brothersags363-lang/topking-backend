@@ -46,8 +46,11 @@ function cancelAll() {
 }
 
 async function warmOne(uri, bytes, signal) {
-  const t0 = Date.now();
   const res = await fetch(uri, { headers: { Range: `bytes=0-${bytes - 1}` }, signal });
+  // SPEED FIX: time server ka JAWAB aane ke BAAD se ginte hain. Pehle DNS/TLS/server tak
+  // pahunchne ki der (latency) bhi speed me judti thi -> achha net bhi "kamzor" maana jata tha
+  // -> agli videos kam preload -> video atakta tha.
+  const t0 = Date.now();
   // Body padho taaki connection poora data le (aur chhoda ja sake)
   const buf = await res.arrayBuffer();
   // NET METER: is chhoti request ki speed -> net kitna tez hai
@@ -111,11 +114,14 @@ export default function warmAhead(videos, index) {
       //   - Kamzor net (poor/bad) ya data + normal net: BILKUL nahi -> saara net active video ko
       //     (pehle mobile data pehchaan hi nahi hota tha, isliye data par bhi 3 poori videos
       //      background me utarti thin aur chalti video atakti thi)
+      // SMOOTH (HD): agli videos pehle se phone me -> swipe karte hi file se turant chale.
       const fullCount =
-        net2 === 'good' ? (cellular ? 1 : 3) : net2 === 'ok' && !cellular ? 2 : 0;
+        net2 === 'good' ? (cellular ? 2 : 3) : net2 === 'ok' ? (cellular ? 1 : 2) : 0;
+      // HEAT: kamzor phone (kam RAM) par ek saath sirf 1 poori download -> phone garam nahi hota
+      const fullCountSafe = PERF.tier() === 'low' ? Math.min(fullCount, 1) : fullCount;
       const jobs = [];
       const from = index + lead + 1;
-      for (let i = from; i < from + fullCount && i < videos.length; i++) {
+      for (let i = from; i < from + fullCountSafe && i < videos.length; i++) {
         const uri = pickVideoUri(videos[i], low, true);
         if (videos[i] && videos[i].id && uri && !isHlsUri(uri) && !uri.startsWith('file:')) {
           jobs.push({ id: videos[i].id, uri });

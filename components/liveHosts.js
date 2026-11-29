@@ -10,7 +10,7 @@
 //   Sirf usi host ka component re-render hota hai jiski live state badli.
 // ------------------------------------------------------------------
 import { useCallback, useSyncExternalStore } from 'react';
-import { collection, onSnapshot, query, where, Timestamp } from 'firebase/firestore';
+import { collection, onSnapshot, query, where, Timestamp } from '@react-native-firebase/firestore';
 import { listenRecentRooms } from '../utils/recentRooms';
 import { db } from '../app/firebaseConfig';
 import { useBlockedIds } from '../utils/useBlockedIds';

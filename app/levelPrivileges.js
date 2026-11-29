@@ -11,7 +11,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Image as ExpoImage } from 'expo-image';
 import { Stack } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot } from '@react-native-firebase/firestore';
 import { auth, db } from './firebaseConfig';
 import { FRAME_IMAGES, FramePreview } from '../components/LevelFrame';
 import { useRouter } from '../utils/safeRouter';

@@ -103,7 +103,8 @@ export function level() {
   const ss = slowStarts.filter((t) => now - t < WINDOW_MS).length;
   if (st >= 5) i -= 2;
   else if (st >= 2) i -= 1;
-  if (ss >= 2) i -= 1;
+  // Der se shuru hona aksar latency hai, speed nahi -> 3+ baar ho tabhi ek level neeche
+  if (ss >= 3) i -= 1;
 
   return LEVELS[Math.max(0, Math.min(3, i))];
 }

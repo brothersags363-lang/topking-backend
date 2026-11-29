@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot } from '@react-native-firebase/firestore';
 import { useRouter } from '../utils/safeRouter';
 import CategoryHeaderBg from '../components/CategoryHeaderBg';
 import { callApi } from '../utils/api';

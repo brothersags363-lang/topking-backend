@@ -37,8 +37,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
 import { useIsFocused } from '@react-navigation/native';
 
-import { getDoc, doc } from 'firebase/firestore';
-import { getAuth, onAuthStateChanged } from 'firebase/auth';
+import { getDoc, doc } from '@react-native-firebase/firestore';
+import { getAuth, onAuthStateChanged } from '@react-native-firebase/auth';
 
 import { db } from './firebaseConfig';
 import { callApi } from '../utils/api';

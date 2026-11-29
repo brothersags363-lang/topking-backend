@@ -38,8 +38,8 @@ try {
   console.log("Firebase architecture fallback inside LiveStart.");
 }
 
-import { doc, setDoc, getDoc, collection, getDocs, writeBatch } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { doc, setDoc, getDoc, collection, getDocs, writeBatch } from '@react-native-firebase/firestore';
+import { ref, putFile, getDownloadURL } from '@react-native-firebase/storage';
 
 const { width } = Dimensions.get('window');
 // Video (camera) live start screen ka route. Agar file ka naam alag ho to sirf yahan badlo.
@@ -131,10 +131,9 @@ const [loadingButton, setLoadingButton] = useState(null);
   const uploadImageAsync = async (uri, roomId) => {
     if (!uri || !storage) return null;
     try {
-      const response = await fetch(uri);
-      const blob = await response.blob();
+      // NATIVE: phone ki file seedha upload (uploadBytes native me nahi chalta)
       const fileRef = ref(storage, `roomCovers/${roomId}_banner.jpg`);
-      await uploadBytes(fileRef, blob);
+      await putFile(fileRef, uri, { contentType: 'image/jpeg' });
       return await getDownloadURL(fileRef);
     } catch (err) {
       return null;

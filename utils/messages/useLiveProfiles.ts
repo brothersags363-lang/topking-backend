@@ -1,4 +1,4 @@
-import { doc, getDoc, getFirestore } from 'firebase/firestore';
+import { doc, getDoc, getFirestore } from '@react-native-firebase/firestore';
 import { useEffect, useMemo, useState } from 'react';
 
 export type LiveProfile = { name?: string; username?: string; profileImg?: string };

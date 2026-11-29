@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect } from 'react';
 import { Platform, Share, Linking, Alert, AppState } from 'react-native';
 import { rewardShare } from '../../utils/shareReward';
-import { doc, updateDoc, increment } from 'firebase/firestore';
+import { doc, updateDoc, increment } from '@react-native-firebase/firestore';
 import { db } from '../../app/firebaseConfig';
 import { videoLink } from '../../utils/shareLinks';
 

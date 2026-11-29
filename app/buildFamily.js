@@ -10,7 +10,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import {
   addDoc, collection, doc, getDoc, getDocs, query, where, serverTimestamp, Timestamp,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 import { auth, db } from "./firebaseConfig";
 import { Y, REVIEW_HOURS, canCreateFamily, uploadFamilyLogo } from "../utils/familyUtils";
 

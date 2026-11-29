@@ -9,7 +9,7 @@
 // NOTE: EDIT_PROFILE_ROUTE apne app ke Edit Profile ke route se match karo.
 
 import { Alert } from 'react-native';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc } from '@react-native-firebase/firestore';
 
 let db = null;
 let auth = null;

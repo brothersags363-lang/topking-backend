@@ -32,7 +32,7 @@ import {
   query,
   where,
   getDocs,
-} from 'firebase/firestore';
+} from '@react-native-firebase/firestore';
 
 // Grid thumbnail: muted, paused video (expo-video)
 function VideoThumb({ uri }) {

@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useRouter } from "../utils/safeRouter";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc } from "@react-native-firebase/firestore";
 
 import { auth, db } from "./firebaseConfig";
 import { fetchT } from '../utils/api';

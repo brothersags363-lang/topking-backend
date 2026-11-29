@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc } from '@react-native-firebase/firestore';
 import { db } from '../../app/firebaseConfig';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged } from '@react-native-firebase/auth';
 import { isFaceVerified } from '../UserTick';
 import { auth, AVATAR_FALLBACK } from './feedShared';
 

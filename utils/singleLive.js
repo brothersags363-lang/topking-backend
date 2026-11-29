@@ -32,7 +32,7 @@ const getFb = () => {
   if (fb) return fb;
   try {
     const m = require('../app/firebaseConfig');
-    const fs = require('firebase/firestore');
+    const fs = require('@react-native-firebase/firestore');
     fb = { db: m.db, auth: m.auth, fs };
   } catch (_) {
     fb = { db: null, auth: null, fs: null };
@@ -129,7 +129,7 @@ export function cleanupStaleLiveOnLaunch() {
   const { auth } = getFb();
   if (!auth) return;
   try {
-    const { onAuthStateChanged } = require('firebase/auth');
+    const { onAuthStateChanged } = require('@react-native-firebase/auth');
     const unsub = onAuthStateChanged(auth, (u) => {
       if (!u) return;
       try { unsub(); } catch (_) {}

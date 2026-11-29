@@ -1,5 +1,6 @@
 import React, { memo, useEffect, useState } from 'react';
-import { InteractionManager, View } from 'react-native';
+import {  View } from 'react-native';
+import { runAfterInteractions } from '../../utils/afterInteractions';
 import { Image as ExpoImage } from 'expo-image';
 import { GuardedFrame } from './SharedUI';
 import { FRAME_SCALE, STABLE_AVATAR } from './constants';
@@ -70,7 +71,7 @@ export const ProfileAvatar = memo(({ uri, uid, level, size = 100, style }) => {
   const box = size + reserve * 2;
   const [animReady, setAnimReady] = useState(false);
   useEffect(() => {
-    const h = InteractionManager.runAfterInteractions(() => setAnimReady(true));
+    const h = runAfterInteractions(() => setAnimReady(true));
     return () => h.cancel();
   }, []);
   return (

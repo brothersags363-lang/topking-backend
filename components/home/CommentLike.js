@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { TouchableOpacity, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { doc, getDoc, writeBatch, increment, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, writeBatch, increment, serverTimestamp } from '@react-native-firebase/firestore';
 import { db, auth } from '../../app/firebaseConfig';
 
 // Comment par like: all_videos/{video}/comments/{comment}/likes/{uid} + comment.likesCount

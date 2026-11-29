@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useRouter } from "../utils/safeRouter";
-import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, where } from "@react-native-firebase/firestore";
 import { db } from "./firebaseConfig";
 import useIsAdmin from "./useIsAdmin";
 import { callApi } from "../utils/api";

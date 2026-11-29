@@ -38,7 +38,7 @@ import * as ScreenCapture from 'expo-screen-capture';
 import {
   addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, increment, limit, onSnapshot,
   orderBy, query, runTransaction, setDoc, updateDoc, writeBatch, serverTimestamp,
-} from 'firebase/firestore';
+} from '@react-native-firebase/firestore';
 import {
   createAgoraRtcEngine, ChannelProfileType, ClientRoleType, RtcTextureView,
 } from 'react-native-agora';
@@ -60,6 +60,7 @@ import useLiveSwipe from '../utils/useLiveSwipe';
 import { sortViewers } from '../utils/viewerSort';
 import LiveSwipeShell from '../components/live/LiveSwipeShell';
 import ProfileSheet, { SheetChip } from '../components/live/ProfileSheet';
+import { confirmBlockFromLive } from '../components/live/LiveBlockReport';
 import { Image as ExpoImage } from 'expo-image';
 import LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
 
@@ -2385,6 +2386,7 @@ function MultiGuestRoom() {
             {isHost && profileCard.uid !== hostId && (
               <SheetChip label={mods[profileCard.uid] ? 'Remove mod' : '🛡 Make mod'} color="#2D9CFF" onPress={() => toggleMod(profileCard)} />
             )}
+            <SheetChip label="🚫 Block" icon="ban" color="#777" onPress={() => { const t = { uid: profileCard.uid, name: profileCard.name || profileCard.username, img: profileCard.img }; setProfileCard(null); confirmBlockFromLive(t); }} />
             <SheetChip label="⚑ Report" color="#4b5563" textColor="#f87171" outline onPress={() => { setReportTarget(profileCard); setProfileCard(null); }} />
           </>
         )}

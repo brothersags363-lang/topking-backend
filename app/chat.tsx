@@ -53,10 +53,10 @@ import { VideoView, useVideoPlayer } from "expo-video";
 import {
   getStorage,
   ref as storageRef,
-  uploadBytesResumable,
+  putFile,
   getDownloadURL,
   deleteObject,
-} from "firebase/storage";
+} from "@react-native-firebase/storage";
 
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocalSearchParams } from "expo-router";
@@ -85,7 +85,7 @@ import {
   getDocs,
   runTransaction,
   writeBatch,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 import UserTick, { isFaceVerified } from '../components/UserTick';
 import { AvatarFrame } from '../components/FramedAvatar';
 
@@ -816,7 +816,7 @@ function ChatScreen() {
   const [searchMode, setSearchMode] = useState(false);
   const [searchText, setSearchText] = useState("");
 
-  const [userLevel, setUserLevel] = useState(1);
+  const [userLevel, setUserLevel] = useState(0);
   const [verified, setVerified] = useState(false);
   const [verifiedColor, setVerifiedColor] = useState("white");
   const [faceVerified, setFaceVerified] = useState(false);
@@ -913,7 +913,7 @@ function ChatScreen() {
       try {
         const walletSnap = await getDoc(doc(db, "wallets", userId));
         if (walletSnap.exists()) {
-          setUserLevel(walletSnap.data().level || 1);
+          setUserLevel(walletSnap.data().level || 0);
         }
       } catch (e) {
         console.log("WALLET LOAD ERROR =", e);
@@ -1702,10 +1702,9 @@ function ChatScreen() {
   ) =>
     new Promise<string>(async (resolve, reject) => {
       try {
-        const blob = await (await fetch(uri)).blob();
-        const task = uploadBytesResumable(storageRef(getStorage(), path), blob, {
-          contentType,
-        });
+        // NATIVE: phone ki file seedha upload (badi video bhi; blob ko memory me nahi laana padta)
+        const fileRef = storageRef(getStorage(), path);
+        const task = putFile(fileRef, uri, { contentType });
         task.on(
           "state_changed",
           (snap) => {
@@ -1716,7 +1715,7 @@ function ChatScreen() {
           reject,
           async () => {
             try {
-              resolve(await getDownloadURL(task.snapshot.ref));
+              resolve(await getDownloadURL(fileRef));
             } catch (e) {
               reject(e);
             }

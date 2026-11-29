@@ -6,7 +6,7 @@
 // GUEST_ALLOWED: in pages par bina login ke ja sakte hain (baaki par _layout ka
 // AuthGate khud login page par bhej deta hai: notification / link / koi bhi button).
 // =====================================================================
-import { getAuth } from 'firebase/auth';
+import { getAuth } from '@react-native-firebase/auth';
 
 export const GUEST_ALLOWED = ['/', '/index', '/login', '/guidelines', '/language'];
 

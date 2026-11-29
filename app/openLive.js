@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 import { useRouter } from "../utils/safeRouter";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc } from "@react-native-firebase/firestore";
 import { useEffect } from "react";
 import { ActivityIndicator, Alert, View } from "react-native";
 

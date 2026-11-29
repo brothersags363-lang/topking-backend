@@ -24,7 +24,7 @@ import {
   getDocs,
   deleteDoc,
   doc,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 
 import { auth, db } from "./firebaseConfig";
 

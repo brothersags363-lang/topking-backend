@@ -14,7 +14,7 @@ import {
   signInWithCredential,
   signInWithEmailAndPassword,
   signOut,
-} from 'firebase/auth';
+} from '@react-native-firebase/auth';
 import {
   collection,
   doc,
@@ -24,7 +24,7 @@ import {
   query,
   setDoc,
   where,
-} from 'firebase/firestore';
+} from '@react-native-firebase/firestore';
 import React, { useEffect, useRef, useState } from 'react';
 import useBackStep from '../utils/useBackStep';
 import {
@@ -263,7 +263,14 @@ export default function LoginScreen() {
         Alert.alert('ID Token not found');
         return;
       }
-      const result = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+      // NATIVE: Firebase native ko idToken ke saath accessToken bhi chahiye
+      // (khaali ho to "accessToken cannot be empty" error aata tha)
+      let accessToken = '';
+      try {
+        const tokens: any = await GoogleSignin.getTokens();
+        accessToken = tokens?.accessToken || '';
+      } catch (e) {}
+      const result = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken, accessToken));
       await finishLogin(result.user, result.user.displayName || 'user');
     } catch (error: any) {
       if (error.code === statusCodes.SIGN_IN_CANCELLED) {

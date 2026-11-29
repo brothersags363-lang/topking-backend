@@ -12,7 +12,7 @@ import {
   setDoc,
   startAfter,
   where,
-} from 'firebase/firestore';
+} from '@react-native-firebase/firestore';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 // @ts-ignore (JS file)
 import { peekScreenCache, readScreenCache, writeScreenCache } from '../utils/screenCache';

@@ -9,7 +9,7 @@ import { ActivityIndicator, FlatList, Image, Modal, Platform, Pressable,  Status
 import SafeAreaView from '../components/SafeView';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
-import { collection, doc, getDoc, getDocs, limit, orderBy, query, Timestamp, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, limit, orderBy, query, Timestamp, where } from '@react-native-firebase/firestore';
 import { useRouter } from '../utils/safeRouter';
 import { auth, db } from './firebaseConfig';
 

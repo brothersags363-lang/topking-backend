@@ -14,8 +14,8 @@ import { db, auth } from './firebaseConfig';
 import { 
   collection, addDoc, query, orderBy, 
   onSnapshot, serverTimestamp, doc, updateDoc, increment, getDoc, limit 
-} from 'firebase/firestore';
-import { onAuthStateChanged } from 'firebase/auth';
+} from '@react-native-firebase/firestore';
+import { onAuthStateChanged } from '@react-native-firebase/auth';
 import UserTick from '../components/UserTick';
 import { AvatarFrame } from '../components/FramedAvatar';
 

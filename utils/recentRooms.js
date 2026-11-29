@@ -14,7 +14,7 @@
 //   snap.docs / snap.forEach / snap.docChanges() ; doc.id / doc.data() / doc.exists()
 // =====================================================================
 import { AppState } from 'react-native';
-import { collection, getDocs, query, where, Timestamp } from 'firebase/firestore';
+import { collection, getDocs, query, where, Timestamp } from '@react-native-firebase/firestore';
 import { API_BASE } from './api';
 import { prefetchAgoraToken } from './agoraToken';
 

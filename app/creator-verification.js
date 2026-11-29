@@ -12,7 +12,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons, FontAwesome5 } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { collection, doc, onSnapshot, query, where } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, where } from "@react-native-firebase/firestore";
 import { useRouter } from "../utils/safeRouter";
 import useBackStep from "../utils/useBackStep";
 import { auth, db } from "./firebaseConfig";

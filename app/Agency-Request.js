@@ -22,7 +22,7 @@ import {
   updateDoc,
   doc,
   increment,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 
 import { auth, db } from "./firebaseConfig";
 import { agencyFrameRecheck } from "../components/adminFrames";

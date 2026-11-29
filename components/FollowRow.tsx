@@ -63,7 +63,7 @@ const FollowRow = memo(function FollowRow({ item, onOpenProfile, onMessage, onTo
               size={15}
             />
 
-            <LevelBadge level={item.level || 1} size={9} style={{ marginLeft: 4 }} />
+            <LevelBadge level={item.level || 0} size={9} style={{ marginLeft: 4 }} />
           </View>
 
           {!!item.name && <Text style={styles.followRealName} numberOfLines={1}>{item.name}</Text>}

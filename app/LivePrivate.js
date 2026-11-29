@@ -21,7 +21,7 @@ import { blockIfProfane } from "../utils/guardText";
   Dimensions,
   TextInput,
   Modal,
-  InteractionManager,
+  
   Platform,
   StatusBar,
   BackHandler,
@@ -35,6 +35,7 @@ import { blockIfProfane } from "../utils/guardText";
   Share,
   Alert,
 } from "react-native";
+import { runAfterInteractions } from '../utils/afterInteractions';
 import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from "../utils/scopedBack";
 
@@ -77,7 +78,7 @@ import {
 serverTimestamp,
   writeBatch,
   runTransaction,
-} from 'firebase/firestore';
+} from '@react-native-firebase/firestore';
 import { fetchUserVideoTotals } from '../utils/userVideos';
 
 import {
@@ -292,7 +293,7 @@ const SPEAK_HOLD_MS = 550;
 const runWhenIdle = (fn, maxWait = 1200) => {
   let done = false;
   const go = () => { if (done) return; done = true; try { fn(); } catch (_) {} };
-  InteractionManager.runAfterInteractions(go);
+  runAfterInteractions(go);
   setTimeout(go, maxWait);
 };
 // useSettled(delay): room khulne ke `delay` ms BAAD (aur animation khatam hone par) true hota hai.
@@ -1031,7 +1032,7 @@ const ProfileAvatar = memo(({ uri, uid, level, size = 100, style }) => {
   const box = size + reserve * 2;
   const [animReady, setAnimReady] = useState(false);
   useEffect(() => {
-    const h = InteractionManager.runAfterInteractions(() => setAnimReady(true));
+    const h = runAfterInteractions(() => setAnimReady(true));
     return () => h.cancel();
   }, []);
   return (

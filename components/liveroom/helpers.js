@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { InteractionManager, Platform } from 'react-native';
+import {  Platform } from 'react-native';
+import { runAfterInteractions } from '../../utils/afterInteractions';
 import { LEVEL_THEMES } from './constants';
 
 export const _uidHashCache = new Map();
@@ -104,7 +105,7 @@ export const getLevelTheme = (level = 1) => {
 export const runWhenIdle = (fn, maxWait = 1200) => {
   let done = false;
   const go = () => { if (done) return; done = true; try { fn(); } catch (_) {} };
-  InteractionManager.runAfterInteractions(go);
+  runAfterInteractions(go);
   setTimeout(go, maxWait);
 };
 // useSettled(delay): room khulne ke `delay` ms BAAD (aur animation khatam hone par) true hota hai.

@@ -14,7 +14,7 @@
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { usePathname } from 'expo-router';
-import { disableNetwork, enableNetwork } from 'firebase/firestore';
+import { disableNetwork, enableNetwork } from '@react-native-firebase/firestore';
 import { db } from '../app/firebaseConfig';
 // @ts-ignore (JS file)
 import { useLive } from '../context/LiveContext';

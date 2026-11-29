@@ -25,7 +25,7 @@ import {
   doc,
   getDoc,
   runTransaction,
-} from 'firebase/firestore';
+} from '@react-native-firebase/firestore';
 import UserTick, { isFaceVerified } from '../components/UserTick';
 import LevelBadge from '../components/LevelBadge';
 import { SvipTag } from '../components/SvipBadge';

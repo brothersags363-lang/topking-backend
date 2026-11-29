@@ -25,7 +25,7 @@ import {
   onSnapshot,
   doc,
   updateDoc,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 
 import { db } from "./firebaseConfig";
 

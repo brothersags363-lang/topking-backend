@@ -45,7 +45,7 @@ import {
   runTransaction,
   where,
   limit,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 
 
 

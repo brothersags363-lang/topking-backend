@@ -9,7 +9,7 @@ import {
   Easing,
   FlatList,
   Image,
-  InteractionManager,
+  
   Platform,
   
   ScrollView,
@@ -19,6 +19,7 @@ import {
   TouchableOpacity,
   View
 } from 'react-native';
+import { runAfterInteractions } from '../utils/afterInteractions';
 import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from '../utils/scopedBack';
 
@@ -49,7 +50,7 @@ try {
   }
 }
 
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc } from '@react-native-firebase/firestore';
 import { peekScreenCache, readScreenCache, writeScreenCache } from '../utils/screenCache';
 import { SkeletonGrid } from '../components/Skeleton';
 const LIVE_CACHE_KEY = 'all_live';
@@ -198,7 +199,7 @@ const setScrolling = (busy) => {
   }
   if (!scrollGate.busy) return;
   scrollGate.busy = false;
-  InteractionManager.runAfterInteractions(() => {
+  runAfterInteractions(() => {
     if (scrollGate.busy) return;
     runPendingProfiles();
     scrollGate.onIdle.forEach((fn) => { try { fn(); } catch (e) {} });

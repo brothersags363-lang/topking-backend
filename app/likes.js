@@ -18,7 +18,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
 import { useLocalSearchParams } from "expo-router";
 import { useRouter } from "../utils/safeRouter";
-import { collection, getDocs, documentId, query, where } from "firebase/firestore";
+import { collection, getDocs, documentId, query, where } from "@react-native-firebase/firestore";
 import { db } from "./firebaseConfig";
 import { setVideoListCache } from "../utils/videoListCache";
 

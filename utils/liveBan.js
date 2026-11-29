@@ -4,7 +4,7 @@
 import { useEffect, useRef } from "react";
 import { Alert } from "react-native";
 import { useRouter } from "./safeRouter";
-import { doc, onSnapshot } from "firebase/firestore";
+import { doc, onSnapshot } from "@react-native-firebase/firestore";
 import { auth, db } from "../app/firebaseConfig";
 
 export function formatBanUntil(ms) {

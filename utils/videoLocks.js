@@ -3,7 +3,7 @@
 // koi (khud owner ke alawa) comment ya share nahi kar sakta.
 // Setting: Settings > "Comments Lock" / "Share Lock".
 // Ek owner ka ek hi read (60 sec cache) - feed scroll par extra load nahi.
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc } from "@react-native-firebase/firestore";
 import { db, auth } from "../app/firebaseConfig";
 
 const TTL = 60 * 1000;

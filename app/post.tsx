@@ -68,7 +68,7 @@ const YELLOW = '#FFD60A';
 // Apne project ke actual reels/home route se match kar lena agar alag ho.
 const REELS_HOME_ROUTE = '/';
 
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc } from '@react-native-firebase/firestore';
 
 import {
   Hashtag,

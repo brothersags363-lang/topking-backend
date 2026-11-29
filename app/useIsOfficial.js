@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { doc, getDoc } from "firebase/firestore";
-import { onAuthStateChanged } from "firebase/auth";
+import { doc, getDoc } from "@react-native-firebase/firestore";
+import { onAuthStateChanged } from "@react-native-firebase/auth";
 import { auth, db } from "./firebaseConfig";
 
 // null = checking, true = official, false = not official

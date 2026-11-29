@@ -18,8 +18,8 @@ import { scopedBackHandler } from "../utils/scopedBack";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "../utils/safeRouter";
 
-import { onAuthStateChanged, signOut } from "firebase/auth";
-import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { onAuthStateChanged, signOut } from "@react-native-firebase/auth";
+import { doc, getDoc, updateDoc } from "@react-native-firebase/firestore";
 import { patchMyVideoLocks } from "../utils/videoLocks";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
 

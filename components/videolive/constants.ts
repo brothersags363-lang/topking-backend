@@ -2,7 +2,7 @@
 import React from 'react';
 import { Dimensions } from 'react-native';
 import { gifts } from '../../assets/giftsData';
-import { where } from 'firebase/firestore';
+import { where } from '@react-native-firebase/firestore';
 
 
 export const { width, height } = Dimensions.get("window");

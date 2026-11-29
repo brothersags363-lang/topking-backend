@@ -10,7 +10,7 @@ import {
   orderBy,
   query,
   startAfter,
-} from 'firebase/firestore';
+} from '@react-native-firebase/firestore';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isFaceVerified } from '../../components/UserTick';
 // @ts-ignore (JS file)
@@ -25,7 +25,7 @@ type Badges = { level: number; verified: boolean; verifiedColor: string; faceVer
 const enrichCache = new Map<string, Badges & { at: number }>();
 const enrichInflight = new Set<string>();
 
-const DEFAULT_BADGES: Badges = { level: 1, verified: false, verifiedColor: 'white', faceVerified: false };
+const DEFAULT_BADGES: Badges = { level: 0, verified: false, verifiedColor: 'white', faceVerified: false };
 const WATCH = ['userId', 'username', 'profileImg', 'lastMessage', 'unreadCount'];
 
 const ms = (t: any) => (t && typeof t.toMillis === 'function' ? t.toMillis() : 0);

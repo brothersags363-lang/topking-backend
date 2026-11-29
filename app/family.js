@@ -6,7 +6,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "../utils/safeRouter";
 import { Ionicons } from "@expo/vector-icons";
-import { collection, query, where, onSnapshot, doc } from "firebase/firestore";
+import { collection, query, where, onSnapshot, doc } from "@react-native-firebase/firestore";
 import { auth, db } from "./firebaseConfig";
 import {
   Y, DEFAULT_AVATAR, toMs, remainingText, fmtPoints, syncMyFamily,

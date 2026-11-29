@@ -15,8 +15,8 @@ import {
   doc,
   getDoc,
   onSnapshot,
-} from "firebase/firestore";
-import { onAuthStateChanged } from "firebase/auth";
+} from "@react-native-firebase/firestore";
+import { onAuthStateChanged } from "@react-native-firebase/auth";
 
 import { auth, db } from "./firebaseConfig";
 

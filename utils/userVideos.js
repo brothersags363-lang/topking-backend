@@ -4,7 +4,7 @@
 import {
   collection, query, where, orderBy, limit, getDocs, startAfter,
   getAggregateFromServer, getCountFromServer, sum, doc, getDoc,
-} from 'firebase/firestore';
+} from '@react-native-firebase/firestore';
 import { Image as ExpoImage } from 'expo-image';
 import { db } from '../app/firebaseConfig';
 
@@ -70,7 +70,7 @@ export async function fetchUserVideoTotals(uid, { force = false } = {}) {
       : getAggregateFromServer(q, { likes: sum('likes'), views: sum('views') })
           .then((r) => r.data())
           .catch((e) => {
-            if (e?.code === 'failed-precondition') sumBroken = true;
+            if (String(e?.code || '').endsWith('failed-precondition')) sumBroken = true;
             __DEV__ && console.log('VIDEO SUM ERROR =', e?.code, '(firestore.indexes.json deploy karo)');
             return null;
           }),

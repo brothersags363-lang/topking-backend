@@ -4,7 +4,7 @@ import {
   onSnapshot,
   orderBy,
   query,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
 import {
   ActivityIndicator,

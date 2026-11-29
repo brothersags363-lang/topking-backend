@@ -57,7 +57,7 @@ import {
   serverTimestamp,
   getCountFromServer,
   documentId,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 
 import TopKingLogo from "../assets/images/topking-logo.webp";
 
@@ -1485,7 +1485,7 @@ export default function UserProfile() {
             <UserTick verified={isVerified} verifiedColor={verifiedColor} faceVerified={faceVerified} size={18} style={{ marginLeft: 0 }} />
           </View>
 
-          <LevelBadge level={userLevel || 1} size={10} style={{ marginLeft: 6 }} />
+          <LevelBadge level={userLevel || 0} size={10} style={{ marginLeft: 6 }} />
         </View>
 
         {/* 3-line menu icon (share icon ki jagah) */}

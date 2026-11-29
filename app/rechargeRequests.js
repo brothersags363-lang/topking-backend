@@ -10,7 +10,7 @@ import {
   Alert,
   Image,
 } from "react-native";
-import { collection, query, orderBy, onSnapshot, limit } from "firebase/firestore";
+import { collection, query, orderBy, onSnapshot, limit } from "@react-native-firebase/firestore";
 
 import { auth, db } from "./firebaseConfig";
 import { fetchT } from '../utils/api';

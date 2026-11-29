@@ -4,7 +4,7 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, ActivityIn
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "../utils/safeRouter";
 import { Ionicons } from "@expo/vector-icons";
-import { doc, getDoc, getDocs, collection, query, where } from "firebase/firestore";
+import { doc, getDoc, getDocs, collection, query, where } from "@react-native-firebase/firestore";
 import { auth, db } from "./firebaseConfig";
 import { Y, REVIEW_HOURS, canCreateFamily } from "../utils/familyUtils";
 

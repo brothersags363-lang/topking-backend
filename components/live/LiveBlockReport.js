@@ -16,7 +16,7 @@ import {
   doc,
   serverTimestamp,
   setDoc,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 import { auth, db } from "../../app/firebaseConfig";
 
 export const LIVE_REPORT_REASONS = [

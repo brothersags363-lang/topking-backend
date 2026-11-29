@@ -8,7 +8,7 @@ import {
   orderBy,
   query,
   writeBatch,
-} from 'firebase/firestore';
+} from '@react-native-firebase/firestore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageRow, NOTIF_ROWS, timeAgo, toMillis } from '../../components/messages/data';
 // @ts-ignore (JS file)

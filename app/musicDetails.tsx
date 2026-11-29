@@ -29,7 +29,7 @@ import {
   doc,
   updateDoc,
   increment,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 
 import { db } from "./firebaseConfig";
 

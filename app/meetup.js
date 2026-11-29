@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import SafeAreaView from '../components/SafeView';
 import { Ionicons } from '@expo/vector-icons';
-import { collection, getDocs, limit, query } from 'firebase/firestore';
+import { collection, getDocs, limit, query } from '@react-native-firebase/firestore';
 import { db, auth } from './firebaseConfig';
 import { useRouter } from '../utils/safeRouter';
 import { useBlockedIds } from '../utils/useBlockedIds';

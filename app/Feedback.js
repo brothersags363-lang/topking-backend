@@ -27,7 +27,7 @@ import {
   query,
   where,
   onSnapshot,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 
 export default function FeedbackScreen() {
 

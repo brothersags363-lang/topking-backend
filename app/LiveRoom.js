@@ -21,7 +21,7 @@ import { blockIfProfane } from "../utils/guardText";
   Dimensions,
   TextInput,
   Modal,
-  InteractionManager,
+  
   Platform,
   StatusBar,
   BackHandler,
@@ -35,6 +35,7 @@ import { blockIfProfane } from "../utils/guardText";
   Share,
   Alert,
 } from "react-native";
+import { runAfterInteractions } from '../utils/afterInteractions';
 import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from "../utils/scopedBack";
 
@@ -79,7 +80,7 @@ import {
 serverTimestamp,
   writeBatch,
   runTransaction,
-} from 'firebase/firestore';
+} from '@react-native-firebase/firestore';
 
 import {
   createAgoraRtcEngine,

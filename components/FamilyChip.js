@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import Image from "./FastImage"; // SPEED: cached image
 import { useRouter } from "../utils/safeRouter";
 import { Ionicons } from "@expo/vector-icons";
-import { doc, onSnapshot } from "firebase/firestore";
+import { doc, onSnapshot } from "@react-native-firebase/firestore";
 import { db } from "../app/firebaseConfig";
 
 const Y = "#FFE500";

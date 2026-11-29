@@ -8,7 +8,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useRouter } from "../utils/safeRouter";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { doc, getDoc, updateDoc, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, updateDoc, serverTimestamp } from "@react-native-firebase/firestore";
 import { auth, db } from "./firebaseConfig";
 import { Y, DEFAULT_AVATAR } from "../utils/familyUtils";
 import { uploadImage } from "../utils/uploadImage";

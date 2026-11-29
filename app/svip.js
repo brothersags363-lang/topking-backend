@@ -10,7 +10,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot } from '@react-native-firebase/firestore';
 import { auth, db } from './firebaseConfig';
 import { useRouter } from '../utils/safeRouter';
 import { getLevelProgress } from '../utils/levelProgress';

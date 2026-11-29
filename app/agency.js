@@ -36,7 +36,7 @@ getDocs,
 increment,
 setDoc,
 serverTimestamp,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 
 import * as ImagePicker from "expo-image-picker";
 import { uploadImage } from "../utils/uploadImage";

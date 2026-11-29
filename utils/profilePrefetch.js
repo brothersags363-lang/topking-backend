@@ -11,7 +11,7 @@
 // pichli baar dekhi profile turant dikhti hai.
 // Doosre user ka phone / email / birthday / token phone me SAVE NAHI hota (cleanUser).
 // =====================================================================
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc } from '@react-native-firebase/firestore';
 import { auth, db } from '../app/firebaseConfig';
 import { fetchUserVideos } from './userVideos';
 import { peekScreenCache, readScreenCache, writeScreenCache } from './screenCache';

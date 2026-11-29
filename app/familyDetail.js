@@ -10,7 +10,7 @@ import { Ionicons } from "@expo/vector-icons";
 import {
   doc, collection, query, where, onSnapshot, getDoc, getDocs, setDoc, deleteDoc, updateDoc,
   writeBatch, increment, serverTimestamp, deleteField,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 import { auth, db } from "./firebaseConfig";
 import { useLiveHost } from "../components/liveHosts";
 import {

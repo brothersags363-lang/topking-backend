@@ -1,7 +1,7 @@
 import {
   doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where,
   serverTimestamp, deleteField,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 import { db } from "../app/firebaseConfig";
 import { uploadImage } from "./uploadImage";
 

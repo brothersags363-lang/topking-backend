@@ -33,15 +33,15 @@ import {
   doc,
   getDoc,
   setDoc,
-} from 'firebase/firestore';
+} from '@react-native-firebase/firestore';
 
-import { db } from './firebaseConfig';
+import { db, auth } from './firebaseConfig';
 import { callApi } from '../utils/api';
 import { showStarToast } from '../utils/starToast';
 
 import {
   getAuth
-} from 'firebase/auth';
+} from '@react-native-firebase/auth';
 
 import { useLocalSearchParams, useNavigation, useFocusEffect } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
@@ -49,7 +49,7 @@ import UserTick from "../components/UserTick";
 
 const { width } = Dimensions.get('window');
 
-const auth = getAuth();
+// auth: firebaseConfig se (initializeApp ke baad bana hua). Top par getAuth() "No Firebase App" crash deta tha.
 
 // Fast, cached avatar: memory-disk cache means a friend's photo that has
 // already loaded elsewhere in the app shows up instantly here instead of

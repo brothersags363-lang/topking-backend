@@ -9,7 +9,7 @@
 import React, { memo } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View, type LayoutChangeEvent } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { getAuth } from 'firebase/auth';
+import { getAuth } from '@react-native-firebase/auth';
 import { useRouter } from '../utils/safeRouter';
 // @ts-ignore (JS file)
 import { requireLogin } from '../utils/requireLogin';

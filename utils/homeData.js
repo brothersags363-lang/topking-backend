@@ -4,7 +4,7 @@
 // - Ek hi time par do baar fetch nahi hota (in-flight share)
 // - prefetchHome(): For You khulne ke kuch der baad chupchap data + pehle thumbnails
 //   load kar deta hai -> Follow/Discover pehli baar bhi spinner ke bina khulte hain.
-import { collection, query, orderBy, where, limit, getDocs } from 'firebase/firestore';
+import { collection, query, orderBy, where, limit, getDocs } from '@react-native-firebase/firestore';
 import { getRecentRooms } from './recentRooms';
 import { Image as ExpoImage } from 'expo-image';
 import { auth, db } from '../app/firebaseConfig';

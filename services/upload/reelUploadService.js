@@ -23,7 +23,7 @@ import {
   doc,
   setDoc,
   increment,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 
 import { db } from "@/app/firebaseConfig";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -57,6 +57,9 @@ try {
 // Numbers badalne ho to sirf neeche ki TARGETS table badlo.
 // ---------------------------------------------------------------
 const TARGETS = {
+  // HD: main video 1080p, Instagram Reels jaisi quality (2-3.5 Mbps).
+  // 15 sec ~6 MB, 60 sec ~15 MB. Phone ki video 1080p se chhoti ho to upscale nahi hoti.
+  p1080: { maxSize: 1920, targetMB: 12, maxBps: 3500000, minBps: 2000000 },
   p720: { maxSize: 1280, targetMB: 3.5, maxBps: 1500000, minBps: 650000 },
   p480: { maxSize: 854, targetMB: 1.8, maxBps: 700000, minBps: 300000 },
   p360: { maxSize: 640, targetMB: 1.0, maxBps: 400000, minBps: 200000 },
@@ -121,7 +124,7 @@ async function compressForFeed(uri, durationSec) {
   try {
     const out = await compressTier(
       uri,
-      TARGETS.p720,
+      TARGETS.p1080, // HD (pehle 720p ~1.5 Mbps tha -> quality ghat jaati thi)
       durationSec,
       (p) => setUploadState({ progress: Math.min(4, Math.max(1, Math.round((p || 0) * 4))) }),
       3
@@ -389,7 +392,7 @@ export async function startReelUpload(payload) {
   setUploadState({ uploading: true, progress: 0, error: null, justCompleted: false });
 
   try {
-    // 720p compress (fail ho to original). Neeche ke dono raste (direct R2 aur /merge) isi ko use karte hain.
+    // HD 1080p compress (fail ho to original). Neeche ke dono raste (direct R2 aur /merge) isi ko use karte hain.
     const durationSec = await getDurationSec(videoUri, videoDuration);
     let finalVideo = await compressForFeed(videoUri, durationSec);
     let thumbnailUrl = "";

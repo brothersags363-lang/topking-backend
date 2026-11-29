@@ -3,7 +3,8 @@ import '../utils/silenceLogs';
 import { Stack, usePathname, useGlobalSearchParams, router as expoRouter } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler, InteractionManager, Linking, Platform, View, Text, TouchableOpacity } from 'react-native';
+import { Alert, BackHandler,  Linking, Platform, View, Text, TouchableOpacity } from 'react-native';
+import { runAfterInteractions } from '../utils/afterInteractions';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { getApp } from '@react-native-firebase/app';
@@ -16,8 +17,8 @@ import {
 } from '@react-native-firebase/messaging';
 import * as NavigationBar from 'expo-navigation-bar';
 import * as Notifications from 'expo-notifications';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
+import { onAuthStateChanged, signOut } from '@react-native-firebase/auth';
+import { doc, setDoc } from '@react-native-firebase/firestore';
 
 import { Image as ExpoImage } from 'expo-image';
 import { AVATAR_FALLBACK } from '../utils/profileHelpers';
@@ -99,7 +100,7 @@ try {
 function afterStartup(fn: () => void, ms = 1200) {
   let task: any = null;
   const t = setTimeout(() => {
-    task = InteractionManager.runAfterInteractions(() => { try { fn(); } catch (e) {} });
+    task = runAfterInteractions(() => { try { fn(); } catch (e) {} });
   }, ms);
   return () => { clearTimeout(t); try { task && task.cancel && task.cancel(); } catch (e) {} };
 }
@@ -179,7 +180,7 @@ export default function RootLayout() {
   // APP KHULTE HI notification permission maango (Android 13+ / iOS).
   // - Pehli baar: system ka "Allow notifications?" dialog aata hai.
   // - Agar user ne pehle "Don't allow" kar diya (dobara system dialog nahi aata):
-  //   ek chhota "Turn on" popup -> seedha Settings kholta hai (din me sirf 1 baar).
+  //   ek chhota "Turn on" popup -> seedha Settings kholta hai (har baar app khulne par, jab tak ON na ho).
   // permReady: jab tak ye dialog khula hai tab tak FCM token wala code ruka rahe (double dialog na aaye)
   const permReady = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
@@ -187,8 +188,8 @@ export default function RootLayout() {
 
     permReady.current = (async () => {
       try {
-        // SPEED: pehle feed dikhe, phir permission dialog (app khulte hi dialog = pehla frame atakta tha)
-        await new Promise<void>((r) => setTimeout(r, 1500));
+        // App khulte hi pucho (bas pehla frame aane do, warna Android dialog nahi dikhata)
+        await new Promise<void>((r) => setTimeout(r, 400));
         if (cancelled) return;
         let perm = await Notifications.getPermissionsAsync();
         if (cancelled || perm.granted) return;
@@ -198,11 +199,8 @@ export default function RootLayout() {
           return;
         }
 
-        // canAskAgain = false -> sirf Settings se on ho sakta hai
-        const KEY = 'notifSettingsPromptAt';
-        const last = Number((await AsyncStorage.getItem(KEY)) || 0);
-        if (Date.now() - last < 24 * 60 * 60 * 1000) return; // din me ek baar
-        await AsyncStorage.setItem(KEY, String(Date.now()));
+        // canAskAgain = false -> sirf Settings se on ho sakta hai.
+        // Ab HAR BAAR app khulne par poochte hain (pehle din me sirf 1 baar), jab tak ON na ho.
         if (cancelled) return;
 
         Alert.alert(

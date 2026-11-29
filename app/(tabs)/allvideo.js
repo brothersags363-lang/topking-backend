@@ -61,17 +61,17 @@ import {
   setDoc,
   updateDoc,
   where,
-} from 'firebase/firestore';
+} from '@react-native-firebase/firestore';
 import { queueView } from '../../utils/viewQueue';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { db } from '../firebaseConfig';
+import { db, auth } from '../firebaseConfig';
 import { callApi } from '../../utils/api';
 import { videoLink } from '../../utils/shareLinks';
 import StarToastView from '../../utils/StarToastView';
 import { rewardShare } from '../../utils/shareReward';
 
-import { getAuth, onAuthStateChanged } from 'firebase/auth';
+import { getAuth, onAuthStateChanged } from '@react-native-firebase/auth';
 import UserTick, { isFaceVerified } from '../../components/UserTick';
 import { AvatarFrame } from '../../components/FramedAvatar';
 
@@ -128,7 +128,7 @@ const { height, width } = Dimensions.get('screen');
 // ka mismatch tha, isse scroll/snap me jitter aata tha).
 const ITEM_HEIGHT = height - 77.2;
 
-const auth = getAuth();
+// auth: firebaseConfig se (initializeApp ke baad bana hua). Top par getAuth() "No Firebase App" crash deta tha.
 
 // ======================================================
 // LIVE NAAM + DP

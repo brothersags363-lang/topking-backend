@@ -10,7 +10,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image as ExpoImage } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, usePathname } from 'expo-router';
 import { useRouter } from '../../utils/safeRouter';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged } from '@react-native-firebase/auth';
 import {
   collection,
   doc,
@@ -21,7 +21,7 @@ import {
   query,
   setDoc,
   where,
-} from 'firebase/firestore';
+} from '@react-native-firebase/firestore';
 import { readScreenCache, writeScreenCache } from '../../utils/screenCache';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ProfileSkeleton } from '../../components/Skeleton';
@@ -32,7 +32,7 @@ import {
   BackHandler,
   Dimensions,
   FlatList,
-  InteractionManager,
+  
   Image,
   Platform,
   Pressable,
@@ -46,6 +46,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { runAfterInteractions } from '../../utils/afterInteractions';
 import SafeAreaView from '../../components/SafeView';
 import { scopedBackHandler } from '../../utils/scopedBack';
 import { callApi } from '../../utils/api';
@@ -282,7 +283,7 @@ export default function ProfileScreen() {
       ]);
 
       const wallet = walletSnap.exists() ? walletSnap.data() : {};
-      const userLevel = wallet.level || 1;
+      const userLevel = Number(wallet.level) || 0; // 0 = abhi koi level nahi
       const receivedStars = wallet.receivedStars || 0;
       setHasStars(receivedStars > 0);
 
@@ -309,7 +310,11 @@ export default function ProfileScreen() {
           // ID card ke liye: account kab bana (days count) + public ID
           joinedAt:
             toMillis(data.createdAt) ||
-            Date.parse(auth.currentUser?.metadata?.creationTime || '') ||
+            (() => {
+              const c: any = auth.currentUser?.metadata?.creationTime;
+              const n = Number(c);
+              return Number.isFinite(n) && n > 0 ? n : Date.parse(String(c || '')) || 0;
+            })() ||
             0,
           publicId: String(data.topkingId || data.shortId || data.userNumber || ''),
         })
@@ -613,7 +618,7 @@ export default function ProfileScreen() {
       let task = null;
       if (uid && Date.now() - lastRefreshRef.current > 20000) {
         lastRefreshRef.current = Date.now();
-        task = InteractionManager.runAfterInteractions(() => {
+        task = runAfterInteractions(() => {
           fetchCoreProfile(uid);
           fetchProfileStats(uid);
         });
@@ -786,7 +791,7 @@ export default function ProfileScreen() {
               />
               {/* Lv 50+ -> sirf SVIP badge (dabane par SVIP page). Usse kam -> level badge. */}
               {svipForLevel(profileData.level) === 0 && (
-                <LevelBadge level={profileData.level || 1} size={10} style={{ marginLeft: 4 }} tappable />
+                <LevelBadge level={profileData.level || 0} size={10} style={{ marginLeft: 4 }} tappable />
               )}
               {svipForLevel(profileData.level) > 0 && (
                 <TouchableOpacity

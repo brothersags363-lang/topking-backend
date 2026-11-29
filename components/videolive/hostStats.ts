@@ -5,7 +5,7 @@
 //   tx.set(receiverWalletRef, { recvHourly: { [h]: FieldValue.increment(price) } }, { merge: true });
 // App pichhle 24 bucket jod deta hai. Field na ho to wallet.stars24h, warna null (list me live ke stars).
 import { useEffect, useState } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc } from '@react-native-firebase/firestore';
 import { db } from './vlFirebase';
 import { isVerified, normTickColor } from './constants';
 

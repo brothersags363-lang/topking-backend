@@ -18,7 +18,7 @@ import {
   onSnapshot,
   doc,
   updateDoc,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 import { db } from "./firebaseConfig";
 import useIsAdmin from "./useIsAdmin";
 import { callApi } from "../utils/api";

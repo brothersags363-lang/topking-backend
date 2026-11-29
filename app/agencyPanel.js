@@ -30,11 +30,11 @@ deleteDoc,
 serverTimestamp,
  where,
  getDocs,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 
-import { getAuth } from "firebase/auth";
+import { getAuth } from "@react-native-firebase/auth";
 
-import { db } from "./firebaseConfig";
+import { db, auth } from "./firebaseConfig";
 
 import { callApi } from "../utils/api";
 
@@ -52,7 +52,7 @@ export default function AgencyPanel(){
 
 const router = useRouter();
 
-const auth = getAuth();
+// auth: firebaseConfig se (initializeApp ke baad bana hua). Top par getAuth() "No Firebase App" crash deta tha.
 
 const [loading,setLoading]=useState(true);
 

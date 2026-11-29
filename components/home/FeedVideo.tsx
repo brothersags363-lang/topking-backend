@@ -11,7 +11,7 @@ import { feedPlayers, feedFocused } from './playerRegistry';
 import { styles } from './feedStyles';
 
 export const FeedVideo = memo(
-function FeedVideo({ uri, active, thumbnail, near, videoId, isCurrent }) {
+function FeedVideo({ uri, fallbackUri, active, thumbnail, near, videoId, isCurrent }) {
 
   // Thumbnail tab tak dikhta hai jab tak video ka pehla frame na aa jaye
   const [ready, setReady] = useState(false);
@@ -185,26 +185,32 @@ function FeedVideo({ uri, active, thumbnail, near, videoId, isCurrent }) {
     if (isBuffering) PERF.reportStall();
   }, [isBuffering]);
 
-  // NET GAYA / AAYA: pehle video 'error' me hamesha ke liye atak jaati thi (net wapas aane par
-  // bhi kaala/ruka). Ab active video khud dobara try karti hai: 1.5s, 3s, 6s, phir har 8s.
+  // ERROR SE JALDI WAPSI: pehle 1.5s, 3s, 6s, 8s ruk ke wahi source dobara (= ~18 sec spinner).
+  // Ab: 0.3s me bina cache, 0.8s me backup mp4, phir 1.5s, 3s, har 5s (net gaya ho tab).
   const retryRef = useRef(0);
   useEffect(() => {
     if (status === 'readyToPlay') retryRef.current = 0;
     if (status !== 'error' || !active) return;
     const n = retryRef.current++;
-    const delay = Math.min(8000, 1500 * Math.pow(2, n));
+    const delay = [300, 800, 1500, 3000][n] ?? 5000;
+    let next = source;
+    if (n === 0 && !String(uri || '').startsWith('file:')) {
+      next = { uri, useCaching: false };
+    } else if (n >= 1 && fallbackUri && fallbackUri !== uri) {
+      next = { uri: fallbackUri, useCaching: false };
+    }
     const t = setTimeout(() => {
       try {
         const r = typeof player.replaceAsync === 'function'
-          ? player.replaceAsync(source)
-          : player.replace(source);
+          ? player.replaceAsync(next)
+          : player.replace(next);
         Promise.resolve(r)
           .then(() => { if (feedFocused) { try { player.muted = false; player.play(); } catch (e) {} } })
           .catch(() => {});
       } catch (e) {}
     }, delay);
     return () => clearTimeout(t);
-  }, [status, active, player, source]);
+  }, [status, active, player, source, uri, fallbackUri]);
 
   // Spinner: active video load ho rahi ho (pehli baar bhi) ya dobara try ho rahi ho.
   // 500ms ruk ke dikhao -> jaldi load ho jaye to spinner flash nahi hota.
@@ -245,6 +251,7 @@ function FeedVideo({ uri, active, thumbnail, near, videoId, isCurrent }) {
 (prevProps, nextProps) => {
   return (
     prevProps.uri === nextProps.uri &&
+    prevProps.fallbackUri === nextProps.fallbackUri &&
     prevProps.active === nextProps.active &&
     prevProps.near === nextProps.near &&
     prevProps.isCurrent === nextProps.isCurrent &&

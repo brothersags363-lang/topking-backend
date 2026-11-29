@@ -29,7 +29,7 @@ import {
   setDoc,
   getDoc,
   serverTimestamp,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 import { useRouter } from "../utils/safeRouter";
 import { db, auth } from "./firebaseConfig";
 import { callApi } from "../utils/api";

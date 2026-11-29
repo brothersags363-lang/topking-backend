@@ -11,7 +11,7 @@ import { View, Image } from "react-native";
 
 export const GREY_V_TICK = require("../assets/images/grey-v-tick.webp");
 import { MaterialCommunityIcons, Ionicons } from "@expo/vector-icons";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc } from "@react-native-firebase/firestore";
 import { db } from "../app/firebaseConfig";
 
 // user doc (faceStatus) ya already-mapped item (faceVerified) dono se chalta hai

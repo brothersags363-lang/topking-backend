@@ -21,7 +21,7 @@ import { Image as ExpoImage } from 'expo-image';
 import {
   collection, query, where, getDocs, getDoc, doc, addDoc, setDoc, updateDoc,
   serverTimestamp, increment, documentId,
-} from 'firebase/firestore';
+} from '@react-native-firebase/firestore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { db, auth } from '../../app/firebaseConfig';
 import { callApi } from '../../utils/api';

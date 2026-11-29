@@ -16,7 +16,7 @@ import {
   onSnapshot,
   orderBy,
   query,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 import { Ionicons } from "@expo/vector-icons";
 import { db } from "./firebaseConfig";
 import useIsAdmin from "./useIsAdmin";
@@ -62,7 +62,7 @@ export default function StarGrants() {
       (e) => {
         console.log("starGrants error", e?.code, e?.message);
         setErr(
-          e?.code === "permission-denied"
+          String(e?.code || "").endsWith("permission-denied")
             ? "Permission denied. In Firestore Rules, give the admin read permission for starGrants."
             : "Could not load records, please try again"
         );

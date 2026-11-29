@@ -16,7 +16,7 @@ import { scopedBackHandler } from "../utils/scopedBack";
 import { Ionicons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
 import { useRouter } from "../utils/safeRouter";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc } from "@react-native-firebase/firestore";
 
 import { auth, db } from "./firebaseConfig";
 import { callApi } from "../utils/api";

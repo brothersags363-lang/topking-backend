@@ -9,7 +9,7 @@ import {
   onSnapshot,
   orderBy,
   query,
-} from 'firebase/firestore';
+} from '@react-native-firebase/firestore';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MessageRow, timeAgo, toMillis } from '../../components/messages/data';
 

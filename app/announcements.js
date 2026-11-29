@@ -10,7 +10,7 @@ import {
   Modal,
   Dimensions,
 } from "react-native";
-import { collection, query, orderBy, limit, onSnapshot } from "firebase/firestore";
+import { collection, query, orderBy, limit, onSnapshot } from "@react-native-firebase/firestore";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams } from "expo-router";
 

@@ -1,5 +1,5 @@
 import { Dimensions } from 'react-native';
-import { getAuth } from 'firebase/auth';
+import { getAuth } from '@react-native-firebase/auth';
 
 
 // Shared constants / tiny helpers used by many home-feed modules

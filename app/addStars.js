@@ -22,7 +22,7 @@ import {
   onSnapshot,
   runTransaction,
   serverTimestamp,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 import { Ionicons } from "@expo/vector-icons";
 
 import { auth, db } from "./firebaseConfig";
@@ -173,7 +173,7 @@ export default function AddStars() {
               console.log("ADD STARS ERROR", e?.code, e?.message);
               Alert.alert(
                 "Error",
-                e?.code === "permission-denied"
+                String(e?.code || "").endsWith("permission-denied")
                   ? "Permission denied. Publish the Firestore Rules (v3.4) and check that admins/{your uid} has role: \"admin\"."
                   : e?.message || "Stars not added, please try again"
               );

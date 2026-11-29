@@ -14,8 +14,8 @@ import * as FileSystem from 'expo-file-system/legacy';
 import NET from './netQuality';
 
 const DIR = (FileSystem.cacheDirectory || '') + 'feedvid/';
-const MAX_BYTES = 15 * 1024 * 1024;
-const MAX_BYTES_CELL = 6 * 1024 * 1024; // mobile data par sirf chhoti (480p) files
+const MAX_BYTES = 25 * 1024 * 1024; // WiFi: HD (1080p) videos bhi pehle se phone me
+const MAX_BYTES_CELL = 12 * 1024 * 1024; // mobile data: HD (1080p) reel bhi pehle se phone me (smooth)
 const MAX_FILES = 20;
 
 const done = new Map(); // id -> file:// uri (poori download)
@@ -102,7 +102,10 @@ async function downloadOne({ id, uri }) {
 
   const part = base + '.part';
   activeRatio = 0;
+  let firstAt = 0; // pehla data kab aaya (latency speed me na jude)
+  let firstBytes = 0;
   const dl = FileSystem.createDownloadResumable(uri, part, {}, (p) => {
+    if (p && !firstAt && p.totalBytesWritten > 0) { firstAt = Date.now(); firstBytes = p.totalBytesWritten; }
     if (p && p.totalBytesExpectedToWrite > 0) {
       activeRatio = p.totalBytesWritten / p.totalBytesExpectedToWrite;
     }
@@ -126,7 +129,8 @@ async function downloadOne({ id, uri }) {
   // NET METER: poori file kitni der me aayi -> asli speed
   try {
     const got = size || (await FileSystem.getInfoAsync(part)).size || 0;
-    NET.addSample(got, Date.now() - t0);
+    if (firstAt) NET.addSample(Math.max(0, got - firstBytes), Date.now() - firstAt);
+    else NET.addSample(got, Date.now() - t0);
   } catch (e) {}
   await FileSystem.moveAsync({ from: part, to: final });
   done.set(id, final);

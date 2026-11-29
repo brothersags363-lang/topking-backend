@@ -35,7 +35,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { useRouter } from "../utils/safeRouter";
 import { useLiveBanGuard } from "../utils/liveBan";
 
-import { getAuth } from "firebase/auth";
+import { getAuth } from "@react-native-firebase/auth";
 import {
   doc,
   getDoc,
@@ -46,8 +46,8 @@ import {
   query,
   where,
   serverTimestamp,
-} from "firebase/firestore";
-import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
+} from "@react-native-firebase/firestore";
+import { getStorage, ref as storageRef, putFile, getDownloadURL } from "@react-native-firebase/storage";
 
 import { db } from "./firebaseConfig";
 
@@ -135,9 +135,9 @@ export default function VideoLiveStart() {
   // local file → public https url (so other users can see it)
   const uploadCover = async (uri: string, uid: string) => {
     try {
-      const blob: any = await withTimeout(fetch(uri).then((r) => r.blob()), 12000);
+      // NATIVE: phone ki file seedha upload (uploadBytes native me nahi chalta)
       const r = storageRef(getStorage(), `liveCovers/${uid}_${Date.now()}.jpg`);
-      await withTimeout(uploadBytes(r, blob), 20000);
+      await withTimeout(Promise.resolve(putFile(r, uri, { contentType: "image/jpeg" })), 20000);
       return (await withTimeout(getDownloadURL(r), 10000)) as string;
     } catch (e) {
       console.log("LIVE START: cover upload failed", e);

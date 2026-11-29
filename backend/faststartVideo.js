@@ -20,7 +20,8 @@ const { spawn } = require("child_process");
 const { pipeline } = require("stream/promises");
 const { GetObjectCommand, PutObjectCommand } = require("@aws-sdk/client-s3");
 
-const MAX_BYTES = 25 * 1024 * 1024;
+// HD (1080p) videos 25 MB se badi ho sakti hain; faststart na ho to der se chalti hain.
+const MAX_BYTES = 80 * 1024 * 1024;
 const R2_BASE = () => String(process.env.R2_PUBLIC_URL || "").replace(/\/+$/, "");
 
 function keyFromUrl(url) {

@@ -26,8 +26,8 @@ import {
   query,
   setDoc,
   where,
-} from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+} from "@react-native-firebase/firestore";
+import { ref, putFile, getDownloadURL } from "@react-native-firebase/storage";
 
 // Blink / face check (npm i @react-native-ml-kit/face-detection, dev build chahiye)
 let FaceDetection = null;
@@ -506,9 +506,9 @@ function FaceScreen({ uid, onBack }) {
     let url = null;
     try {
       if (!uri) throw new Error("Selfie not found");
-      const blob = await (await fetch(uri)).blob();
+      // NATIVE: phone ki file seedha upload (uploadBytes native me nahi chalta)
       const r = ref(storage, `faceVerify/${uid}.jpg`);
-      await uploadBytes(r, blob, { contentType: "image/jpeg" });
+      await putFile(r, uri, { contentType: "image/jpeg" });
       url = await getDownloadURL(r);
     } catch (e) {
       // selfie upload fail ho (jaise Storage rules) to bhi verification na ruke

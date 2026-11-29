@@ -31,7 +31,7 @@ query,
 where,
 getDocs,
 increment,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 
 
 

@@ -2,7 +2,7 @@
 //   components/messages/*   -> UI (rows, tabs, popups)
 //   utils/messages/*        -> Firestore hooks (friends, rooms, notifications)
 import { useRouter } from '../../utils/safeRouter';
-import { doc, getDoc, getFirestore } from 'firebase/firestore';
+import { doc, getDoc, getFirestore } from '@react-native-firebase/firestore';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StatusBar, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

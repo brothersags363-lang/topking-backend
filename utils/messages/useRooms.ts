@@ -1,7 +1,7 @@
 // Firestore `rooms` (all-live jaisa data). Sirf tab chalta hai jab screen focus me ho
 // aur ChatRoom tab mount ho. Updates 1.5 sec me max ek baar aur sirf badlav par.
 import { useNavigation } from 'expo-router';
-import { collection, getFirestore, onSnapshot } from 'firebase/firestore';
+import { collection, getFirestore, onSnapshot } from '@react-native-firebase/firestore';
 import { useEffect, useState } from 'react';
 import type { Room } from '../../components/messages/data';
 import { listenRecentRooms } from '../recentRooms';

@@ -8,9 +8,9 @@ import {
   writeBatch,
   increment,
   serverTimestamp,
-  Firestore,
-  Unsubscribe,
-} from 'firebase/firestore';
+  type Firestore,
+  type Unsubscribe,
+} from '@react-native-firebase/firestore';
 
 export type Hashtag = { id: string; name: string; uses: number };
 

@@ -42,7 +42,7 @@ const FriendRow = memo(function FriendRow({ item, onOpen }: Props) {
             faceVerified={item.faceVerified}
             size={15}
           />
-          <LevelBadge level={item.level || 1} size={10} style={{ marginLeft: 6 }} />
+          <LevelBadge level={item.level || 0} size={10} style={{ marginLeft: 6 }} />
         </View>
 
         <View style={rs.subLine}>

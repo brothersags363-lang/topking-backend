@@ -3,8 +3,8 @@
 // Messages tab khulte hi count 0 ho jata hai (lastSeen = abhi).
 // Firestore me kuch write nahi hota -> sasta aur safe. Ek hi listener poori app ke liye.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getAuth, onAuthStateChanged } from 'firebase/auth';
-import { collection, getFirestore, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { getAuth, onAuthStateChanged } from '@react-native-firebase/auth';
+import { collection, getFirestore, limit, onSnapshot, orderBy, query } from '@react-native-firebase/firestore';
 import { useSyncExternalStore } from 'react';
 
 const KEY = (uid: string) => `inbox_last_seen_${uid}`;

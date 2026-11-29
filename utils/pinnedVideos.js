@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, getDocs, query, updateDoc, where, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, updateDoc, where, arrayUnion, arrayRemove } from '@react-native-firebase/firestore';
 import { clearUserVideosCache } from './userVideos';
 import { db } from '../app/firebaseConfig';
 

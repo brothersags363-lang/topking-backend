@@ -30,7 +30,7 @@ import { auth } from "../../app/firebaseConfig";
 import useIsOfficial from "../../app/useIsOfficial";
 import useIsAdmin from "../../app/useIsAdmin";
 import { callApi } from "../../utils/api";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc } from "@react-native-firebase/firestore";
 import { db } from "../../app/firebaseConfig";
 
 const AVATAR = "https://cdn-icons-png.flaticon.com/512/149/149071.png";

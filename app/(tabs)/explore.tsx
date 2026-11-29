@@ -52,7 +52,7 @@ import {
   doc,
   getDoc,
   runTransaction,
-} from 'firebase/firestore';
+} from '@react-native-firebase/firestore';
 import UserTick, { isFaceVerified } from '../../components/UserTick';
 import { cleanTag, formatCount } from '../../services/hashtags/hashtagService';
 import Image from '../../components/FastImage'; // disk+memory cache: avatars/thumbnails turant, flicker nahi
@@ -712,7 +712,7 @@ const LevelBadge = memo(function LevelBadge({
 }) {
   const theme = getLevelTheme(level);
   return (
-    <SharedLevelBadge level={level || 1} size={iconSize} style={{ marginLeft: 3 }} />
+    <SharedLevelBadge level={level || 0} size={iconSize} style={{ marginLeft: 3 }} />
   );
 });
 

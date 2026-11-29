@@ -4,8 +4,8 @@
 //   jisne mujhe block kiya  -> blockedUsers where blockedUserId == me
 // Poori app me sirf 2 Firestore listeners chalte hain (har screen ke liye alag nahi).
 import { useSyncExternalStore } from "react";
-import { onAuthStateChanged } from "firebase/auth";
-import { collection, query, where, onSnapshot } from "firebase/firestore";
+import { onAuthStateChanged } from "@react-native-firebase/auth";
+import { collection, query, where, onSnapshot } from "@react-native-firebase/firestore";
 import { auth, db } from "../app/firebaseConfig";
 
 const EMPTY = new Set();

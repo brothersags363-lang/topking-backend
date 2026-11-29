@@ -1,4 +1,4 @@
-import { collection, doc, documentId, getDoc, getDocs, query, where } from 'firebase/firestore';
+import { collection, doc, documentId, getDoc, getDocs, query, where } from '@react-native-firebase/firestore';
 import { db } from '../app/firebaseConfig';
 // @ts-ignore (CommonJS file)
 import { isClean, PROFANITY_MESSAGE } from './profanity';

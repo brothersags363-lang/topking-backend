@@ -36,7 +36,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { useRouter } from "../utils/safeRouter";
 import { Audio } from "../utils/audio";
 import { db, auth } from "./firebaseConfig";
-import { collection, getDocs, query, orderBy, limit } from "firebase/firestore";
+import { collection, getDocs, query, orderBy, limit } from "@react-native-firebase/firestore";
 import FxSlider from "../components/camera/FxSlider";
 import { uploadLocalAudio } from "../services/upload/reelUploadService";
 

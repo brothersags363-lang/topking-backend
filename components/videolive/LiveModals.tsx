@@ -1,6 +1,7 @@
 // @ts-nocheck
 import LevelBadge from '../../components/LevelBadge';
 import TCoin from '../TCoin';
+import { confirmBlockFromLive } from '../live/LiveBlockReport';
 import { UserLabel } from '../../components/live/UserLabel';
 import { fmtPoints } from '../../utils/familyUtils';
 import React from 'react';
@@ -378,25 +379,27 @@ export function ProfileCardModal({ canModerate, currentUid, goUserProfile, hostI
           )}
 
           {profileCard && (
-            <View style={[pc.sheet, { paddingBottom: 18 + insets.bottom }]}>
+            <View style={[pc.sheet, { paddingBottom: 14 + (Platform.OS === "ios" ? insets.bottom : 0) /* Android: nav bar ke theek upar */ }]}>
               {/* Gol-kona photo, card ke upar aadhi bahar */}
               <TouchableOpacity activeOpacity={0.85} style={pc.avaWrap} onPress={() => goUserProfile(profileCard)}>
                 <ExpoImage source={{ uri: profileCard.img || STABLE_AVATAR }} style={pc.ava} cachePolicy="memory-disk" transition={0} />
               </TouchableOpacity>
 
-              {/* Manage (left, host/mod)  |  Report (right) */}
+              {/* Report (left)  |  Manage (right) - Manage me saare options, host aur user dono ke liye */}
               <View style={pc.topLinks}>
-                {canModerate(profileCard) || (isHost && !!profileCard.isGuestCard && profileCard.uid !== currentUid) ? (
+                {profileCard.uid !== currentUid ? (
+                  <TouchableOpacity hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} onPress={() => { setReportTarget(profileCard); setProfileCard(null); }}>
+                    <Text style={pc.link}>Report</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View />
+                )}
+                {profileCard.uid !== currentUid ? (
                   <TouchableOpacity hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} onPress={() => setManageOpen(true)}>
                     <Text style={pc.link}>Manage</Text>
                   </TouchableOpacity>
                 ) : (
                   <View />
-                )}
-                {profileCard.uid !== currentUid && (
-                  <TouchableOpacity hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} onPress={() => { setReportTarget(profileCard); setProfileCard(null); }}>
-                    <Text style={pc.link}>Report</Text>
-                  </TouchableOpacity>
                 )}
               </View>
 
@@ -459,14 +462,6 @@ export function ProfileCardModal({ canModerate, currentUid, goUserProfile, hostI
                 )}
               </View>
 
-              {/* Extra: gift (viewer -> host). "Make mod" video live se hata diya */}
-              {profileCard.uid !== currentUid && profileCard.isHostCard && !isHost && (
-                <View style={styles.pcChips}>
-                  <TouchableOpacity style={[styles.pcChip, { backgroundColor: "#F59E0B" }]} onPress={() => { setProfileCard(null); openGiftModal(); }}>
-                    <Text style={styles.pcChipTxt}>🎁 Send Gift</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
             </View>
           )}
 
@@ -474,7 +469,7 @@ export function ProfileCardModal({ canModerate, currentUid, goUserProfile, hostI
           {manageOpen && !!profileCard && (
             <View style={styles.mgOverlay}>
               <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPressIn={() => setManageOpen(false)} />
-              <View style={[styles.mgSheet, { paddingBottom: 10 + insets.bottom }]}>
+              <View style={[styles.mgSheet, { paddingBottom: 6 + (Platform.OS === "ios" ? insets.bottom : 0) }]}>
                 {isHost && !!profileCard.isGuestCard && !!roomData?.guests?.[profileCard.uid] && (
                   <>
                     <TouchableOpacity
@@ -508,26 +503,54 @@ export function ProfileCardModal({ canModerate, currentUid, goUserProfile, hostI
                 )}
                 {!(isHost && !!profileCard.isGuestCard && !!roomData?.guests?.[profileCard.uid]) && (
                 <>
+                {/* Viewer -> host: gift */}
+                {profileCard.isHostCard && !isHost && (
+                  <TouchableOpacity
+                    style={styles.mgRow}
+                    activeOpacity={0.7}
+                    onPress={() => { setManageOpen(false); setProfileCard(null); openGiftModal(); }}
+                  >
+                    <Text style={styles.mgTxt}>🎁 Send Gift</Text>
+                  </TouchableOpacity>
+                )}
+                {/* Host / mod: mute + kick */}
+                {canModerate(profileCard) && (
+                  <>
+                    <TouchableOpacity
+                      style={styles.mgRow}
+                      activeOpacity={0.7}
+                      onPress={() => {
+                        setManageOpen(false);
+                        muteUser(profileCard, !mutedUsers[profileCard.uid]);
+                      }}
+                    >
+                      <Text style={styles.mgTxt}>{mutedUsers[profileCard.uid] ? "Unmute" : "Mute"}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.mgRow}
+                      activeOpacity={0.7}
+                      onPress={() => {
+                        setManageOpen(false);
+                        setKickBlock(false);
+                        setKickDlg(true);
+                      }}
+                    >
+                      <Text style={styles.mgTxt}>Kick Out</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+                {/* Sabke liye: block */}
                 <TouchableOpacity
                   style={styles.mgRow}
                   activeOpacity={0.7}
                   onPress={() => {
+                    const t = { uid: profileCard.uid, name: profileCard.name || profileCard.username, img: profileCard.img };
                     setManageOpen(false);
-                    muteUser(profileCard, !mutedUsers[profileCard.uid]);
+                    setProfileCard(null);
+                    confirmBlockFromLive(t);
                   }}
                 >
-                  <Text style={styles.mgTxt}>{mutedUsers[profileCard.uid] ? "Unmute" : "Mute"}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.mgRow}
-                  activeOpacity={0.7}
-                  onPress={() => {
-                    setManageOpen(false);
-                    setKickBlock(false);
-                    setKickDlg(true);
-                  }}
-                >
-                  <Text style={styles.mgTxt}>Kick Out</Text>
+                  <Text style={[styles.mgTxt, { color: "#DC2626" }]}>Block</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.mgRow} activeOpacity={0.7} onPress={() => setManageOpen(false)}>
                   <Text style={styles.mgTxt}>Cancel</Text>

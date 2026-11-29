@@ -2,7 +2,8 @@
 // Greedy + Teen Patti dono ye helper use karte hain:
 //  1) server clock sync  -> room ke sabhi players ka round/timer same chalta hai (phone ki ghadi galat ho tab bhi)
 //  2) callSettle         -> settleLiveGame ko safe retry ke saath bulata hai (server idempotent hai, double payout nahi)
-import { getFunctions, httpsCallable } from 'firebase/functions';
+import { getFunctions, httpsCallable } from '@react-native-firebase/functions';
+import { getApp } from '@react-native-firebase/app';
 
 // Cloud Function ka region. functions/index.js ke REGION se SAME rakho.
 export const FUNCTIONS_REGION = 'us-central1';
@@ -10,7 +11,8 @@ export const FUNCTIONS_REGION = 'us-central1';
 let fns = null;
 const callables = {};
 const callable = (name) => {
-  if (!fns) fns = getFunctions(undefined, FUNCTIONS_REGION);
+  // NATIVE: login ka token native SDK khud bhejta hai
+  if (!fns) fns = getFunctions(getApp(), FUNCTIONS_REGION);
   if (!callables[name]) callables[name] = httpsCallable(fns, name);
   return callables[name];
 };

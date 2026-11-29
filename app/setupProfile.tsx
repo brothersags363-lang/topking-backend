@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { getAuth as getNativeAuth, signInWithPhoneNumber } from '@react-native-firebase/auth';
+import { getAuth as getNativeAuth, verifyPhoneNumber, PhoneAuthState } from '@react-native-firebase/auth';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
-import { EmailAuthProvider, PhoneAuthProvider, linkWithCredential } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { EmailAuthProvider, PhoneAuthProvider, linkWithCredential } from '@react-native-firebase/auth';
+import { doc, getDoc, setDoc } from '@react-native-firebase/firestore';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -203,9 +203,25 @@ export default function SetupProfileScreen() {
     }
     setLinking(true);
     try {
-      const conf = await signInWithPhoneNumber(getNativeAuth(), `+91${phone}`);
-      verificationId.current = conf.verificationId;
       setOtp('');
+      // NATIVE: verifyPhoneNumber sirf OTP bhejta hai, login NAHI badalta
+      // (signInWithPhoneNumber Android par khud phone-account me login kar deta -> current user badal jata).
+      verificationId.current = await new Promise<string>((resolve, reject) => {
+        let done = false;
+        verifyPhoneNumber(getNativeAuth(), `+91${phone}`).on(
+          'state_changed',
+          (snap: any) => {
+            if (done || !snap || !snap.verificationId) return;
+            if (snap.state === PhoneAuthState.CODE_SENT || snap.state === PhoneAuthState.AUTO_VERIFIED) {
+              done = true;
+              // Android ne SMS khud padh liya ho to OTP box me bhar do
+              if (snap.code) setOtp(String(snap.code));
+              resolve(snap.verificationId);
+            }
+          },
+          (err: any) => { if (!done) { done = true; reject(err); } },
+        );
+      });
       setOtpSent(true);
     } catch (e: any) {
       Alert.alert('OTP Error', linkError(e?.code, e?.message));

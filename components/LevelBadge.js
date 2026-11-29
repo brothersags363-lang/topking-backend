@@ -108,9 +108,13 @@ const Pill = ({ level, size, style, theme }) => {
   );
 };
 
-const LevelBadge = memo(function LevelBadge({ level = 1, size = 10, style, tappable = false }) {
+const LevelBadge = memo(function LevelBadge({ level = 0, size = 10, style, tappable = false }) {
   const router = useRouter();
-  const theme = levelThemeFor(level);
+  const lv = Math.floor(Number(level) || 0);
+  const theme = levelThemeFor(Math.max(1, lv));
+
+  // Level 0 (abhi tak 1 bhi level nahi) -> badge bilkul nahi dikhta, sirf naam + tick (simple).
+  if (lv < 1) return null;
 
   if (!tappable) return <Pill level={level} size={size} style={style} theme={theme} />;
 

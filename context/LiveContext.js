@@ -12,9 +12,24 @@ import {
   updateDoc,
   deleteField,
   deleteDoc,
-} from "firebase/firestore";
+  onSnapshot,
+} from "@react-native-firebase/firestore";
+import { AppState } from "react-native";
 
 import { useRouter } from "../utils/safeRouter";
+import {
+  setMiniLive,
+  clearMiniLive,
+  removeMeFromRoom,
+  rememberLive,
+  forgetLive,
+  useAttachedLive,
+} from "../utils/singleLive";
+
+// App se bahar (Home) jane par live ka chhota window - Android Picture-in-Picture
+import { setPipEnabled, addPipListener } from "../modules/live-pip";
+// Chhote box me bhi presence zinda rahe (server 45 min se purana naam hata deta hai)
+const MINI_BEAT_MS = 10 * 60 * 1000;
 
 
 // =====================================================
@@ -99,6 +114,129 @@ export function LiveProvider({ children }) {
   // ===================================================
 
   const timerRef = useRef(null);
+
+
+  // ===================================================
+  // MINI LIVE (chhota box): live se bahar nikle, live peeche chalta rahe
+  //   mini = { roomId, kind:'audio'|'video', videoUid, hostName, hostImage, roomName, hostId, reopen }
+  // ===================================================
+
+  const [mini, setMini] = useState(null);
+  const miniRef = useRef(null);
+  const miniEngineRef = useRef(null);
+  const [miniMuted, setMiniMuted] = useState(false);
+  const [inPip, setInPip] = useState(false);
+
+  // Agora turant (sync) band - taaki naya live engine banaye to purana use na tode
+  const releaseMiniEngine = () => {
+    const e = miniEngineRef.current;
+    miniEngineRef.current = null;
+    if (!e) return;
+    try { e.leaveChannel(); } catch (_) {}
+    try { e.release(); } catch (_) {}
+  };
+
+  const clearMiniState = () => {
+    const m = miniRef.current;
+    miniRef.current = null;
+    setMini(null);
+    setMiniMuted(false);
+    if (m) clearMiniLive(m.roomId);
+    return m;
+  };
+
+  // Usi live me wapas ja rahe hain: box + awaaz band, par audience me naam rehne do
+  const detachMini = () => {
+    releaseMiniEngine();
+    clearMiniState();
+  };
+
+  // ✕ dabaya / doosre live me gaye / live khatam: poori tarah bahar
+  const closeMini = () => {
+    releaseMiniEngine();
+    const m = clearMiniState();
+    if (!m) return;
+    forgetLive(m.roomId);
+    const uid = auth?.currentUser?.uid;
+    if (uid) removeMeFromRoom(m.roomId, uid).catch(() => {});
+  };
+
+  // Live screen se: "main bahar ja raha hoon, engine tum sambhalo"
+  const handOffLive = (info = {}) => {
+    if (!info.roomId || !info.engine) return false;
+    if (miniRef.current && miniRef.current.roomId !== String(info.roomId)) closeMini();
+    else releaseMiniEngine();
+    miniEngineRef.current = info.engine;
+    const m = {
+      roomId: String(info.roomId),
+      kind: info.kind === "video" ? "video" : "audio",
+      videoUid: info.videoUid != null ? Number(info.videoUid) : null,
+      hostName: info.hostName || "Live",
+      hostImage: info.hostImage || null,
+      roomName: info.roomName || "Live",
+      hostId: info.hostId || null,
+      reopen: info.reopen || { pathname: "/LiveRoom", params: { id: String(info.roomId) } },
+      at: Date.now(),
+    };
+    miniRef.current = m;
+    setMini(m);
+    setMiniMuted(false);
+    setMiniLive(m.roomId, { close: closeMini, detach: detachMini });
+    rememberLive(m.roomId);
+    return true;
+  };
+
+  // Box par tap: wapas poori live screen
+  const openMini = () => {
+    const m = miniRef.current;
+    if (!m) return;
+    detachMini();
+    try {
+      router.push({ ...m.reopen, params: { ...(m.reopen.params || {}), k: String(Date.now()) } });
+    } catch (_) {}
+  };
+
+  const toggleMiniMute = () => {
+    const e = miniEngineRef.current;
+    if (!e) return;
+    const next = !miniMuted;
+    try { e.muteAllRemoteAudioStreams(next); } catch (_) {}
+    setMiniMuted(next);
+  };
+
+  // Box chal raha ho tab: live khatam / kick -> box band; presence heartbeat; background me der tak -> band
+  const miniRoomId = mini ? mini.roomId : null;
+  useEffect(() => {
+    if (!miniRoomId || !db) return undefined;
+    const uid = auth?.currentUser?.uid;
+    const unsub = onSnapshot(
+      doc(db, "rooms", miniRoomId),
+      (snap) => {
+        if (!miniRef.current || miniRef.current.roomId !== miniRoomId) return;
+        const d = snap.exists() ? snap.data() || {} : null;
+        const st = d && d.status ? String(d.status).toLowerCase().trim() : "";
+        if (!d || st === "ended" || st === "closed" || st === "inactive" || (uid && d.kicked && d.kicked[uid])) {
+          closeMini();
+        }
+      },
+      () => {}
+    );
+    const beat = setInterval(() => {
+      if (!uid) return;
+      updateDoc(doc(db, "rooms", miniRoomId, "audience", uid), { lastSeen: Date.now() }).catch(() => {});
+    }, MINI_BEAT_MS);
+    // App se bahar bhi live chalta rahe (jab tak user ✕ na dabaye). Wapas aate hi presence taaza.
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st !== "active" || !uid) return;
+      updateDoc(doc(db, "rooms", miniRoomId, "audience", uid), { lastSeen: Date.now() }).catch(() => {});
+    });
+    return () => {
+      unsub();
+      clearInterval(beat);
+      sub.remove();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [miniRoomId]);
 
 
   // ===================================================
@@ -337,11 +475,47 @@ export function LiveProvider({ children }) {
   };
 
 
+  // PiP: box chal raha hai -> Home dabate hi live chhote window me (app ke bahar bhi dikhe)
+  // (chhota box ho, ya live screen peeche khuli ho aur user profile / wallet par ho)
+  const att = useAttachedLive();
+  const attRef = useRef(null);
+  attRef.current = att;
+  const pipRoomId = miniRoomId || (att ? att.roomId : null);
+  const miniKind = mini ? mini.kind : "audio";
+  useEffect(() => {
+    if (!pipRoomId) {
+      setPipEnabled(false);
+      setInPip(false);
+      return undefined;
+    }
+    if (miniKind === "video") setPipEnabled(true, 9, 16);
+    else setPipEnabled(true, 3, 4);
+    const sub = addPipListener((e) => {
+      const on = !!(e && e.inPip);
+      setInPip(on);
+      // window ka ✕ dabaya / neeche phenka -> live se bahar
+      if (!on && e && e.dismissed) {
+        if (miniRef.current) closeMini();
+        else if (attRef.current && attRef.current.canClose) attRef.current.close();
+      }
+    });
+    return () => {
+      try { sub.remove(); } catch (_) {}
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pipRoomId, miniKind]);
+
+
   // ===================================================
   // OPEN FULL LIVE
   // ===================================================
 
   const openLive = () => {
+
+    if (miniRef.current) {
+      openMini();
+      return;
+    }
 
     if (!activeLive?.roomId) {
 
@@ -461,10 +635,16 @@ export function LiveProvider({ children }) {
       );
 
 
-      await updateDoc(
-        roomRef,
-        updates
-      );
+      // EK ID = EK LIVE: asli presence ab audience subcollection me hai
+      await Promise.all([
+        deleteDoc(
+          doc(db, "rooms", String(activeLive.roomId), "audience", currentUid)
+        ).catch(() => {}),
+        updateDoc(
+          roomRef,
+          updates
+        ),
+      ]);
 
 
       console.log(
@@ -557,6 +737,11 @@ export function LiveProvider({ children }) {
   // ===================================================
 
   const closeLive = async () => {
+
+    if (miniRef.current) {
+      closeMini();
+      return;
+    }
 
     if (!activeLive) {
       return;
@@ -842,6 +1027,10 @@ export function LiveProvider({ children }) {
     unregisterAgoraEngine,
     stopAgora,
     toggleLiveMute,
+    handOffLive,
+    openMini,
+    closeMini,
+    toggleMiniMute,
   };
 
   const stableFns = useMemo(() => {
@@ -860,6 +1049,11 @@ export function LiveProvider({ children }) {
       liveDuration,
       isLiveMuted,
 
+      // Chhota box (mini live)
+      mini,
+      miniMuted,
+      inPip,
+
       // Agora (refs - stable)
       agoraEngineRef,
       agoraUidRef,
@@ -868,7 +1062,7 @@ export function LiveProvider({ children }) {
       // Live control + Agora control (stable wrappers)
       ...stableFns,
     }),
-    [activeLive, isMiniPlayerVisible, liveDuration, isLiveMuted, stableFns]
+    [activeLive, isMiniPlayerVisible, liveDuration, isLiveMuted, mini, miniMuted, inPip, stableFns]
   );
 
 

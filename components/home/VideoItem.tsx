@@ -82,6 +82,8 @@ export const VideoItem = memo(function VideoItem({
       {shouldRenderVideo ? (
         <FeedVideo
           uri={pickVideoUri(item, PERF.quality())}
+          // HLS / cache wala source fail ho to seedha mp4 (backup)
+          fallbackUri={fixCdn(item.videoUrl480 || item.videoUrl || item.video)}
           active={isVideoActive}
           near={nearVideo}
           videoId={item.id}

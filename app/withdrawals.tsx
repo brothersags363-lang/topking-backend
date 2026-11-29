@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { useRouter } from "../utils/safeRouter";
-import { collection, query, orderBy, onSnapshot, limit } from "firebase/firestore";
+import { collection, query, orderBy, onSnapshot, limit } from "@react-native-firebase/firestore";
 import { Ionicons } from "@expo/vector-icons";
 
 import { db } from "./firebaseConfig";

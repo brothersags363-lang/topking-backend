@@ -16,7 +16,7 @@ import {
   updateDoc,
   doc,
   serverTimestamp,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 
 import { db } from "./firebaseConfig";
 

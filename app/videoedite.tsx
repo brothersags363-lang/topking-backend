@@ -48,13 +48,13 @@ import {
   setDoc,
   updateDoc,
   where,
-} from 'firebase/firestore';
+} from '@react-native-firebase/firestore';
 
-import { db } from './firebaseConfig';
+import { db, auth } from './firebaseConfig';
 import { takeVideoListCache } from '../utils/videoListCache';
 import { MAX_PINNED, setVideoPinned } from '../utils/pinnedVideos';
 import { CommentLike } from '../components/home/CommentLike';
-import { getAuth, onAuthStateChanged } from 'firebase/auth';
+import { getAuth, onAuthStateChanged } from '@react-native-firebase/auth';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
 import UserTick from '../components/UserTick';
@@ -73,7 +73,7 @@ const idKeyExtractor = (item) => item.id;
 
 const DEFAULT_AVATAR = 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png';
 
-const auth = getAuth();
+// auth: firebaseConfig se (initializeApp ke baad bana hua). Top par getAuth() "No Firebase App" crash deta tha.
 
 // Count short form me: 813 -> 813, 19200 -> 19.2K, 1200000 -> 1.2M (index.tsx jaisa)
 const formatCount = (n) => {

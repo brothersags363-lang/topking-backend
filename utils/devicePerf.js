@@ -27,7 +27,7 @@ import NET from './netQuality';
 
 const MB = 1024 * 1024;
 const mk = (maxMB, fwdSec, minBuf = 1) => ({
-  maxBufferBytes: maxMB * MB,
+  maxBufferBytes: Math.round(maxMB * MB),
   preferredForwardBufferDuration: fwdSec,
   // rebuffer ke baad kam se kam itna buffer bhar ke chalo -> ruk-ruk ke chalna (stutter) nahi
   minBufferForPlayback: minBuf,
@@ -156,8 +156,10 @@ const effective = () => (NET.isCellular() && current === 'high' ? 'mid' : curren
 // active ka aage ka buffer bada, aur rukne ke baad 2.5 sec bhar ke hi chalao
 // (warna 0.5 sec chala, phir ruka, phir chala = jhatke).
 const WEAK_BUFFERS = {
-  poor: { active: mk(16, 30, 2.5), near: mk(2, 3), preload: mk(1, 2) },
-  bad: { active: mk(12, 40, 3), near: mk(1, 2), preload: mk(1, 1) },
+  // SMOOTH FIX: pehle agla video sirf 1-2 sec preload hota tha -> har swipe par atakna.
+  // Video chhoti (360/480p) hoti hai, to agla 4-6 sec ready rakhna sasta hai.
+  poor: { active: mk(16, 30, 1.5), near: mk(4, 6), preload: mk(2, 3) },
+  bad: { active: mk(12, 40, 2), near: mk(3, 4), preload: mk(1.5, 2) },
 };
 
 const _cfgCache = new Map();
@@ -179,19 +181,18 @@ function cfg() {
   return c;
 }
 
-// Kaunsi quality: net ki naapi hui speed + phone dono dekh ke.
+// Kaunsi quality (HD pehle): quality SIRF tab ghatti hai jab net sach me bahut kamzor ho.
 //   bad (<0.7 Mbps)  -> 360p
 //   poor (<1.6 Mbps) -> 480p
-//   ok (<3 Mbps)     -> mobile data par 480p, WiFi par 720p
-//   good             -> 720p (weak phone par 480p)
-// Har video ki quality pehli baar chalne par pakki hoti hai; net sudhre to AGLE videos 720p.
+//   baaki sab (WiFi / achha mobile data, koi bhi phone) -> HD (main video, 1080p tak)
+// Pehle mobile data aur weak phone par hamesha 480p hota tha -> quality girti thi.
+// Har video ki quality pehli baar chalne par pakki hoti hai; net sudhre to AGLE videos HD.
 function quality() {
   const t = effective();
   const n = NET.level();
   if (n === 'bad' || n === 'offline' || t === 'min') return 360;
-  if (n === 'poor' || t === 'low') return 480;
-  if (n === 'ok' && NET.isCellular()) return 480;
-  return 720;
+  if (n === 'poor') return 480;
+  return 720; // 720 = main (HD) video
 }
 
 // Active video chalte-chalte ruka: net ko bhi batao (quality turant agle video se kam),

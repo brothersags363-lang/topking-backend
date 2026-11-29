@@ -2,13 +2,13 @@
 // avatar, naam, Followers/Following/Likes, Level card, FAMILY card (agar family me ho), Profile + Follow
 // Use: LiveRoom, LivePrivate, MultiGuestRoom, videolive
 import React, { useEffect, useState } from "react";
-import { View, Text, TouchableOpacity, Modal, StyleSheet } from "react-native";
+import { View, Text, TouchableOpacity, Modal, StyleSheet, Platform } from "react-native";
 import { Image as ExpoImage } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Image from "../FastImage"; // SPEED: cached image
 import { useRouter } from "../../utils/safeRouter";
 import { Ionicons } from "@expo/vector-icons";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc } from "@react-native-firebase/firestore";
 import UserTick from "../UserTick";
 import { fmtPoints } from "../../utils/familyUtils";
 
@@ -61,6 +61,8 @@ export default function ProfileSheet({
   const insets = useSafeAreaInsets();
   const uid = user?.uid;
   const [info, setInfo] = useState(null);
+  const [manageOpen, setManageOpen] = useState(false);
+  useEffect(() => { setManageOpen(false); }, [visible, uid]);
 
   useEffect(() => {
     setInfo(null);
@@ -106,7 +108,17 @@ export default function ProfileSheet({
     router.push({ pathname: "/familyDetail", params: { id: fid } });
   };
   const items = flatten(children);
-  const bottomPad = 18 + Math.max(bottomInset || 0, insets.bottom || 0);
+  // LAYOUT: "Report" upar LEFT, baaki sab actions (Mute / Remove / Admin / Like / Block / Gift...)
+  // upar RIGHT wale "Manage" ke andar - host aur normal user dono ke liye.
+  const labelOf = (c) => (c && c.props && typeof c.props.label === 'string' ? c.props.label : '');
+  const isReport = (c) => /report/i.test(labelOf(c));
+  const reportItem = items.find(isReport);
+  const manageItems = items.filter((c) => !isReport(c));
+  // NAV BAR FIX: Android par popup pehle hi phone ke navigation bar ke UPAR khatam hota hai,
+  // isliye wahan nav-bar ki jagah dobara nahi jodte (pehle card ke neeche faltu khaali patti thi).
+  // iOS par home-indicator ki safe jagah chahiye.
+  const navPad = Platform.OS === 'ios' ? Math.max(bottomInset || 0, insets.bottom || 0) : 0;
+  const bottomPad = 14 + navPad;
 
   return (
     <ModalComponent transparent visible={!!visible} animationType="fade" statusBarTranslucent hardwareAccelerated onRequestClose={onClose}>
@@ -120,6 +132,20 @@ export default function ProfileSheet({
         </TouchableOpacity>
 
         <View style={[s.sheet, { paddingBottom: bottomPad }]}>
+          {/* Report (left)  |  Manage (right) */}
+          <View style={s.topLinks}>
+            {reportItem && !isMe ? (
+              <TouchableOpacity hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} onPress={() => reportItem.props.onPress && reportItem.props.onPress()}>
+                <Text style={s.link}>Report</Text>
+              </TouchableOpacity>
+            ) : <View />}
+            {manageItems.length > 0 ? (
+              <TouchableOpacity hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} onPress={() => setManageOpen(true)}>
+                <Text style={s.link}>Manage</Text>
+              </TouchableOpacity>
+            ) : <View />}
+          </View>
+
           {/* Gol-kona photo, card ke upar aadhi bahar */}
           <TouchableOpacity activeOpacity={0.85} style={s.avaWrap} onPress={onProfile}>
             <ExpoImage source={{ uri: user.img || AVATAR }} style={s.ava} cachePolicy="memory-disk" transition={0} />
@@ -180,8 +206,36 @@ export default function ProfileSheet({
           </View>
 
           {/* Extra actions (Mute / Remove / Admin / Like / Report / Block ...) */}
-          {items.length > 0 && <View style={s.chips}>{items}</View>}
+
         </View>
+        {/* ---- Manage sheet: saare actions ek list me ---- */}
+        {manageOpen && (
+          <View style={s.mgOverlay}>
+            <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPressIn={() => setManageOpen(false)} />
+            <View style={[s.mgSheet, { paddingBottom: 6 + navPad }]}>
+              {manageItems.map((c, i) => {
+                const p = c.props || {};
+                const label = String(p.label || '');
+                const danger = /remove|block|kick|unban|ban/i.test(label);
+                return (
+                  <TouchableOpacity
+                    key={label + i}
+                    style={s.mgRow}
+                    activeOpacity={0.7}
+                    disabled={!!p.disabled}
+                    onPress={() => { setManageOpen(false); p.onPress && p.onPress(); }}
+                  >
+                    {!!p.icon && <Ionicons name={p.icon} size={18} color={danger ? '#ef4444' : '#fff'} style={{ marginRight: 8 }} />}
+                    <Text style={[s.mgTxt, danger && { color: '#ef4444' }, p.disabled && { opacity: 0.5 }]}>{label}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+              <TouchableOpacity style={[s.mgRow, { borderBottomWidth: 0 }]} activeOpacity={0.7} onPress={() => setManageOpen(false)}>
+                <Text style={[s.mgTxt, { color: '#aaa' }]}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
       </View>
     </ModalComponent>
   );
@@ -225,6 +279,12 @@ const s = StyleSheet.create({
   followBtn: { flex: 2, height: 54, borderRadius: 8, backgroundColor: "#FFE600", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
   followingBtn: { backgroundColor: "#3a3a3a" },
   followTxt: { color: "#111", fontSize: 18, fontWeight: "800" },
+  topLinks: { position: "absolute", top: 14, left: 14, right: 14, flexDirection: "row", justifyContent: "space-between", zIndex: 2 },
+  link: { color: "#bdbdbd", fontSize: 14 },
+  mgOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.45)", zIndex: 10 },
+  mgSheet: { backgroundColor: "#1f1f1f", borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingTop: 6 },
+  mgRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#333" },
+  mgTxt: { color: "#fff", fontSize: 16, fontWeight: "600" },
   chips: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", width: "100%", marginTop: 14 },
   chip: { flexDirection: "row", alignItems: "center", borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7, margin: 4, maxWidth: "100%" },
   chipTxt: { fontWeight: "800", fontSize: 12 },

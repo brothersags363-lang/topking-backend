@@ -1,7 +1,7 @@
 import { GIF_KEYS, gifSource } from '../../assets/emojiGifs';
 import TCoin from '../TCoin';
 import React, { memo, useMemo, useEffect, useState } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc } from '@react-native-firebase/firestore';
 import {
   View, Text, Image, Modal, FlatList, TouchableOpacity, Pressable, StyleSheet, ScrollView,
 } from 'react-native';

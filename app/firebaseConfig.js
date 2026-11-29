@@ -1,17 +1,15 @@
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import {
-  initializeAuth,
-  getReactNativePersistence,
-  getAuth,
-} from 'firebase/auth';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  getFirestore,
-  initializeFirestore,
-  doc,
-  setDoc,
-} from "firebase/firestore";
-import { getStorage } from 'firebase/storage';
+// =====================================================================
+// NATIVE FIREBASE (Instagram jaisa turant khulna)
+// Pehle Firebase ka WEB SDK tha: phone me data save nahi hota tha, har baar sab net se,
+// aur long-polling ki wajah se page 30-40 sec atakte the. Ab Android ka asli (native)
+// Firebase SDK: data phone me cache rehta hai -> app khulte hi pichla data turant dikhta hai,
+// fir net se naya aata hai. Login bhi native (phone me apne aap yaad rehta hai).
+// Config google-services.json se aata hai (alag se initializeApp ki zarurat nahi).
+// =====================================================================
+import { getAuth } from '@react-native-firebase/auth';
+import { getFirestore } from '@react-native-firebase/firestore';
+import { getStorage } from '@react-native-firebase/storage';
+import { doc, setDoc } from '@react-native-firebase/firestore';
 
 import { getApp as getNativeApp } from '@react-native-firebase/app';
 import {
@@ -31,41 +29,13 @@ GoogleSignin.configure({
     '153552238196-0u22oecct9lgv1h2kk33ipin4n6bb435.apps.googleusercontent.com',
 });
 
-const firebaseConfig = {
-  apiKey: "AIzaSyCChzgSkXAZvWWAJveduMQp0GmbM1fUEJ4",
-  authDomain: "kingofftop-2af35.firebaseapp.com",
-  projectId: "kingofftop-2af35",
-  storageBucket: "kingofftop-2af35.firebasestorage.app",
-  messagingSenderId: "153552238196",
-  appId: "1:153552238196:web:e77b6153ad2f04cc5dc321"
-};
+// Login: native (session phone me apne aap save rehta hai)
+export const auth = getAuth();
 
-const app = getApps().length === 0
-  ? initializeApp(firebaseConfig)
-  : getApp();
+// Firestore: native. Offline cache (phone me data) Android par default ON hai.
+export const db = getFirestore();
 
-let auth;
-
-try {
-  auth = initializeAuth(app, {
-    persistence: getReactNativePersistence(AsyncStorage),
-  });
-} catch {
-  auth = getAuth(app);
-}
-
-export { auth };
-// NETWORK FIX: kuch phones / ISP / WiFi par Firestore ka WebChannel (streaming) atak jata hai
-// aur data kabhi load nahi hota ("kuch chal hi nahi raha"). Auto long-polling aise me khud
-// doosre tareeke par chala jata hai. Pehle se initialize ho chuka ho to getFirestore par fallback.
-let _db;
-try {
-  _db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
-} catch (e) {
-  _db = getFirestore(app);
-}
-export const db = _db;
-export const storage = getStorage(app);
+export const storage = getStorage();
 
 export const getFCMToken = async () => {
   try {
@@ -116,4 +86,4 @@ onTokenRefresh(messagingInstance, async (token) => {
 
 
 
-export default app;
+export default getNativeApp();

@@ -11,7 +11,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { useRouter } from "../utils/safeRouter";
-import { collection, doc, getDoc, getDocs, query, limit, orderBy, startAt, endAt } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, limit, orderBy, startAt, endAt } from "@react-native-firebase/firestore";
 import { Ionicons } from "@expo/vector-icons";
 import { db } from "./firebaseConfig";
 import useIsAdmin from "./useIsAdmin";

@@ -1,6 +1,6 @@
 import PERF from '../../utils/devicePerf';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { collection, query, orderBy, limit, getDocs, startAfter, Timestamp } from 'firebase/firestore';
+import { collection, query, orderBy, limit, getDocs, startAfter, Timestamp } from '@react-native-firebase/firestore';
 import { db } from '../../app/firebaseConfig';
 import { SEEN_HIDE_MS } from './feedStorage';
 

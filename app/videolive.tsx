@@ -29,7 +29,8 @@ import LiveSwipeShell from '../components/live/LiveSwipeShell';
 import { blockIfProfane } from '../utils/guardText';
 import { notifyNewFollower } from '../utils/pushNotify';
 import React, { useEffect, useRef, useState, useCallback, memo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image, Platform, StatusBar, FlatList, Keyboard, Animated, Easing, PermissionsAndroid, ActivityIndicator, Share, AppState, Alert, Switch, TouchableWithoutFeedback, InteractionManager } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Image, Platform, StatusBar, FlatList, Keyboard, Animated, Easing, PermissionsAndroid, ActivityIndicator, Share, AppState, Alert, Switch, TouchableWithoutFeedback } from 'react-native';
+import { runAfterInteractions } from '../utils/afterInteractions';
 import { scopedBackHandler } from '../utils/scopedBack';
 import { useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
@@ -47,7 +48,7 @@ import { sortViewers } from '../utils/viewerSort';
 import JoinEntry from '../components/live/JoinEntry';
 import { markJoinPending } from '../components/live/useJoinDelay';
 import { useRoomMusic, MusicSheet } from '../components/live/RoomMusic';
-import { doc, getDoc, getDocs, onSnapshot, setDoc, updateDoc, addDoc, deleteDoc, deleteField, increment, collection, query, where, orderBy, limit, writeBatch, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocs, onSnapshot, setDoc, updateDoc, addDoc, deleteDoc, deleteField, increment, collection, query, where, orderBy, limit, writeBatch, runTransaction, serverTimestamp } from '@react-native-firebase/firestore';
 import { createAgoraRtcEngine, ChannelProfileType, ClientRoleType, RtcSurfaceView } from 'react-native-agora';
 import useLiveSwipe from '../utils/useLiveSwipe';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -1433,7 +1434,7 @@ function VideoLive() {
     let stop = false;
     let t2: any = null;
     const t1 = setTimeout(() => {
-      InteractionManager.runAfterInteractions(() => {
+      runAfterInteractions(() => {
         if (stop) return;
         loadFriends();
         // list alag se thodi der baad, dono ek saath na chalein (jank nahi)
