@@ -6,7 +6,7 @@ import {
   StyleSheet,
  Image,
   TouchableOpacity,
-  SafeAreaView,
+  
   Dimensions,
   FlatList,
   ActivityIndicator,
@@ -14,6 +14,7 @@ import {
   Platform,
   Alert,
 } from 'react-native';
+import SafeAreaView from '../../components/SafeView';
 
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { VideoView, useVideoPlayer } from 'expo-video';

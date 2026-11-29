@@ -51,6 +51,7 @@ export async function fetchUserVideos(uid, max = 60, { force = false } = {}) {
 // COUNT FIX: pehle count + likes-sum + views-sum EK hi query me the; wo fail hoti to count bhi
 // null ho jata aur profile par sirf loaded 30 videos dikhte. Ab count alag (sabse bharosemand
 // getCountFromServer), sum alag. Ek fail ho to doosra phir bhi aata hai. Full scan KABHI nahi.
+let sumBroken = false;
 export async function fetchUserVideoTotals(uid, { force = false } = {}) {
   if (!uid) return null;
   if (!force) {
@@ -63,12 +64,16 @@ export async function fetchUserVideoTotals(uid, { force = false } = {}) {
       __DEV__ && console.log('VIDEO COUNT ERROR =', e?.code, e?.message);
       return null;
     }),
-    getAggregateFromServer(q, { likes: sum('likes'), views: sum('views') })
-      .then((r) => r.data())
-      .catch((e) => {
-        __DEV__ && console.log('VIDEO SUM ERROR =', e?.code, e?.message);
-        return null;
-      }),
+    // Index na ho (failed-precondition) to is session me dobara mat bhejo -> baar-baar warning nahi
+    sumBroken
+      ? Promise.resolve(null)
+      : getAggregateFromServer(q, { likes: sum('likes'), views: sum('views') })
+          .then((r) => r.data())
+          .catch((e) => {
+            if (e?.code === 'failed-precondition') sumBroken = true;
+            __DEV__ && console.log('VIDEO SUM ERROR =', e?.code, '(firestore.indexes.json deploy karo)');
+            return null;
+          }),
   ]);
   if (c == null && !sums) return null;
   const v = {

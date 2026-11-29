@@ -24,13 +24,14 @@ import {
   Alert,
   FlatList,
   Platform,
-  SafeAreaView,
+  
   StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import SafeAreaView from './SafeView';
 import { auth, db } from '../app/firebaseConfig';
 import { notifyNewFollower } from '../utils/pushNotify';
 import { fetchDocsByIds } from '../utils/profileHelpers';

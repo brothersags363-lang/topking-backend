@@ -5,7 +5,7 @@ import {
   View,
   Text,
  StyleSheet,
-  SafeAreaView,
+  
   TouchableOpacity,
   BackHandler,
   StatusBar,
@@ -17,6 +17,7 @@ import {
   ActivityIndicator,
   Platform,
 } from 'react-native';
+import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from '../utils/scopedBack';
 import { Ionicons } from '@expo/vector-icons';
 import { useIAP, ErrorCode } from 'expo-iap';

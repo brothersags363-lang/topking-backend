@@ -34,7 +34,7 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
+  
   Keyboard,
   Alert,
   Modal,
@@ -44,6 +44,7 @@ import {
   Animated,
   PanResponder,
 } from "react-native";
+import SafeAreaView from '../components/SafeView';
 
 import * as ImagePicker from "expo-image-picker";
 import * as VideoThumbnails from "expo-video-thumbnails";

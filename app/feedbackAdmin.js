@@ -8,10 +8,11 @@ import {
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
-  SafeAreaView,
+  
   StatusBar,
   TextInput,
 } from "react-native";
+import SafeAreaView from '../components/SafeView';
 
 import { Ionicons } from "@expo/vector-icons";
 

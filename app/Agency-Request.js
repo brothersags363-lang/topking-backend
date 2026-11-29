@@ -9,9 +9,10 @@ import {
   Image,
   TouchableOpacity,
   ActivityIndicator,
-  SafeAreaView,
+  
   Alert,
 } from "react-native";
+import SafeAreaView from '../components/SafeView';
 
 import {
   collection,

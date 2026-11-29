@@ -4,13 +4,14 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
+  
   TouchableOpacity,
   ScrollView,
   Alert,
   ActivityIndicator,
   BackHandler,
 } from "react-native";
+import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from "../utils/scopedBack";
 
 import { LinearGradient } from "expo-linear-gradient";

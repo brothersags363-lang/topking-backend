@@ -4,7 +4,7 @@ import {
   Animated,
   Easing,
   RefreshControl,
-  SafeAreaView,
+  
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -15,6 +15,7 @@ import {
   Dimensions,
   AppState,
 } from "react-native";
+import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from "../utils/scopedBack";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";

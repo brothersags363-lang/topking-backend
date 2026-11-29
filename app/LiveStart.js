@@ -5,7 +5,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  SafeAreaView,
+  
   TextInput,
   Image,
   Alert,
@@ -17,6 +17,7 @@ import {
   BackHandler,
   Modal
 } from 'react-native';
+import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from '../utils/scopedBack';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';

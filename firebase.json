@@ -1,3 +1,11 @@
 {
-  "functions": [{ "source": "functions", "codebase": "default" }]
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default"
+    }
+  ],
+  "firestore": {
+    "indexes": "firestore.indexes.json"
+  }
 }

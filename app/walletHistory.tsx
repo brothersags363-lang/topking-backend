@@ -5,7 +5,8 @@
 // mode=gift  -> Gift Stars ki kamai: Gift Income / Withdrawal / Convert
 // mode=stars -> Stars: Recharge / Gift Sent / Convert se mile
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Image, Modal, Platform, Pressable, SafeAreaView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Modal, Platform, Pressable,  StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import SafeAreaView from '../components/SafeView';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import { collection, doc, getDoc, getDocs, limit, orderBy, query, Timestamp, where } from 'firebase/firestore';

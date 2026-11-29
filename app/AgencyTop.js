@@ -12,13 +12,14 @@ import {
   FlatList,
   Image,
   Modal,
-  SafeAreaView,
+  
   StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import SafeAreaView from '../components/SafeView';
 import { db } from "./firebaseConfig";
 import { callApi } from "../utils/api";
 

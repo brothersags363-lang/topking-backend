@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import {
-  SafeAreaView,
+  
   View,
   Text,
   TextInput,
@@ -12,6 +12,7 @@ import {
     ScrollView,
     BackHandler,
 } from "react-native";
+import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from "../utils/scopedBack";
 
 import { Ionicons } from "@expo/vector-icons";

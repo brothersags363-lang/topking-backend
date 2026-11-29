@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 
 import {
   Alert,
-  SafeAreaView,
+  
   ScrollView,
   View,
   Text,
@@ -12,6 +12,7 @@ import {
   Linking,
   Switch,
 } from "react-native";
+import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from "../utils/scopedBack";
 
 import { Ionicons } from "@expo/vector-icons";

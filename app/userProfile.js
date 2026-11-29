@@ -15,7 +15,7 @@ import {
   Text,
   StyleSheet,
   Image,
-  SafeAreaView,
+  
   TouchableOpacity,
   FlatList,
   Dimensions,
@@ -26,6 +26,7 @@ import {
   ActivityIndicator,
   BackHandler,
 } from "react-native";
+import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from "../utils/scopedBack";
 
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";

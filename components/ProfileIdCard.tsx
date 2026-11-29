@@ -1,7 +1,9 @@
 // TopKing ID CARD: profile photo dabane par khulta hai, neeche "Download" se gallery me save hota hai
 // Zaroori packages (ek baar) + phir app ka NAYA build (npx expo run:android):
 //   npx expo install react-native-view-shot expo-media-library react-native-qrcode-svg react-native-svg
-import React, { memo, useRef, useState } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
+import * as FileSystem from 'expo-file-system/legacy';
+import { fixCdn } from '../utils/videoSource';
 import {
   ActivityIndicator,
   Alert,
@@ -56,8 +58,46 @@ function ProfileIdCard({ visible, onClose, uid, username, profileImg, fans, publ
 
   const days = joinedAt ? Math.max(1, Math.floor((Date.now() - joinedAt) / 86400000)) : 1;
   const idText = publicId || (uid ? uid.slice(0, 8).toUpperCase() : '--');
-  const photo = profileImg || AVATAR_FALLBACK;
+  const remotePhoto = fixCdn(profileImg || AVATAR_FALLBACK);
   const link = uid ? profileLink(uid) : 'https://topking.app';
+
+  // DP FIX: download me photo kaali aati thi. Internet wali photo capture ke waqt taiyar / drawable
+  // nahi hoti thi (Android par fade-in bhi). Ab card khulte hi photo phone me copy hoti hai, wahi
+  // local file dikhti hai, aur Download tab tak rukta hai jab tak photo sach me load na ho jaye.
+  const [photo, setPhoto] = useState<string>(remotePhoto);
+  const [photoReady, setPhotoReady] = useState(false);
+  const photoReadyRef = useRef(false);
+  useEffect(() => {
+    if (!visible) return;
+    let alive = true;
+    photoReadyRef.current = false;
+    setPhotoReady(false);
+    setPhoto(remotePhoto);
+    (async () => {
+      try {
+        if (!/^https?:/i.test(remotePhoto) || !FileSystem.cacheDirectory) return;
+        const name = 'idcard_' + String(remotePhoto).replace(/[^a-z0-9]/gi, '').slice(-40) + '.img';
+        const target = FileSystem.cacheDirectory + name;
+        const info = await FileSystem.getInfoAsync(target);
+        const local = info.exists && (info as any).size > 0 ? target : (await FileSystem.downloadAsync(remotePhoto, target)).uri;
+        if (alive && local) setPhoto(local);
+      } catch (e) {
+        // download na ho to internet wali photo hi (Download phir bhi load ka wait karega)
+      }
+    })();
+    return () => { alive = false; };
+  }, [visible, remotePhoto]);
+
+  const onPhotoLoad = () => { photoReadyRef.current = true; setPhotoReady(true); };
+
+  // Photo load hone tak ruko (max ~6 sec), phir ek frame aur, taaki capture me photo pakka ho
+  const waitForPhoto = async () => {
+    const t0 = Date.now();
+    while (!photoReadyRef.current && Date.now() - t0 < 6000) {
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 120)));
+  };
 
   const onDownload = async () => {
     if (saving) return;
@@ -72,6 +112,7 @@ function ProfileIdCard({ visible, onClose, uid, username, profileImg, fans, publ
         Alert.alert('Permission', 'Allow gallery permission to save the ID card.');
         return;
       }
+      await waitForPhoto();
       const uri = await captureRef(posterRef, { format: 'png', quality: 1, result: 'tmpfile' });
       await MediaLibrary.saveToLibraryAsync(uri);
       Alert.alert('Saved', 'ID card saved to the gallery.');
@@ -125,7 +166,15 @@ function ProfileIdCard({ visible, onClose, uid, username, profileImg, fans, publ
 
             {/* Photo + peeli patti */}
             <View style={styles.photoWrap}>
-              <Image source={{ uri: photo }} style={styles.photo} />
+              <Image
+                key={photo}
+                source={{ uri: photo }}
+                style={styles.photo}
+                fadeDuration={0}
+                resizeMode="cover"
+                onLoad={onPhotoLoad}
+                onError={() => { if (photo !== remotePhoto) setPhoto(remotePhoto); else onPhotoLoad(); }}
+              />
               <View style={styles.tape}>
                 <Text style={styles.tapeText} numberOfLines={1}>{days} DAYS WITH TOPKING</Text>
               </View>

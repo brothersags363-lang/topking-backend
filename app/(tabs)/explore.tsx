@@ -14,7 +14,7 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
+  
   ScrollView,
   TextInput,
   TouchableOpacity,
@@ -29,6 +29,7 @@ import {
   Easing,
   Keyboard,
 } from 'react-native';
+import SafeAreaView from '../../components/SafeView';
 import AppBottomNav from '../../components/AppBottomNav';
 import { scopedBackHandler } from '../../utils/scopedBack';
 import { usePathname } from 'expo-router';

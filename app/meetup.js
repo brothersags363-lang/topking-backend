@@ -8,7 +8,7 @@ import {
   TextInput,
   FlatList,
   StyleSheet,
-  SafeAreaView,
+  
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
@@ -16,6 +16,7 @@ import {
   Platform,
   StatusBar,
 } from 'react-native';
+import SafeAreaView from '../components/SafeView';
 import { Ionicons } from '@expo/vector-icons';
 import { collection, getDocs, limit, query } from 'firebase/firestore';
 import { db, auth } from './firebaseConfig';

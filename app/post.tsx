@@ -4,7 +4,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  SafeAreaView,
+  
   TextInput,
   ScrollView,
   KeyboardAvoidingView,
@@ -16,6 +16,7 @@ import {
   StatusBar,
   Image,
 } from 'react-native';
+import SafeAreaView from '../components/SafeView';
 
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

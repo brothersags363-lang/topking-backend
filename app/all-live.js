@@ -11,7 +11,7 @@ import {
   Image,
   InteractionManager,
   Platform,
-  SafeAreaView,
+  
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -19,6 +19,7 @@ import {
   TouchableOpacity,
   View
 } from 'react-native';
+import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from '../utils/scopedBack';
 
 import { Ionicons } from '@expo/vector-icons';

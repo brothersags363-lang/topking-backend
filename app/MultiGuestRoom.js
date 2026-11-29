@@ -21,9 +21,10 @@ import React, {
 } from 'react';
 import {
   ActivityIndicator, Alert, Animated, AppState, BackHandler, Dimensions, Easing, FlatList, Image,
-  Keyboard, KeyboardAvoidingView, Modal, PermissionsAndroid, Platform, SafeAreaView, ScrollView,
+  Keyboard, KeyboardAvoidingView, Modal, PermissionsAndroid, Platform,  ScrollView,
   Share, StatusBar, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
+import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from '../utils/scopedBack';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';

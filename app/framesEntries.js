@@ -9,8 +9,9 @@ import {
   Alert,
   BackHandler,
   ActivityIndicator,
-  SafeAreaView,
+  
 } from "react-native";
+import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from "../utils/scopedBack";
 import { Ionicons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";

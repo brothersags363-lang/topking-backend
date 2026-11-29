@@ -21,7 +21,7 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
+  
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -30,6 +30,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import SafeAreaView from '../components/SafeView';
 import FastImage from '../components/FastImage';
 import { uploadDpToR2 } from '../utils/api';
 import {

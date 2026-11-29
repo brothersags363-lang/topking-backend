@@ -78,7 +78,6 @@ if (Platform.OS === 'android') {
 // App khula ho tab (foreground) local banner dikhane ke liye
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowAlert: true,
     shouldShowBanner: true,
     shouldShowList: true,
     shouldPlaySound: true,

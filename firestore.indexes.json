@@ -1,0 +1,22 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "all_videos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "userId", "order": "ASCENDING" },
+        { "fieldPath": "likes", "order": "ASCENDING" },
+        { "fieldPath": "views", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "all_videos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "userId", "order": "ASCENDING" },
+        { "fieldPath": "createdAt", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

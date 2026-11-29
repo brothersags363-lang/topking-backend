@@ -7,7 +7,7 @@ import {
   Alert,
   BackHandler,
   Platform,
-  SafeAreaView,
+  
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -15,6 +15,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from '../utils/scopedBack';
 
 import { auth, db } from './firebaseConfig';

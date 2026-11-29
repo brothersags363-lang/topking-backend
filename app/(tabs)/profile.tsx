@@ -37,7 +37,7 @@ import {
   Platform,
   Pressable,
   RefreshControl,
-  SafeAreaView,
+  
   ScrollView,
   Share,
   StatusBar,
@@ -46,6 +46,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import SafeAreaView from '../../components/SafeView';
 import { scopedBackHandler } from '../../utils/scopedBack';
 import { callApi } from '../../utils/api';
 import TopKingLogo from '../../assets/images/topking-logo.webp';

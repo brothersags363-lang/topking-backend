@@ -14,7 +14,7 @@ import { blockIfProfane } from "../utils/guardText";
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
+  
   TouchableOpacity,
   Image,
   ScrollView,
@@ -35,6 +35,7 @@ import { blockIfProfane } from "../utils/guardText";
   Share,
   Alert,
 } from "react-native";
+import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from "../utils/scopedBack";
 
 
