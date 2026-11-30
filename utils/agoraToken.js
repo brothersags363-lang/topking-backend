@@ -19,6 +19,7 @@
 //   prefetchAgoraToken(channel)                                  -> fire-and-forget
 //   clearAgoraTokenCache()                                       -> logout par
 // =====================================================================
+import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import { API_BASE } from './api';
 
 const TTL_MS = 40 * 60 * 1000;        // server token 60 min ka banata hai; 40 min baad naya
@@ -134,7 +135,7 @@ function fetchWithHedge(channel, uid, fbUser, { isCancelled, onSlow, budgetMs = 
 
       try {
         // getIdToken: cached hai, expire ho to khud naya le leta hai (extra round trip nahi)
-        const idToken = await fbUser.getIdToken();
+        const idToken = await fbIdToken(fbUser);
         const out = await requestOnce(channel, uid, idToken, ctrl ? ctrl.signal : undefined);
         finish(resolve, out);
       } catch (e) {

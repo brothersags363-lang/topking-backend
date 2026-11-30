@@ -13,6 +13,7 @@
 // me koi badlav nahi chahiye. Snapshot ka shape Firestore jaisa hi hai:
 //   snap.docs / snap.forEach / snap.docChanges() ; doc.id / doc.data() / doc.exists()
 // =====================================================================
+import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import { AppState } from 'react-native';
 import { collection, getDocs, query, where, Timestamp } from '@react-native-firebase/firestore';
 import { API_BASE } from './api';
@@ -48,7 +49,7 @@ async function fetchList() {
   const { auth } = require('../app/firebaseConfig');
   const user = auth && auth.currentUser;
   if (!user) throw new Error('not-logged-in');
-  const token = await user.getIdToken();
+  const token = await fbIdToken(user);
 
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const to = ctrl ? setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS) : null;

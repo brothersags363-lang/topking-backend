@@ -1,6 +1,9 @@
 import { Image as ExpoImage } from 'expo-image';
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { AVATAR_FALLBACK } from '../utils/profileHelpers';
+// r2.dev link Cloudflare ka TEST link hai (zyada traffic par rok deta hai -> kuch DP gayab).
+// Wahi file cdn.topkingapp.com se aati hai.
+import { fixCdn } from '../utils/videoSource';
 
 // Ek hi FastImage, dono tarike se chalta hai:
 //   1) <FastImage uri={url} fallback={...} />          (profile, follow rows, messages)
@@ -20,7 +23,7 @@ function pickSource(uri?: string | null, source?: any, fallback?: any) {
   if (typeof source === 'number') return source;
   const fromSource =
     source && typeof source === 'object' && !Array.isArray(source) ? source.uri : undefined;
-  const u = uri || fromSource;
+  const u = fixCdn(uri || fromSource);
   if (typeof u === 'string' && u.trim()) return source && fromSource ? { ...source, uri: u } : u;
   return fallback ?? AVATAR_FALLBACK;
 }

@@ -3,17 +3,9 @@ const { getDefaultConfig } = require('expo/metro-config');
 const config = getDefaultConfig(__dirname);
 config.maxWorkers = 2;
 
-// FAST STARTUP: inlineRequires -> har screen/module tabhi load hota hai jab pehli baar use ho,
-// app khulte waqt saare 100+ screens ka JS ek saath evaluate nahi hota (cold start tez).
-config.transformer = {
-  ...config.transformer,
-  getTransformOptions: async () => ({
-    transform: {
-      experimentalImportSupport: false,
-      inlineRequires: true,
-    },
-  }),
-};
+// NOTE: inlineRequires band (default). Chalu karne par imports lazy ho jaate the aur jin files me
+// top par getAuth()/getFirestore() hai wo firebaseConfig ke initializeApp() se PEHLE chal jaate the
+// ("No Firebase App '[DEFAULT]' has been created" crash).
 
 // credentials/ aur *.backup.js purani copies hain, bundle/watch me nahi chahiye
 config.resolver = {

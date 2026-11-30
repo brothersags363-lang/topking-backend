@@ -1,3 +1,4 @@
+import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import useBackStep from '../utils/useBackStep';
 import React, { useEffect, useState } from "react";
 import {
@@ -19,7 +20,7 @@ import { fetchT } from '../utils/api';
 const BACKEND = "https://topking-backend.onrender.com";
 
 async function adminUpdateWithdrawal({ withdrawId, status }: { withdrawId: string; status: string }) {
-  const token = await auth.currentUser?.getIdToken();
+  const token = await (auth.currentUser ? fbIdToken(auth.currentUser) : undefined);
   const res = await fetchT(`${BACKEND}/admin/withdrawal-status`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },

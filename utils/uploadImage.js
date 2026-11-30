@@ -1,5 +1,6 @@
 // Shared logo/photo upload -> apna server -> Cloudflare R2.
 // kind: "agency" | "family"  (server: POST /upload-logo?kind=...)
+import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import * as FileSystem from "expo-file-system/legacy";
 import { API_BASE } from "./api";
 import { getDeviceId } from "./deviceId";
@@ -11,7 +12,7 @@ export async function uploadImage(uri, kind = "agency") {
   const { auth } = require("../app/firebaseConfig");
   const user = auth.currentUser;
   if (!user) throw new Error("Please log in again.");
-  const token = await user.getIdToken();
+  const token = await fbIdToken(user);
   const deviceId = await getDeviceId();
 
   const lower = String(uri).toLowerCase().split("?")[0];

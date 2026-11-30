@@ -29,6 +29,7 @@ import { useRouter } from "../utils/safeRouter";
 import UserTick from "../components/UserTick";
 import { AvatarFrame } from "../components/FramedAvatar";
 import { fixCdn } from "../utils/videoSource";
+import { seedProfile } from "../utils/profilePrefetch";
 
 // =====================================================================
 // ANGELS / STARS screen (Tiki jaisa)
@@ -140,6 +141,8 @@ export default function TopGifters() {
   const isMe = !!authUid && targetUid === authUid;
 
   const [lists, setLists] = useState({ gifters: [], receivers: [] });
+  const listsRef = useRef(lists);
+  listsRef.current = lists;
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [myStars, setMyStars] = useState(null);
@@ -242,8 +245,14 @@ export default function TopGifters() {
 
   const openProfile = useCallback((uid) => {
     if (!uid) return;
+    // INSTANT: naam / photo pehle se hain -> profile pehle frame me hi dikhe
+    try {
+      const L = listsRef.current;
+      const x = L.gifters.find((g) => g.uid === uid) || L.receivers.find((g) => g.uid === uid);
+      if (x) seedProfile(uid, { name: x.name, username: x.username, profileImg: x.profileImg });
+    } catch (e) {}
     router.push({ pathname: "/userProfile", params: { userId: uid } });
-  }, [router]);
+  }, [router]); // stable: rows dobara render nahi hoti
 
   const renderItem = useCallback(
     ({ item, index }) => <StarRow item={item} rank={index + 1} onOpen={openProfile} />,

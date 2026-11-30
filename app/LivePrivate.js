@@ -1,3 +1,4 @@
+import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import { withDeferredMount } from '../components/DeferredScreen';
 import TCoin from '../components/TCoin';
 import LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
@@ -4003,7 +4004,7 @@ const initAgora = async (userRole) => {
       const firebaseUser = auth?.currentUser;
       if (!firebaseUser) throw new Error("Firebase user not available");
             // no forced refresh: getIdToken() already refreshes when expired and saves a network round-trip
-      const firebaseIdToken = await firebaseUser.getIdToken();
+      const firebaseIdToken = await fbIdToken(firebaseUser);
       if (!firebaseIdToken) throw new Error("Firebase ID token missing");
 
       // Token fetch: 20s timeout + 3 tries (Render free server cold-start me

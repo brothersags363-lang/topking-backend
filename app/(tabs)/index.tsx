@@ -409,6 +409,9 @@ const clearCommentInput = () => {
   commentInputRef.current?.clear?.();
 };
 const [comments, setComments] = useState([]);
+// INSTANT COMMENT: apna comment send dabate hi list me (server ka intezaar nahi).
+// id -> comment; server wala aa jaye to yahan se hat jata hai.
+const pendingCommentsRef = useRef(new Map());
 const [commentsLoading, setCommentsLoading] = useState(false);
 const replyUnsubscribers = useRef(new Map());
 const [replyingTo, setReplyingTo] = useState(null);
@@ -1588,10 +1591,16 @@ useEffect(() => {
 
       const fresh = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
 
+      // INSTANT COMMENT: server list me aa gaya to pending se hatao; jo abhi nahi aaya wo upar dikhta rahe
+      const pend = pendingCommentsRef.current;
+      fresh.forEach((c) => pend.delete(c.id));
+      const stillPending = [];
+      pend.forEach((c) => { if (c._videoId === videoId) stillPending.push(c); });
+
       // Jo comment badla nahi uska purana object rakho -> memo row re-render nahi hoti
       setComments((prev) => {
         const old = new Map(prev.map((c) => [c.id, c]));
-        return fresh.map((n) => {
+        return stillPending.concat(fresh.map((n) => {
           const o = old.get(n.id);
           return o &&
             o.text === n.text &&
@@ -1603,7 +1612,7 @@ useEffect(() => {
             o.createdAt?.seconds === n.createdAt?.seconds
             ? o
             : n;
-        });
+        }));
       });
       setCommentsLoading(false);
 
@@ -2601,19 +2610,33 @@ const postComment = async () => {
       : video
   ));
 
+  // INSTANT COMMENT: id pehle se banao aur comment turant list me daalo
+  const commentRef = doc(collection(db, 'all_videos', videoId, 'comments'));
+  const commentFields = {
+    text,
+    // undefined Firestore nahi leta -> poora comment save nahi hota
+    username: me.name || me.username || 'User',
+    profilePic: me.photo || '',
+    userId: user.uid,
+    verified: me.verified || false,
+    verifiedColor: me.verifiedColor || "",
+    faceVerified: isFaceVerified(me),
+  };
+  const optimistic = {
+    id: commentRef.id,
+    ...commentFields,
+    createdAt: { seconds: Math.floor(Date.now() / 1000) },
+    _videoId: videoId,
+  };
+  pendingCommentsRef.current.set(commentRef.id, optimistic);
+  setComments((prev) => (prev.some((c) => c.id === commentRef.id) ? prev : [optimistic, ...prev]));
+
   try {
     // Comment + counter EK hi atomic batch me
     const batch = writeBatch(db);
-    const commentRef = doc(collection(db, 'all_videos', videoId, 'comments'));
 
     batch.set(commentRef, {
-      text,
-      username: me.name,
-      profilePic: me.photo,
-      userId: user.uid,
-      verified: me.verified || false,
-      verifiedColor: me.verifiedColor || "",
-      faceVerified: isFaceVerified(me),
+      ...commentFields,
       createdAt: serverTimestamp(),
     });
 
@@ -2624,12 +2647,16 @@ const postComment = async () => {
 
     await batch.commit();
   } catch (error) {
+    // fail: turant dikhaya comment wapas hatao
+    pendingCommentsRef.current.delete(commentRef.id);
+    setComments((prev) => prev.filter((c) => c.id !== commentRef.id));
     setVideos((prev) => prev.map((video) =>
       video.id === videoId
         ? { ...video, commentsCount: Math.max(0, (video.commentsCount || 1) - 1) }
         : video
     ));
     __DEV__ && console.log('Comment Error:', error);
+    Alert.alert('Comment not sent', 'Check your internet connection and try again.');
     return;
   }
 
@@ -2698,8 +2725,8 @@ const postReply = async () => {
 
     batch.set(replyRef, {
       text,
-      username: me.name,
-      profilePic: me.photo,
+      username: me.name || me.username || 'User',
+      profilePic: me.photo || '',
       userId: user.uid,
       verified: me.verified || false,
       verifiedColor: me.verifiedColor || "",

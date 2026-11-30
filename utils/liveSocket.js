@@ -13,6 +13,7 @@
 // Socket na lage (server so raha / net kharab) to onStatus(false) rehta hai aur app purane
 // Firestore raste par chalti hai. Judte hi onStatus(true) aur socket ka raasta shuru.
 // =====================================================================
+import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import { io } from 'socket.io-client';
 import { API_BASE } from './api';
 
@@ -45,7 +46,7 @@ export function createLiveSocket({ roomId, isHost = false, onLike, onViewers, on
       auth: (cb) => {
         const u = auth && auth.currentUser;
         if (!u) return cb({});
-        u.getIdToken().then((t) => cb({ token: t })).catch(() => cb({}));
+        fbIdToken(u).then((t) => cb({ token: t })).catch(() => cb({}));
       },
     });
 

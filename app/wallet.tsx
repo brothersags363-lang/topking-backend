@@ -1,3 +1,4 @@
+import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import React, { useState, useEffect, useRef } from 'react';
 // @ts-ignore (JS file)
 import { peekScreenCache, readScreenCache, writeScreenCache } from '../utils/screenCache';
@@ -308,7 +309,7 @@ const verifyAndFinish = async (purchase, silent) => {
   }
   handledTokens.current.add(token);
   try {
-    const idToken = await auth.currentUser?.getIdToken();
+    const idToken = await (auth.currentUser ? fbIdToken(auth.currentUser) : undefined);
     if (!idToken) throw new Error("NO_LOGIN");
     const res = await fetch(`${BACKEND}/play/verify`, {
       method: "POST",
@@ -414,7 +415,7 @@ const submitRecharge = async () => {
   try {
     setSubmittingPay(true);
 
-    const token = await auth.currentUser?.getIdToken();
+    const token = await (auth.currentUser ? fbIdToken(auth.currentUser) : undefined);
 
     if (!token) {
       alert("Please login again");
@@ -548,7 +549,7 @@ setSubmittingWithdraw(true);
 const uid = auth.currentUser?.uid;
 if (!uid) { alert("Please login again"); return; }
 
-const token = await auth.currentUser?.getIdToken();
+const token = await (auth.currentUser ? fbIdToken(auth.currentUser) : undefined);
 
 const res = await fetch(`${BACKEND}/withdraw/request`, {
   method: "POST",
@@ -723,7 +724,7 @@ const sendGift = async () => {
     setSendingGift(true);
 
     // Gift SERVER par hota hai (level sirf recharge/admin wale stars kharch hone par badhta hai)
-    const token = await auth.currentUser?.getIdToken();
+    const token = await (auth.currentUser ? fbIdToken(auth.currentUser) : undefined);
     if (!token) {
       alert("Please login again");
       return;

@@ -11,6 +11,7 @@
 // SMOOTH: memo rows, fixed row height (getItemLayout), ek hi audio
 // player (naya gaana = purana release), progress bar UI thread par.
 // =====================================================================
+import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import useBackStep from "../utils/useBackStep";
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -347,7 +348,7 @@ export default function MusicSelect() {
       if (item.local) {
         const user = auth.currentUser;
         if (!user) throw new Error("Please log in first");
-        const token = await user.getIdToken();
+        const token = await fbIdToken(user);
         audioUrl = await uploadLocalAudio(item.audioUrl, item.mimeType, token);
       } else {
         setRecentIds((prev) => {

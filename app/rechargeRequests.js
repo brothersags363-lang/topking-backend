@@ -1,3 +1,4 @@
+import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import React, { useEffect, useState } from "react";
 import {
   View,
@@ -22,7 +23,7 @@ const statusColor = (s) =>
   s === "Approved" ? "#00ff66" : s === "Rejected" ? "#ff3b30" : "#FFD700";
 
 async function callAdmin(path, body) {
-  const token = await auth.currentUser?.getIdToken();
+  const token = await (auth.currentUser ? fbIdToken(auth.currentUser) : undefined);
   const res = await fetchT(`${BACKEND}${path}`, {
     method: "POST",
     headers: {

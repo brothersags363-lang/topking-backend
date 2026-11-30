@@ -14,7 +14,7 @@
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { usePathname } from 'expo-router';
-import { disableNetwork, enableNetwork } from '@react-native-firebase/firestore';
+import { enableNetwork } from '@react-native-firebase/firestore';
 import { db } from '../app/firebaseConfig';
 // @ts-ignore (JS file)
 import { useLive } from '../context/LiveContext';
@@ -45,9 +45,10 @@ export default function ResumeReconnect() {
       const p = String(pathRef.current || '').toLowerCase();
       if (liveRef.current || LIVE_PATHS.some((x) => p.startsWith(x))) return;
       busy = true;
-      disableNetwork(db)
-        .catch(() => {})
-        .then(() => enableNetwork(db))
+      // NATIVE FIX: pehle disableNetwork -> enableNetwork hota tha (web SDK ke liye zaroori tha).
+      // Native Firebase khud dobara judta hai; aur beech me reload/fail ho jaye to net BAND hi
+      // reh jata tha -> har jagah "firestore/unavailable". Ab sirf pakka karo ki net ON hai.
+      enableNetwork(db)
         .catch(() => {})
         .finally(() => { busy = false; });
     });

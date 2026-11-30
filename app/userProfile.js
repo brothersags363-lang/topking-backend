@@ -773,20 +773,23 @@ export default function UserProfile() {
     try {
       // SPEED: pehle 9 thumbnail (screen bhar), phir scroll par 12-12
       pagerRef.current = createVideoPager(userId, 12, 9);
-      const [list, totals] = await Promise.all([
-        pagerRef.current.first(),
-        fetchUserVideoTotals(userId, { force: true }),
-      ]);
-      let likesCount = 0;
-      if (totals && totals.likes != null) likesCount = totals.likes;
-      else list.forEach((data) => { likesCount += Number(data.likes || 0); });
-      // Videos tab ka count = asli kul videos (100 dale to 100, 1000 dale to 1000)
-      if (totals && totals.count != null) setVideoTotal(totals.count);
+      // INSTANT GRID: pehle grid videos aate hi dikhao. Kul ginti + likes ka total (server
+      // aggregate, bahut videos par kai second) PEECHE se aata hai -- pehle dono ka wait hota tha.
+      const totalsP = fetchUserVideoTotals(userId, { force: true }).catch(() => null);
+      const list = await pagerRef.current.first();
 
       sortNewest(list); // newest video first
 
       liveDataRef.current.videos = true;
       setVideos(list);
+      setVideosFetched(true);
+
+      const totals = await totalsP;
+      let likesCount = 0;
+      if (totals && totals.likes != null) likesCount = totals.likes;
+      else list.forEach((data) => { likesCount += Number(data.likes || 0); });
+      // Videos tab ka count = asli kul videos (100 dale to 100, 1000 dale to 1000)
+      if (totals && totals.count != null) setVideoTotal(totals.count);
       setTotalLikes(likesCount);
     } catch (error) {
       if (__DEV__) console.log("FETCH VIDEOS ERROR =", error);

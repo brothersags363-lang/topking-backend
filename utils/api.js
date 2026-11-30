@@ -1,5 +1,6 @@
 // Server (money.js) ko login-token ke saath call karne ka helper.
 // Paise wale kaam (gift, recharge, withdraw, reward) sirf yahi se hote hain.
+import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import { Platform } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import { getDeviceId, getDeviceIdKind, emitDeviceBanned } from "./deviceId";
@@ -30,7 +31,7 @@ export async function callApi(path, body = {}) {
   const user = auth.currentUser;
   if (!user) throw new Error("Please login first");
 
-  const token = await user.getIdToken();
+  const token = await fbIdToken(user);
   const deviceId = await getDeviceId();
 
   const res = await fetchT(API_BASE + path, {
@@ -105,7 +106,7 @@ export async function uploadDpToR2(fileUri) {
     throw e;
   }
 
-  const token = await user.getIdToken();
+  const token = await fbIdToken(user);
   const deviceId = await getDeviceId();
 
   const lower = String(fileUri).toLowerCase().split("?")[0];

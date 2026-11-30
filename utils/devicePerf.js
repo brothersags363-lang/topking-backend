@@ -60,16 +60,17 @@ const CFG = {
     next: true,
     ahead: 1,
     listWindow: 3,
-    buffers: { active: mk(24, 18, 1.5), near: mk(8, 8), preload: mk(3, 3) },
+    buffers: { active: mk(24, 18, 1), near: mk(8, 8), preload: mk(3, 3) },
   },
   // Naya / tez phone: current + agle 2 videos ready.
   // HEAT FIX: pehle ahead 2 (3-4 decoder ek saath = phone garam). Ab 1; uske aage ki
   // videos WiFi par poori phone me download hoti hain (decoder nahi) -> phir bhi turant chalti hain.
+  // FAST SCROLL: tez phone + WiFi par agle 2 video ready (mobile data par 'high' khud 'mid' ban jata hai).
   high: {
     next: true,
-    ahead: 1,
+    ahead: 2,
     listWindow: 3,
-    buffers: { active: mk(32, 24, 1.5), near: mk(10, 10), preload: mk(4, 4) },
+    buffers: { active: mk(32, 24, 1), near: mk(10, 10), preload: mk(4, 4) },
   },
 };
 

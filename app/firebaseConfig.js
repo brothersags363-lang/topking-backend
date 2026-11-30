@@ -9,7 +9,7 @@
 import { getAuth } from '@react-native-firebase/auth';
 import { getFirestore } from '@react-native-firebase/firestore';
 import { getStorage } from '@react-native-firebase/storage';
-import { doc, setDoc } from '@react-native-firebase/firestore';
+import { doc, setDoc, enableNetwork } from '@react-native-firebase/firestore';
 
 import { getApp as getNativeApp } from '@react-native-firebase/app';
 import {
@@ -34,6 +34,8 @@ export const auth = getAuth();
 
 // Firestore: native. Offline cache (phone me data) Android par default ON hai.
 export const db = getFirestore();
+// Kabhi pehle net band reh gaya ho (purana disable/enable, reload) to app khulte hi ON
+enableNetwork(db).catch(() => {});
 
 export const storage = getStorage();
 

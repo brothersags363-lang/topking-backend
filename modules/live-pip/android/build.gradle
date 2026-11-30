@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.livepip'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.livepip"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+    consumerProguardFiles 'proguard-rules.pro'
+  }
+}
+
+dependencies {
+  implementation "androidx.activity:activity:1.8.2"
+  implementation "androidx.core:core:1.13.1"
+  implementation "androidx.lifecycle:lifecycle-common:2.6.2"
+}

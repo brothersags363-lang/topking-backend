@@ -1,3 +1,4 @@
+import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import React, { useState, useEffect, useRef, useMemo, memo } from 'react';
 import {
   View,
@@ -448,7 +449,7 @@ useEffect(() => {
     if (blockIfProfane(caption) || blockIfProfane(subtitleText)) return;
 
     try {
-      const token = await auth.currentUser.getIdToken();
+      const token = await fbIdToken(auth.currentUser);
 
       // Background upload shuru karo — yahan jaan-boojh kar `await`
       // nahi kiya, taaki neeche wali line turant chal jaye.

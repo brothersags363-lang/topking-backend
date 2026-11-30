@@ -1,0 +1,7 @@
+{
+  "name": "live-pip",
+  "version": "1.0.0",
+  "description": "TopKing: live ka chhota window (Android Picture-in-Picture)",
+  "main": "index.js",
+  "private": true
+}

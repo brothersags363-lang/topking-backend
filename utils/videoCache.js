@@ -24,6 +24,7 @@ let pending = [];       // [{ id, uri }]
 let activeDl = null;    // DownloadResumable
 let activeCancel = null; // () => void   (race ko turant khatam karta hai)
 let activeRatio = 0;    // 0..1 kitni utar chuki
+let activeId = null;    // kis video ki download chal rahi hai
 let running = false;
 let dirReady = false;
 let sinceClean = 0;
@@ -114,13 +115,14 @@ async function downloadOne({ id, uri }) {
     activeCancel = () => resolve(null);
   });
   activeDl = dl;
+  activeId = id;
   const t0 = Date.now();
   let r = null;
   try {
     // race: cancel hote hi pump() aage badh jaye (promise atak kar pump ko na roke)
     r = await Promise.race([dl.downloadAsync().catch(() => null), cancelP]);
   } finally {
-    if (activeDl === dl) { activeDl = null; activeCancel = null; }
+    if (activeDl === dl) { activeDl = null; activeCancel = null; activeId = null; }
   }
   if (!r || r.status !== 200) {
     await FileSystem.deleteAsync(part, { idempotent: true });
@@ -158,7 +160,17 @@ async function pump() {
 // jobs = [{ id, uri }] — purani pending list badal jaati hai
 export function downloadAhead(jobs) {
   try {
-    pending = (jobs || []).filter((j) => j && j.id && j.uri && !done.has(j.id));
+    // FAST SCROLL FIX: chalti download agar abhi bhi aage aane wali video ki hai to CHALNE do
+    // (pehle har swipe par cancel hoti thi -> tez scroll me koi video kabhi poori nahi utarti thi).
+    const wanted = new Set((jobs || []).map((j) => j && j.id));
+    if (activeDl && activeId && !wanted.has(activeId) && activeRatio < 0.7) {
+      const dl = activeDl;
+      const cancel = activeCancel;
+      activeDl = null; activeCancel = null; activeId = null;
+      try { dl.pauseAsync().catch(() => {}); } catch (e) {}
+      if (cancel) cancel();
+    }
+    pending = (jobs || []).filter((j) => j && j.id && j.uri && !done.has(j.id) && j.id !== activeId);
     if (pending.length) pump();
   } catch (e) {}
 }

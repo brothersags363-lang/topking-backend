@@ -21,7 +21,8 @@ import NET from './netQuality';
 
 // Active + agle (mounted) video ko pehle net milna chahiye -> background kaam 2.5 sec baad shuru.
 // (Pehle 1.5 sec tha: bada download active video ke buffer se ladta tha = atakna.)
-const START_DELAY_MS = 2500;
+// FAST SCROLL FIX: 2.5 sec bahut der thi (tez scroll me kabhi shuru hi nahi hota tha).
+const START_DELAY_MS = 700;
 const THUMBS_AHEAD = 10;
 const MAX_REMEMBER = 200;
 
@@ -40,9 +41,9 @@ function cancelAll() {
   runId++;
   if (timer) { clearTimeout(timer); timer = null; }
   if (ctrl) { try { ctrl.abort(); } catch (e) {} ctrl = null; }
-  // SWIPE par chalti background download bhi roko -> naye active video ko poora net mile.
-  // (Pehle ye chalti rehti thi aur naye video ke saath bandwidth ke liye ladti thi.)
-  try { stopDownloadAhead(); } catch (e) {}
+  // FAST SCROLL FIX: swipe par chalti download NAHI rokte. Agli list aane par videoCache khud
+  // tay karta hai: wo video abhi bhi aage hai to chalne do, warna roko.
+  // (Screen chhodne par stopWarmAhead() sab rok deta hai.)
 }
 
 async function warmOne(uri, bytes, signal) {

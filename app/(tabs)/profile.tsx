@@ -1003,7 +1003,9 @@ export default function ProfileScreen() {
         style={styles.videoList}
         contentContainerStyle={{ paddingBottom: 100, paddingHorizontal: 1 }}
         showsVerticalScrollIndicator={false}
-        removeClippedSubviews
+        // FIX (Angels / Family gayab): Android par ye ON ho to header baad me bada hone par
+        // (Angels/Family thodi der baad aate hain) naya hissa draw nahi hota tha -> refresh par hi dikhta tha.
+        removeClippedSubviews={false}
         initialNumToRender={9}
         maxToRenderPerBatch={12}
         windowSize={7}
