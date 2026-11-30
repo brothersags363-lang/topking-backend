@@ -3763,6 +3763,13 @@ try {
   console.error("faststartVideo load error:", e && e.message);
 }
 
+// APNA HLS (R2 par tukde, 360p-1080p) — alag file: hlsVideo.js
+try {
+  require("./hlsVideo")({ app, db, admin, r2, ffmpegPath, verifyUser, limiter: uploadLimiter });
+} catch (e) {
+  console.error("hlsVideo load error:", e && e.message);
+}
+
 // Multi-quality HLS (Cloudflare Stream) — alag file: streamHls.js
 // CF_ACCOUNT_ID + CF_STREAM_TOKEN set na ho to ye chup-chap band rehta hai.
 try {

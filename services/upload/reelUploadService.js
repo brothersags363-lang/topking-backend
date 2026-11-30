@@ -551,7 +551,10 @@ export async function startReelUpload(payload) {
       // MULTI-QUALITY (HLS): server se kaho Cloudflare Stream me bhi daal de.
       // Fail / band ho to koi dikkat nahi: video R2 ke mp4 se chalti rahegi.
       let streamUid = "";
-      try {
+      // BUDGET: Cloudflare Stream BAND (har view ka bill banta tha). HD + 480p + 360p
+      // ab R2 par free chalte hain. Wapas chalu karna ho to USE_STREAM = true.
+      const USE_STREAM = false;
+      if (USE_STREAM) try {
         const ing = await axios.post(
           `${API}/stream/ingest`,
           { videoUrl: uploadedVideo },
@@ -609,7 +612,18 @@ export async function startReelUpload(payload) {
         hashtags: usedHashtags.map((tag) => `#${tag}`),
       };
 
-      await addDoc(collection(db, "all_videos"), videoData);
+      const newVideoRef = await addDoc(collection(db, "all_videos"), videoData);
+
+      // APNA HLS: server se kaho is video ke tukde (360p-1080p) bana de. Tab tak video
+      // apni profile me dikhta hai, For You me ~5-10 min baad (kaam poora hote hi).
+      // Fail ho to kuch nahi: video normal mp4 se turant chalta hai.
+      axios
+        .post(
+          `${API}/hls/queue`,
+          { videoId: newVideoRef.id },
+          { headers: { Authorization: `Bearer ${token}` }, timeout: 15 * 1000 }
+        )
+        .catch((e) => console.log("hls queue skip:", e?.response?.status || e?.message));
 
       // Hashtag count + original-audio song ek saath likho (post already save ho chuki hai,
       // inme se kuch fail ho to bhi upload ko fail nahi dikhana)

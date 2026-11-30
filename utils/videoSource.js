@@ -32,7 +32,7 @@ export const pickVideoUri = (item, low, peek) => {
   if (local) {
     uri = local;
   } else if (item.hlsReady === true && typeof item.hlsUrl === 'string' && item.hlsUrl) {
-    uri = item.hlsUrl;
+    uri = fixCdn(item.hlsUrl); // r2.dev (test link) -> cdn
   } else if (q <= 360 && typeof item.videoUrl360 === 'string' && item.videoUrl360) {
     uri = fixCdn(item.videoUrl360);
   } else if (q <= 480 && typeof item.videoUrl480 === 'string' && item.videoUrl480) {

@@ -828,6 +828,9 @@ const isAllowedVideo = (data) =>
   data.status !== "blocked" &&
   data.hidden !== true &&
   data.forYouRemoved !== true &&
+  // APNA HLS: naya video server par tukdon me ban raha hai -> tab tak For You me nahi
+  // (kaam poora hote hi server feedAfter: 0 kar deta hai; der ho to bhi 10 min baad khud dikhta hai)
+  !(Number(data.feedAfter) > Date.now()) &&
   !blockedRef.current.includes(data.userId);
 
 // ======================================================
