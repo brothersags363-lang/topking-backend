@@ -1333,7 +1333,11 @@ export default function UserProfile() {
               {topGifters.length > 0 && (
                 <>
                   <View style={styles.premiumDivider} />
-                  <View style={styles.premiumItem}>
+                  <TouchableOpacity
+                    style={styles.premiumItem}
+                    activeOpacity={0.8}
+                    onPress={() => router.push({ pathname: "/TopGifters", params: { userId } })}
+                  >
                     <View style={styles.memberRow}>
                       {topGifters.slice(0, ANGEL_SHOW).map((item, index) => (
                         <View
@@ -1353,7 +1357,7 @@ export default function UserProfile() {
                     </View>
                     <Text style={styles.premiumTitle}>Angels</Text>
                     <Ionicons name="chevron-forward" size={14} color="#9a9a9a" />
-                  </View>
+                  </TouchableOpacity>
                 </>
               )}
 

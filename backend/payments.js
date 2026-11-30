@@ -87,6 +87,17 @@ module.exports = function mountPayments({ app, db, admin, verifyUser, rateLimit 
             [`topGifters.${uid}.profileImg`]: me.profileImg || me.photoURL || me.photo || "",
             [`topGifters.${uid}.stars`]: FieldValue.increment(amount),
           });
+          // RISING STAR: dene wale ke profile me bhi "maine kisko kitne diye"
+          if (meSnap.exists) {
+            const o = oUserSnap.data() || {};
+            tx.update(db.collection("users").doc(uid), {
+              [`topReceivers.${ownerUid}.uid`]: ownerUid,
+              [`topReceivers.${ownerUid}.username`]: o.username || "",
+              [`topReceivers.${ownerUid}.name`]: o.name || o.username || "User",
+              [`topReceivers.${ownerUid}.profileImg`]: o.profileImg || o.photoURL || o.photo || "",
+              [`topReceivers.${ownerUid}.stars`]: FieldValue.increment(amount),
+            });
+          }
         }
 
         return { stars: balance - amount };

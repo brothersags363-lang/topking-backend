@@ -162,6 +162,21 @@ module.exports = function registerLiveGift(app, { admin, db, verifyUser }) {
           }
         });
 
+        // RISING STAR: dene wale ke profile me "maine kisko kitne diye" (ek hi write, sab receivers)
+        if (meSnap.exists) {
+          const upd = {};
+          ids.forEach((id, i) => {
+            if (!userSnaps[i].exists || id === uid) return;
+            const r = userSnaps[i].data() || {};
+            upd[`topReceivers.${id}.uid`] = id;
+            upd[`topReceivers.${id}.username`] = r.username || "";
+            upd[`topReceivers.${id}.name`] = r.name || r.username || "User";
+            upd[`topReceivers.${id}.profileImg`] = r.profileImg || r.photoURL || r.photo || "";
+            upd[`topReceivers.${id}.stars`] = FieldValue.increment(unit);
+          });
+          if (Object.keys(upd).length) tx.update(db.collection("users").doc(uid), upd);
+        }
+
         const after = balance - total;
         tx.set(reqRef, {
           uid,
