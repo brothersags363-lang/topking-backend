@@ -43,6 +43,7 @@ import { db, auth } from './firebaseConfig'; // 'auth' import kiya
 import { startReelUpload } from '@/services/upload/reelUploadService';
 import { useUploadState } from '@/services/upload/uploadManager';
 import { blockIfProfane } from '../utils/guardText';
+import CoverPicker, { CoverResult } from '../components/CoverPicker';
 import {
   saveDraft,
   deleteDraft,
@@ -285,6 +286,34 @@ useEffect(() => {
   const [saveOnDevice, setSaveOnDevice] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
 
+  // COVER PHOTO (thumbnail): null = kuch nahi chuna -> pehle jaisa default cover
+  const [cover, setCover] = useState<CoverResult | null>(null);
+  const [coverOpen, setCoverOpen] = useState(false);
+  const coverDurationSec = useMemo(() => {
+    let d = 0;
+    try { d = Number((player as any)?.duration) || 0; } catch (_) {}
+    if (!(d > 0)) {
+      d = Number(videoDuration) || 0;
+      if (d > 1000) d = d / 1000; // kahin ms me aata hai
+    }
+    return d > 0 ? d : 15;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coverOpen]);
+  const openCover = useCallback(() => {
+    if (!videoUri) return;
+    try { player.pause(); } catch (_) {}
+    setCoverOpen(true);
+  }, [videoUri, player]);
+  const closeCover = useCallback(() => {
+    setCoverOpen(false);
+    try { player.play(); } catch (_) {}
+  }, [player]);
+  const pickCover = useCallback((c: CoverResult) => {
+    setCover(c);
+    setCoverOpen(false);
+    try { player.play(); } catch (_) {}
+  }, [player]);
+
   // "Save on device" yaad rehta hai (folder ek baar chuna to hamesha ON)
   useEffect(() => {
     getSaveFolder().then((d) => setSaveOnDevice(!!d)).catch(() => {});
@@ -481,6 +510,9 @@ useEffect(() => {
         visibility,
         selectedLanguage,
         userData,
+        // COVER: chuna ho to wahi thumbnail banega, warna pehle jaisa (video se apne aap)
+        coverUri: cover?.uri || '',
+        coverTimeMs: cover ? cover.timeMs : -1,
       });
 
       // Phone me copy (original recording; effects server par lagte hain)
@@ -540,17 +572,27 @@ useEffect(() => {
 
           {/* COVER + DESCRIPTION */}
           <View style={styles.topRow}>
-            <View style={styles.videoWrapper}>
+            <TouchableOpacity style={styles.videoWrapper} activeOpacity={0.85} onPress={openCover}>
               <VideoView
                 player={player}
                 style={styles.video}
                 contentFit="cover"
                 nativeControls={false}
+                pointerEvents="none"
               />
+              {/* COVER chuna ho to video ki jagah wahi photo dikhe */}
+              {cover ? (
+                <Image source={{ uri: cover.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+              ) : null}
               <View style={styles.coverLabel}>
-                <Text style={styles.coverLabelText}>Title | Cover</Text>
+                <Text style={styles.coverLabelText}>{cover ? 'Edit cover' : 'Select cover'}</Text>
               </View>
-            </View>
+              {cover ? (
+                <TouchableOpacity style={styles.coverRemove} hitSlop={8} onPress={() => setCover(null)}>
+                  <Ionicons name="close" size={13} color="#fff" />
+                </TouchableOpacity>
+              ) : null}
+            </TouchableOpacity>
 
             <View style={styles.rightContent}>
               <TextInput
@@ -687,6 +729,16 @@ useEffect(() => {
             )}
           </TouchableOpacity>
         </View>
+
+        {/* COVER PICKER (YouTube / Instagram jaisa) */}
+        <CoverPicker
+          visible={coverOpen}
+          videoUri={videoUri || ''}
+          durationSec={coverDurationSec}
+          initial={cover}
+          onClose={closeCover}
+          onDone={pickCover}
+        />
 
         {/* HASHTAG MODAL */}
         <Modal
@@ -825,6 +877,10 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center',
   },
   coverLabelText: { color: '#fff', fontSize: 11 },
+  coverRemove: {
+    position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: 10,
+    backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center',
+  },
   rightContent: { flex: 1, marginLeft: 10, justifyContent: 'space-between' },
   captionInput: { color: '#fff', fontSize: 13, minHeight: 84, textAlignVertical: 'top', padding: 0 },
   tagBtnRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },

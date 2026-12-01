@@ -273,7 +273,43 @@ async function makeThumbnail(fileUri) {
   }
 }
 
-async function uploadDirectToR2(videoUri, token, durationSec) {
+// COVER PHOTO: user ne jo cover chuna (video ka koi frame ya gallery photo) - local file chahiye
+async function ensureImageFileUri(uri) {
+  const u = String(uri || "");
+  if (!u) return "";
+  if (u.startsWith("file://")) return u;
+  if (u.startsWith("/")) return "file://" + u;
+  const dest = `${FileSystem.cacheDirectory}cover-${Date.now()}.jpg`;
+  await FileSystem.copyAsync({ from: u, to: dest });
+  return dest;
+}
+
+// /merge ya /upload-video wale raste par server apna thumbnail banata hai. User ne cover chuna ho to
+// /upload-url se ek thumbnail upload-link lekar wahi photo R2 par daal dete hain aur uska URL lagate hain.
+async function uploadCustomCover(coverUri, token) {
+  try {
+    const file = await ensureImageFileUri(coverUri);
+    if (!file) return "";
+    const res = await postWithRetry(
+      `${API}/upload-url`,
+      {},
+      {
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        timeout: 60 * 1000,
+      },
+      { label: "cover url (/upload-url)", maxRetries: 1 }
+    );
+    const urls = res?.data;
+    if (!urls?.success || !urls.thumbnailUploadUrl || !urls.thumbnailUrl) return "";
+    await putFileWithRetry(urls.thumbnailUploadUrl, file, "image/jpeg", null, 3);
+    return urls.thumbnailUrl;
+  } catch (e) {
+    console.log("custom cover upload failed:", e?.message);
+    return "";
+  }
+}
+
+async function uploadDirectToR2(videoUri, token, durationSec, coverUri) {
   // Upload-url, file-ready aur thumbnail teeno ek saath (pehle ek-ek karke hote the)
   const [urlRes, fileUri] = await Promise.all([
     postWithRetry(
@@ -297,7 +333,12 @@ async function uploadDirectToR2(videoUri, token, durationSec) {
 
   // Thumbnail (chhota) video ke saath parallel upload hota hai -> extra wait nahi
   const thumbTask = (async () => {
-    const thumbUri = await makeThumbnail(fileUri);
+    // COVER: user ka chuna hua cover ho to wahi, warna pehle jaisa video ke 1 sec ka frame
+    let thumbUri = null;
+    if (coverUri) {
+      try { thumbUri = await ensureImageFileUri(coverUri); } catch (e) { thumbUri = null; }
+    }
+    if (!thumbUri) thumbUri = await makeThumbnail(fileUri);
     if (!thumbUri || !urls.thumbnailUploadUrl) return "";
     try {
       await putFileWithRetry(urls.thumbnailUploadUrl, thumbUri, "image/jpeg", null, 3);
@@ -387,6 +428,7 @@ export async function startReelUpload(payload) {
     visibility,
     selectedLanguage,
     userData,
+    coverUri = "",
   } = payload;
 
   setUploadState({ uploading: true, progress: 0, error: null, justCompleted: false });
@@ -407,6 +449,10 @@ export async function startReelUpload(payload) {
     const hasFx = fxString !== "";
 
     const needsProcessing = hasMusic || hasVoice || hasSubtitle || hasEffect || hasFx;
+
+    // COVER: /merge wale raste par custom cover video processing ke saath-saath upload ho jata hai
+    const hasCover = typeof coverUri === "string" && coverUri.trim() !== "";
+    const coverTask = hasCover && needsProcessing ? uploadCustomCover(coverUri, token) : null;
 
     if (needsProcessing) {
       setUploadState({ progress: 5 });
@@ -481,7 +527,7 @@ export async function startReelUpload(payload) {
       // /upload-url nahi hai ya fail ho jaye to purana /upload-video.
       let direct = null;
       try {
-        direct = await uploadDirectToR2(finalVideo, token, durationSec);
+        direct = await uploadDirectToR2(finalVideo, token, durationSec, hasCover ? coverUri : "");
       } catch (e) {
         console.log("Direct upload failed, purane route par fallback:", e?.message);
       }
@@ -523,7 +569,18 @@ export async function startReelUpload(payload) {
 
       uploadedVideo = response.data.videoUrl;
       thumbnailUrl = response.data.thumbnailUrl || "";
+      // purane raste par bhi user ka cover
+      if (hasCover) {
+        const c = await uploadCustomCover(coverUri, token);
+        if (c) thumbnailUrl = c;
       }
+      }
+    }
+
+    // /merge raste ka custom cover (fail ho to server wala thumbnail hi rahega)
+    if (coverTask) {
+      const c = await coverTask;
+      if (c) thumbnailUrl = c;
     }
 
     setUploadState({ progress: 100 });
