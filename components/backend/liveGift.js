@@ -17,25 +17,36 @@
 
 const { readLevelStars, spendFields } = require("./levelStars");
 
+// GIFT FIX: pehle yahan `ring` (Diamond Ring) aur `bike` (Golden Bike) the hi nahi -> server
+// "Invalid gift" (400) bolta tha aur app me gift lagta hi nahi tha. Camera / Sports Car ki price bhi
+// app (assets/giftsData.js) se alag thi. Ab sab bilkul giftsData.js jaisa.
 const GIFT_PRICES = {
   star: 3,
   Rose: 10,
   lovehearts: 50,
-  camera: 999,
+  camera: 3999,
   mic: 499,
+  ring: 99,
+  bike: 259,
   topkingstar: 2999,
-  car3d: 1299,
+  car3d: 2399,
   king3d: 3999,
   trophy3d: 15999,
-  // naye gifts (assets/giftsData.js ke saath same)
-  ring: 999,
-  bike: 1999,
 };
 
 const MAX_TAPS = 999;
 const MAX_RECEIVERS = 12; // room me max 12 seat (khud ko chhod kar 11 receivers) - "All" gift ke liye
 const MAX_TOTAL = 2000000;
-const PER_USER_PER_MIN = 90;
+const PER_USER_PER_MIN = 200; // fast combo tap (har 400ms ek batch) par 429 na aaye
+
+// Is ghante ka bucket +unit, aur 24-71 ghante purane bucket delete (map chhota rahe)
+function hourlyBucket(FieldValue, unit) {
+  const key = (ms) => new Date(ms).toISOString().slice(0, 13).replace(/[-T]/g, "");
+  const now = Date.now();
+  const out = { [key(now)]: FieldValue.increment(unit) };
+  for (let h = 24; h < 72; h++) out[key(now - h * 3600000)] = FieldValue.delete();
+  return out;
+}
 
 module.exports = function registerLiveGift(app, { admin, db, verifyUser }) {
   const FieldValue = admin.firestore.FieldValue;
@@ -127,10 +138,24 @@ module.exports = function registerLiveGift(app, { admin, db, verifyUser }) {
             {
               earnings: FieldValue.increment(unit),
               receivedStars: FieldValue.increment(unit),
+              // PK list me "24 ghante me mile stars": ghante ka bucket (UTC "YYYYMMDDHH")
+              recvHourly: hourlyBucket(FieldValue, unit),
               updatedAt: FieldValue.serverTimestamp(),
             },
             { merge: true }
           );
+          // Wallet History: "Gift Income - Received gifts from X" (har receiver ke liye ek line)
+          tx.set(db.collection("wallets").doc(id).collection("giftHistory").doc(), {
+            type: "received",
+            source: "live",
+            fromUserId: uid,
+            fromName: me.username || me.name || "User",
+            stars: unit,
+            giftId: String(giftId || ""),
+            taps,
+            roomId: String(roomId || ""),
+            createdAt: FieldValue.serverTimestamp(),
+          });
           if (userSnaps[i].exists) {
             tx.update(receiverUserRefs[i], {
               [`topGifters.${uid}.uid`]: uid,
@@ -141,6 +166,21 @@ module.exports = function registerLiveGift(app, { admin, db, verifyUser }) {
             });
           }
         });
+
+        // RISING STAR: dene wale ke profile me "maine kisko kitne diye" (ek hi write, sab receivers)
+        if (meSnap.exists) {
+          const upd = {};
+          ids.forEach((id, i) => {
+            if (!userSnaps[i].exists || id === uid) return;
+            const r = userSnaps[i].data() || {};
+            upd[`topReceivers.${id}.uid`] = id;
+            upd[`topReceivers.${id}.username`] = r.username || "";
+            upd[`topReceivers.${id}.name`] = r.name || r.username || "User";
+            upd[`topReceivers.${id}.profileImg`] = r.profileImg || r.photoURL || r.photo || "";
+            upd[`topReceivers.${id}.stars`] = FieldValue.increment(unit);
+          });
+          if (Object.keys(upd).length) tx.update(db.collection("users").doc(uid), upd);
+        }
 
         const after = balance - total;
         tx.set(reqRef, {

@@ -17,14 +17,19 @@
 
 const { readLevelStars, spendFields } = require("./levelStars");
 
+// GIFT FIX: pehle yahan `ring` (Diamond Ring) aur `bike` (Golden Bike) the hi nahi -> server
+// "Invalid gift" (400) bolta tha aur app me gift lagta hi nahi tha. Camera / Sports Car ki price bhi
+// app (assets/giftsData.js) se alag thi. Ab sab bilkul giftsData.js jaisa.
 const GIFT_PRICES = {
   star: 3,
   Rose: 10,
   lovehearts: 50,
-  camera: 999,
+  camera: 3999,
   mic: 499,
+  ring: 99,
+  bike: 259,
   topkingstar: 2999,
-  car3d: 1299,
+  car3d: 2399,
   king3d: 3999,
   trophy3d: 15999,
 };
@@ -32,7 +37,7 @@ const GIFT_PRICES = {
 const MAX_TAPS = 999;
 const MAX_RECEIVERS = 12; // room me max 12 seat (khud ko chhod kar 11 receivers) - "All" gift ke liye
 const MAX_TOTAL = 2000000;
-const PER_USER_PER_MIN = 90;
+const PER_USER_PER_MIN = 200; // fast combo tap (har 400ms ek batch) par 429 na aaye
 
 // Is ghante ka bucket +unit, aur 24-71 ghante purane bucket delete (map chhota rahe)
 function hourlyBucket(FieldValue, unit) {
