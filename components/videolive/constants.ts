@@ -229,7 +229,7 @@ export const GIFT_GOLD = "#F5C451";
 // Normal (non-PK) mode me gift animation kitna UPAR ho (px). Zyada upar chahiye to number badhao.
 export const GIFT_NORMAL_UP = 120;
 // Gift Firestore writes ke beech minimum gap (ms). Chhota = zyada fast, par zyada writes.
-export const GIFT_WRITE_GAP = 500;
+export const GIFT_WRITE_GAP = 400; // INSTANT STAR: lagatar tap me max har 400ms ek write
 
 // ---- Compact gift sheet pieces (same look as LiveRoom.js) ----
 export const GIFTS_PER_PAGE = 8; // 4 columns x 2 rows

@@ -1,40 +1,23 @@
 // components/TCoin.js
-// Live (video live + live room) me gift ki currency ka icon: gol peela "T" coin.
-// Pehle yahan Ionicons "star" / ⭐ tha. Size badlo to coin + "T" dono saath badhte hain.
+// Live (video live + live room) me gift ki currency ka icon.
+// STAR FIX: pehle yahan gol peela "T" coin tha. Ab app ka asli STAR logo (assets/star-logo.webp)
+// dikhta hai - seat ke neeche, viewers online list, top bar, gift sheet - sab jagah ek jaisa star.
+// Naam TCoin hi rakha hai taaki saare purane imports bina badle chalte rahein.
 import React, { memo } from 'react';
-import { View, Text } from 'react-native';
+import { Image } from 'react-native';
+
+const STAR = require('../assets/star-logo.webp');
 
 const TCoin = memo(function TCoin({ size = 12, style }) {
+  // star logo me thoda khaali kinara hai, isliye coin se ~25% bada rakhte hain taaki same dikhe
+  const s = Math.round(size * 1.25);
   return (
-    <View
-      style={[
-        {
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: '#FFC107',
-          borderWidth: Math.max(1, size * 0.08),
-          borderColor: '#E09A00',
-          alignItems: 'center',
-          justifyContent: 'center',
-        },
-        style,
-      ]}
-    >
-      <Text
-        allowFontScaling={false}
-        style={{
-          color: '#7A4A00',
-          fontSize: Math.max(6, size * 0.62),
-          lineHeight: Math.max(7, size * 0.8),
-          fontWeight: '900',
-          includeFontPadding: false,
-          textAlign: 'center',
-        }}
-      >
-        T
-      </Text>
-    </View>
+    <Image
+      source={STAR}
+      style={[{ width: s, height: s }, style]}
+      resizeMode="contain"
+      fadeDuration={0}
+    />
   );
 });
 

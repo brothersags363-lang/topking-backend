@@ -364,9 +364,7 @@ export function ProfileCardModal({ canModerate, currentUid, goUserProfile, hostI
       {/* ================= USER PROFILE CARD (Tiki jaisa: blur background + neeche card) ================= */}
       <Modal transparent visible={!!profileCard} animationType="fade" statusBarTranslucent onRequestClose={() => setProfileCard(null)}>
         <View style={pc.screen}>
-          {/* Upar: user ki photo blur (tap = band) */}
-          <ExpoImage source={{ uri: profileCard?.img || STABLE_AVATAR }} style={StyleSheet.absoluteFill} blurRadius={40} contentFit="cover" />
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(15,35,55,0.35)" }]} />
+          {/* BLUR FIX: upar ka hissa transparent - peeche ka live video / seats saaf dikhte rahenge. Tap = band. */}
           <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPressIn={() => setProfileCard(null)} />
           <TouchableOpacity style={[pc.close, { top: (insets?.top || 24) + 16 }]} hitSlop={12} onPress={() => setProfileCard(null)}>
             <Ionicons name="close" size={30} color="#fff" />
@@ -947,7 +945,7 @@ export function FilterModal({ applyFilter, filterId, filterModalVisible, insets,
 // ===== User popup styles (screenshot jaisa) =====
 const PC_AVA = 104;
 const pc = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#22303c" },
+  screen: { flex: 1, backgroundColor: "transparent" },
   close: { position: "absolute", right: 20, zIndex: 5 },
   liveCenter: { position: "absolute", top: "38%", left: 0, right: 0, alignItems: "center" },
   liveTxt: { color: "#fff", fontSize: 15, marginTop: 10, fontWeight: "500" },

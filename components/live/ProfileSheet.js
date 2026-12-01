@@ -123,9 +123,9 @@ export default function ProfileSheet({
   return (
     <ModalComponent transparent visible={!!visible} animationType="fade" statusBarTranslucent hardwareAccelerated onRequestClose={onClose}>
       <View style={s.screen}>
-        {/* Upar: user ki photo blur (tap = band) */}
-        <ExpoImage source={{ uri: user.img || AVATAR }} style={StyleSheet.absoluteFill} blurRadius={40} contentFit="cover" />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(15,35,55,0.35)" }]} />
+        {/* BLUR FIX: pehle yahan user ki photo blur karke poori screen dhak di jaati thi, isliye
+            peeche ka live room dikhna band ho jata tha. Ab upar ka hissa transparent hai -
+            live room (seats, video, chat) saaf dikhta rahega. Tap = band. */}
         <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPressIn={onClose} />
         <TouchableOpacity style={[s.close, { top: (insets.top || 24) + 16 }]} hitSlop={12} onPress={onClose}>
           <Ionicons name="close" size={30} color="#fff" />
@@ -254,7 +254,7 @@ export const SheetChip = ({ label, onPress, color = "#374151", textColor = "#fff
 );
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#22303c" },
+  screen: { flex: 1, backgroundColor: "transparent" },
   close: { position: "absolute", right: 20, zIndex: 5 },
   sheet: { backgroundColor: "#1A1A1A", borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingHorizontal: 10, paddingTop: PC_AVA / 2 + 16 },
   avaWrap: {

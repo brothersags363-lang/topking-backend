@@ -196,6 +196,7 @@ const handleSendGiftRef = useRef(null);
 // taps ek batch me jama hote hain aur ~1s me ek hi baar Firestore me jaate hain.
 const giftBatchRef = useRef(null);
 const giftFlushTimerRef = useRef(null);
+const lastGiftFlushAtRef = useRef(0); // INSTANT STAR: last gift write kab gaya
 const flushGiftBatchRef = useRef(null);
 const pendingSpendRef = useRef(0);   // taps jo abhi write nahi hue
 const inflightSpendRef = useRef(0);  // write ho gaye, wallet snapshot abhi nahi aaya
@@ -481,12 +482,16 @@ const chatMessages = React.useMemo(() => {
     if (!m) continue;
     if (m.senderId && blockedIds.has(m.senderId)) continue;
     const a = m.senderId ? audienceMap[m.senderId] : null;
-    if (a && ((a.img && a.img !== m.userImg) || (a.name && a.name !== m.senderName) || (a.username && a.username !== m.username))) {
+    // DP/NAAM FIX: placeholder ("User" / default photo) se asli naam/photo overwrite nahi
+    const aImg = a && a.img && a.img !== STABLE_AVATAR ? a.img : null;
+    const aName = a && a.name && a.name !== 'User' ? a.name : null;
+    const aUser = a && a.username && a.username !== 'User' ? a.username : null;
+    if ((aImg && aImg !== m.userImg) || (aName && aName !== m.senderName) || (aUser && aUser !== m.username)) {
       out.push({
         ...m,
-        ...(a.img ? { userImg: a.img } : null),
-        ...(a.name ? { senderName: a.name } : null),
-        ...(a.username ? { username: a.username } : null),
+        ...(aImg ? { userImg: aImg } : null),
+        ...(aName ? { senderName: aName } : null),
+        ...(aUser ? { username: aUser } : null),
       });
     } else {
       out.push(m);
@@ -596,13 +601,21 @@ const resolvedSeats = useMemo(() => {
         ? { ...st, level: lvl, ...(reaction ? { reaction } : null) }
         : st;
       // LIVE PROFILE: seat par naam/photo hamesha audience doc ki taza value se
-      if (aud && ((aud.img && aud.img !== out[k].userImg) || (aud.username && aud.username !== out[k].userName) || (aud.name && aud.name !== out[k].realName))) {
+      // DP/NAAM FIX: audience doc me placeholder ("User" / default photo) ho to seat ki asli value mat mitao
+      const aImg = aud && aud.img && aud.img !== STABLE_AVATAR ? aud.img : null;
+      const aUser = aud && aud.username && aud.username !== 'User' ? aud.username : null;
+      const aName = aud && aud.name && aud.name !== 'User' ? aud.name : null;
+      if ((aImg && aImg !== out[k].userImg) || (aUser && aUser !== out[k].userName) || (aName && aName !== out[k].realName)) {
         out[k] = {
           ...out[k],
-          ...(aud.img ? { userImg: aud.img } : null),
-          ...(aud.username ? { userName: aud.username } : null),
-          ...(aud.name ? { realName: aud.name } : null),
+          ...(aImg ? { userImg: aImg } : null),
+          ...(aUser ? { userName: aUser } : null),
+          ...(aName ? { realName: aName } : null),
         };
+      }
+      // seat par khud bhi khaali naam/photo aaye to placeholder (kabhi blank na dikhe)
+      if (!out[k].userImg || !out[k].userName) {
+        out[k] = { ...out[k], userImg: out[k].userImg || STABLE_AVATAR, userName: out[k].userName || out[k].realName || 'User' };
       }
     } else {
       out[k] = st;
@@ -1856,6 +1869,21 @@ const walletData = walletSnap.exists()
 
 const currentLevel = walletData.level || 1;
 
+// DP / NAAM GAYAB FIX: pehle yahan state (currentName / currentAvatar) use hoti thi. Profile
+// listener se pehle join ho jaye to state abhi default ("User" + default photo) hoti thi aur wahi
+// audience doc + host seat me likh jaata tha -> kisi ka DP gayab, kisi ka naam "User".
+// Ab naam/photo seedha abhi padhe users doc se (taza), state sirf fallback.
+const _au = auth?.currentUser || {};
+const jName = userData.username || userData.name || _au.displayName ||
+  (currentName && currentName !== "User" ? currentName : "User");
+const jReal = userData.name || _au.displayName ||
+  (currentRealName && currentRealName !== "User" ? currentRealName : jName);
+const jImg = userData.profileImg || userData.photoURL || _au.photoURL ||
+  (currentAvatar && currentAvatar !== STABLE_AVATAR ? currentAvatar : STABLE_AVATAR);
+setCurrentName((p) => (p === jName ? p : jName));
+setCurrentRealName((p) => (p === jReal ? p : jReal));
+setCurrentAvatar((p) => (p === jImg ? p : jImg));
+
 
         if (!roomSnap.exists()) {
           router.replace('/'); // Path updated to root
@@ -1898,9 +1926,9 @@ if (
 // document, so this write no longer broadcasts to every other viewer.
 const audiencePayload = {
   uid: currentUid,
-  name: currentRealName,      // Real Name
-  username: currentName,      // Username
-  img: currentAvatar || STABLE_AVATAR,
+  name: jReal,      // Real Name
+  username: jName,      // Username
+  img: jImg || STABLE_AVATAR,
   level: currentLevel,
   verified: isVerified(userData.verified),
   verifiedColor:
@@ -1917,9 +1945,9 @@ if (data?.hostId === currentUid) {
 
  updates['seatsData.seat_1'] = {
  userId: currentUid,
- userName: currentName,
- realName: currentRealName,
- userImg: currentAvatar || STABLE_AVATAR,
+ userName: jName,
+ realName: jReal,
+ userImg: jImg || STABLE_AVATAR,
 level: hostLevel,
 
 verified: isVerified(userData.verified),
@@ -1936,8 +1964,8 @@ normTickColor(userData.verifiedColor),
 
 log("Joining Room...");
 log("UID =", currentUid);
-log("Name =", currentName);
-log("Avatar =", currentAvatar);
+log("Name =", jName);
+log("Avatar =", jImg);
 
 // Only post a fresh "X joined" chat message the FIRST time this user
 // shows up in this room's audience list. Without this check, every
@@ -1961,9 +1989,9 @@ if (isFirstJoinThisSession && data?.hostId !== currentUid) {
     addDoc(collection(db, 'rooms', roomId, 'chats'), {
         senderId: currentUid,
       type: "join",
-      senderName: currentRealName,
-      username: currentName,
-      userImg: currentAvatar || STABLE_AVATAR,
+      senderName: jReal,
+      username: jName,
+      userImg: jImg || STABLE_AVATAR,
       verified: isVerified(userData.verified),
       verifiedColor: normTickColor(userData.verifiedColor),
       level: currentLevel,
@@ -1974,9 +2002,9 @@ if (isFirstJoinThisSession && data?.hostId !== currentUid) {
   showJoinBanner({
     senderId: currentUid,
     type: "join",
-    senderName: currentRealName,
-    username: currentName,
-    userImg: currentAvatar || STABLE_AVATAR,
+    senderName: jReal,
+    username: jName,
+    userImg: jImg || STABLE_AVATAR,
     verified: isVerified(userData.verified),
     verifiedColor: normTickColor(userData.verifiedColor),
     level: currentLevel,
@@ -4000,11 +4028,16 @@ const handleSendGift = (item) => {
   batch.comboCount = comboCount;
   if (comboCount === 1) batch.chat = true; // chat line sirf combo ke pehle batch me
 
-  // lagatar tap ho to bhi har ~1s me ek write (dusron ko x count badhta dikhe)
-  if (!giftFlushTimerRef.current) {
+  // INSTANT STAR FIX: pehle har gift 1 sec batch me rukta tha. Ab PEHLA tap turant jata hai,
+  // lagatar tap ho to max har 400ms me ek write (video live jaisa) -> star turant badhte hain.
+  const _GAP = 400;
+  const _since = Date.now() - (lastGiftFlushAtRef.current || 0);
+  if (_since >= _GAP) {
+    if (flushGiftBatchRef.current) flushGiftBatchRef.current();
+  } else if (!giftFlushTimerRef.current) {
     giftFlushTimerRef.current = setTimeout(() => {
       if (flushGiftBatchRef.current) flushGiftBatchRef.current();
-    }, 1000);
+    }, _GAP - _since);
   }
 
   return true;
@@ -4023,6 +4056,7 @@ const flushGiftBatch = () => {
   const batch = giftBatchRef.current;
   if (!batch) return;
   giftBatchRef.current = null;
+  lastGiftFlushAtRef.current = Date.now();
 
   const total = Number(batch.item.price || 0) * batch.taps * (batch.receiverIds?.length || 1);
   pendingSpendRef.current = Math.max(0, pendingSpendRef.current - total);
@@ -4106,23 +4140,29 @@ const sendGiftInBackground = async ({
   // ALL me bhi ek hi liveGift => animation/banner sab ko SIRF EK baar
   // PAISA SERVER PAR: stars server transaction me kat-te hain (phone wallet nahi chhoota).
   // Fail ho to na animation dusron ko jayega, na stars katenge.
+  // INSTANT STAR FIX: pehle server (Render) ke jawab ka wait hota tha (2-5 sec, so raha ho to aur),
+  // USKE BAAD seatStars likhte the -> star der se badhte the aur PK koi aur jeet leta tha.
+  // Ab room write (liveGift + seatStars + topGifters) TURANT jata hai aur server charge saath-saath.
+  // Server mana kare (stars kam / error) to jo stars jode the wapas ghata dete hain.
+  const rollback = {};
+  ids.forEach((id) => { rollback[`seatStars.${id}`] = increment(-unit); });
+  rollback[`topGifters.${currentUid}.stars`] = increment(-total);
+  const roomWrite = updateDoc(roomRef, roomUpdate).then(() => true, (e) => {
+    console.warn("GIFT ROOM WRITE FAILED:", e?.code, e?.message);
+    return false;
+  });
   try {
     await chargeLiveGift({ roomId, giftId: item.id, taps, receiverIds: ids });
   } catch (e) {
     console.warn("GIFT CHARGE FAILED:", e?.code, e?.status, e?.message);
     inflightSpendRef.current = Math.max(0, inflightSpendRef.current - total);
     showToast(e?.code === "NO_STARS" ? "Not enough T coins" : "⚠️ Gift failed (server), please try again");
+    if (await roomWrite) updateDoc(roomRef, rollback).catch(() => {});
     return;
   }
-
-  try {
-    await updateDoc(roomRef, roomUpdate);
-  } catch (e) {
-    __DEV__ && console.log("GIFT ROOM WRITE FAILED:", e?.code, e?.message);
-    console.warn("GIFT ROOM WRITE FAILED:", e?.code, e?.message);
-    inflightSpendRef.current = Math.max(0, inflightSpendRef.current - total);
-    showToast("⚠️ Gift failed (room), please try again");
-    return;
+  if (!(await roomWrite)) {
+    // paisa kat chuka hai -> room write ek baar aur (stars/animation dikhne chahiye)
+    try { await updateDoc(roomRef, roomUpdate); } catch (e) { console.warn("GIFT ROOM WRITE RETRY FAILED:", e?.code); }
   }
 
   // SMOOTH FIX: pehle 5-20 Firestore writes ek hi JS frame me chalte the (har write ka local snapshot

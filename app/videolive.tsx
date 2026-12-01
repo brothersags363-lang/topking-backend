@@ -3806,8 +3806,19 @@ function VideoLive() {
       },
     };
 
+    // INSTANT STAR / PK FIX: pehle order tha -> PK bonus transaction (wait) -> server charge (Render,
+    // 2-5 sec wait) -> PHIR seatStars / pk.score. Isliye gift ke baad star der se badhte the aur us beech
+    // PK koi aur jeet leta tha. Ab seatStars + pk.score TURANT likhte hain, server charge saath-saath.
+    // Server mana kare to jo joda tha wapas ghata dete hain. PK first-gift bonus charge ke baad alag se.
     const curPk = roomDataRef.current?.pk;
-    const pkJobs: Promise<any>[] = [];
+    const rollback: any = {
+      [`seatStars.${receiverId}`]: increment(-price),
+      [`roomGifters.${currentUid}.stars`]: increment(-price),
+    };
+    let oppRef: any = null;
+    let oppUpdate: any = null;
+    let bonusTarget: any = null; // PK first-gift bonus kis room ke pk.score me jayega
+    let bonusAuth: any = null;
     if (curPk?.status === "active") {
       // who supports which side (top-3 avatars on every PK panel)
       const supporter = {
@@ -3816,40 +3827,32 @@ function VideoLive() {
         [`pk.gifters.${currentUid}.img`]: currentAvatar || STABLE_AVATAR,
         [`pk.gifters.${currentUid}.stars`]: increment(price),
       };
-      // PK ka PEHLA gift HAR SIDE ke liye (dono side ko ek-ek baar) -> us side ke PK score me 2x.
-      // Upar/wallet/stars me asli price hi jati hai. Authority room (chhota roomId) par transaction se
-      // flag claim hota hai (side = receiverId), taaki ek side ko ek hi baar mile, dusri side ko alag.
-      let pkScoreAdd = price;
-      try {
-        const isPkSide = receiverId === roomDataRef.current?.hostId || receiverId === curPk.opponentHostId;
-        // FIRST BLOOD: DONO side ka apna-apna pehla gift x2. Is side ko mil chuka ho to transaction hi mat chalao.
-        const fbTaken =
-          curPk.firstBonus?.[receiverId] === curPk.pkId || oppRoom?.pk?.firstBonus?.[receiverId] === curPk.pkId;
-        if (curPk.pkId && taps >= 1 && isPkSide && receiverId && !fbTaken) {
-          const authId = curPk.opponentRoomId && curPk.opponentRoomId < roomId ? curPk.opponentRoomId : roomId;
-          const authRef = doc(db, "rooms", authId);
-          const got = await runTransaction(db, async (tx: any) => {
-            const snap = await tx.get(authRef);
-            const apk = snap.exists() ? snap.data()?.pk : null;
-            if (!apk || apk.status !== "active") return false;
-            if (apk.firstBonus && apk.firstBonus[receiverId] === curPk.pkId) return false; // is side ko mil chuka
-            tx.update(authRef, { [`pk.firstBonus.${receiverId}`]: curPk.pkId });
-            return true;
-          });
-          if (got) pkScoreAdd = price + Number(item.price || 0); // sirf is side ke pehle gift ka extra (1x), baaki taps normal
-        }
-      } catch (e: any) {
-        __DEV__ && console.log("PK FIRST GIFT BONUS SKIP:", e?.code, e?.message);
-      }
+      const isPkSide = receiverId === roomDataRef.current?.hostId || receiverId === curPk.opponentHostId;
+      const fbTaken =
+        curPk.firstBonus?.[receiverId] === curPk.pkId || oppRoom?.pk?.firstBonus?.[receiverId] === curPk.pkId;
       if (receiverId === roomDataRef.current?.hostId) {
-        roomUpdate["pk.score"] = increment(pkScoreAdd);
+        roomUpdate["pk.score"] = increment(price);
         Object.assign(roomUpdate, supporter);
+        rollback["pk.score"] = increment(-price);
+        rollback[`pk.gifters.${currentUid}.stars`] = increment(-price);
+        bonusTarget = roomRef;
       } else if (receiverId === curPk.opponentHostId && curPk.opponentRoomId) {
-        pkJobs.push(
-          updateDoc(doc(db, "rooms", curPk.opponentRoomId), { "pk.score": increment(pkScoreAdd), ...supporter })
-        );
+        oppRef = doc(db, "rooms", curPk.opponentRoomId);
+        oppUpdate = { "pk.score": increment(price), ...supporter };
+        bonusTarget = oppRef;
+      }
+      if (curPk.pkId && isPkSide && receiverId && !fbTaken && bonusTarget) {
+        const authId = curPk.opponentRoomId && curPk.opponentRoomId < roomId ? curPk.opponentRoomId : roomId;
+        bonusAuth = { ref: doc(db, "rooms", authId), pkId: curPk.pkId };
+      } else {
+        bonusTarget = null;
       }
     }
+
+    const okOrFalse = (pr: Promise<any>, tag: string) =>
+      pr.then(() => true, (e: any) => { console.warn(tag, e?.code, e?.message); return false; });
+    const roomWrite = okOrFalse(updateDoc(roomRef, roomUpdate), "GIFT ROOM WRITE FAILED:");
+    const oppWrite = oppRef ? okOrFalse(updateDoc(oppRef, oppUpdate), "PK OPP WRITE FAILED:") : Promise.resolve(false);
 
     // PAISA SERVER PAR: stars server transaction me kat-te hain (phone wallet nahi chhoota).
     try {
@@ -3859,26 +3862,40 @@ function VideoLive() {
       inflightSpendRef.current = Math.max(0, inflightSpendRef.current - price);
       giftPendingStore.set(pendingSpendRef.current);
       showToast(e?.code === "NO_STARS" ? "Not enough T coins" : "⚠️ Gift failed (server), please try again");
+      if (await roomWrite) updateDoc(roomRef, rollback).catch(() => {});
+      if (oppRef && (await oppWrite)) {
+        updateDoc(oppRef, {
+          "pk.score": increment(-price),
+          [`pk.gifters.${currentUid}.stars`]: increment(-price),
+        }).catch(() => {});
+      }
       return;
     }
-
-    // PEHLE room write (liveGift + seatStars). Fail ho to na stars kategi, na doosron ko kuch dikhega
-    // -> user ko batao aur wallet se paisa mat kaato (LiveRoom jaisa).
-    try {
-      await updateDoc(roomRef, roomUpdate);
-    } catch (e: any) {
-      __DEV__ && console.log("GIFT ROOM WRITE FAILED:", e?.code, e?.message);
-    console.warn("GIFT ROOM WRITE FAILED:", e?.code, e?.message);
-      inflightSpendRef.current = Math.max(0, inflightSpendRef.current - price);
-      giftPendingStore.set(pendingSpendRef.current);
-      showToast("⚠️ Gift failed (room), please try again");
-      return;
+    if (!(await roomWrite)) {
+      // paisa kat chuka -> ek baar aur (stars / animation dikhne chahiye)
+      try { await updateDoc(roomRef, roomUpdate); } catch (e: any) { console.warn("GIFT ROOM WRITE RETRY FAILED:", e?.code); }
+    }
+    if (oppRef && !(await oppWrite)) {
+      try { await updateDoc(oppRef, oppUpdate); } catch (e: any) { console.warn("PK OPP WRITE RETRY FAILED:", e?.code); }
     }
 
-    const jobs: Promise<any>[] = [
-      // wallet / receiver / topGifters ab server /live/gift me ho chuke
-      ...pkJobs,
-    ];
+    const jobs: Promise<any>[] = [];
+
+    // PK ka PEHLA gift HAR SIDE ke liye -> us side ke PK score me ek gift ka extra (2x). Ab ye charge ke
+    // baad background me hota hai (pehle isi transaction ki wajah se har PK gift late hota tha).
+    if (bonusAuth && bonusTarget) {
+      jobs.push((async () => {
+        const got = await runTransaction(db, async (tx: any) => {
+          const snap = await tx.get(bonusAuth.ref);
+          const apk = snap.exists() ? snap.data()?.pk : null;
+          if (!apk || apk.status !== "active") return false;
+          if (apk.firstBonus && apk.firstBonus[receiverId] === bonusAuth.pkId) return false;
+          tx.update(bonusAuth.ref, { [`pk.firstBonus.${receiverId}`]: bonusAuth.pkId });
+          return true;
+        });
+        if (got) await updateDoc(bonusTarget, { "pk.score": increment(Number(item.price || 0)) });
+      })());
+    }
 
     // chat line only once per combo (avoid spam)
     if (chat) {
@@ -4064,7 +4081,8 @@ function VideoLive() {
               <Text style={[styles.pkListStat, { marginLeft: 0, marginRight: 10, color: "#2ee6a6", fontWeight: "700" }]}>Online</Text>
               <Ionicons name="people" size={11} color="#9aa0b4" />
               <Text style={styles.pkListStat}>{fmtK(item.viewers)}</Text>
-              <TCoin size={11} style={{ marginLeft: 12 }} />
+              {/* PK list me STAR (T coin sirf upar) */}
+              <Ionicons name="star" size={11} color="#FFB800" style={{ marginLeft: 12 }} />
               <Text style={styles.pkListStat}>{fmtK(item.stars)}</Text>
             </View>
           )}
