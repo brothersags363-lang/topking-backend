@@ -1,5 +1,8 @@
+import { createLiveSocket } from '../utils/liveSocket';
+import { cleanIdentity, makeRecent, makeSeen } from '../utils/liveFx';
 import { guardNotOfficial, isOfficialUid } from "../utils/officialGuard";
-import { rememberMyGhost } from "../utils/ghostMode";
+import { rememberMyGhost, setHideId } from "../utils/ghostMode";
+import HideIdButton from "../components/live/HideIdButton";
 import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import { withDeferredMount } from '../components/DeferredScreen';
 import TCoin from '../components/TCoin';
@@ -1221,6 +1224,13 @@ const giftLayerRef = useRef(null);
 // key (senderId_timestamp) of the last liveGift we've already handled. Seeded
 // from the FIRST room snapshot so a gift sent BEFORE we joined never replays.
 const lastSeenGiftKeyRef = useRef("");
+// FAST FX (socket): gift / entry turant baaki phones par; Firestore echo dobara na chale
+const seenGiftsRef = useRef(makeSeen());
+const joinOnceRef = useRef(makeRecent(60000));
+const fxSockRef = useRef(null);
+const fxHandlerRef = useRef(null);
+const pendingJoinFxRef = useRef(null);
+const remoteGiftHandlerRef = useRef(null);
 const giftBaselineSetRef = useRef(false);
 
 // combo window khatam hone par combo reset
@@ -1366,6 +1376,9 @@ const [ghost, setGhost] = useState(false);
 const ghostRef = useRef(false);
 const officialSelfRef = useRef(false); // main official hoon -> mujhe koi kick nahi kar sakta
 const kickOutRef = useRef(false);
+const [meOfficialState, setMeOfficialState] = useState(false); // Hide/Show button sirf official ko
+const [hideBusy, setHideBusy] = useState(false);
+const joinRoomRef = useRef(null); // Show me dabane par dobara normal join
 
 const remoteUsersRef = useRef([]);
 
@@ -1597,6 +1610,41 @@ const kickUser = useCallback(async (user) => {
     await deleteDoc(doc(db, 'rooms', roomId, 'audience', user.uid));
   } catch (e) { log(e); }
 }, [roomId, roomData?.seatsData, roomData?.hostId, roomData?.admins, currentUid]);
+
+// OFFICIAL: live ke andar hi Hide / Show (turant, live chhode bina)
+const toggleHideId = async () => {
+  if (hideBusy || !currentUid) return;
+  const goHidden = !ghostRef.current;
+  if (!goHidden && roomData?.roomLocked) {
+    Alert.alert('Locked room', 'In a locked room an official always stays hidden.');
+    return;
+  }
+  if (goHidden && Object.values(roomData?.seatsData || {}).some((st) => st?.userId === currentUid)) {
+    Alert.alert('Leave the seat first', 'You are on a seat. Leave the seat, then hide.');
+    return;
+  }
+  setHideBusy(true);
+  try {
+    await setHideId(goHidden);
+    if (goHidden) {
+      // abhi dikh raha tha -> audience se gayab
+      ghostRef.current = true;
+      setGhost(true);
+      audiencePayloadRef.current = null;
+      await deleteDoc(doc(db, 'rooms', roomId, 'audience', currentUid)).catch(() => {});
+    } else {
+      // chhupa tha -> normal join (audience + joined msg)
+      ghostRef.current = false;
+      setGhost(false);
+      isJoinedRef.current = false;
+      joinRoomRef.current && joinRoomRef.current();
+    }
+  } catch (e) {
+    Alert.alert('Error', 'Could not change Hide ID, please try again');
+  } finally {
+    setHideBusy(false);
+  }
+};
 
 const toggleRoomLock = useCallback(async () => {
   if (!db || !roomId) return;
@@ -2106,26 +2154,12 @@ setHostVerifiedColor(
 );
 
 
-setCurrentName(
-  data.username ||
-  data.name ||
-  auth?.currentUser?.displayName ||
-  "User"
-);
-
-const realName =
-  data.name ||
-  auth?.currentUser?.displayName ||
-  "User";
-
+// FIX: naam / photo saaf (trim) — " " jaisa khaali naam ab nahi (username / DP gayab wali dikkat)
+const _me = cleanIdentity(data, auth?.currentUser, STABLE_AVATAR);
+setCurrentName(_me.username);
+const realName = _me.name;
 setCurrentRealName(realName);
-
-setCurrentAvatar(
-data.profileImg ||
-data.photoURL ||
-auth?.currentUser?.photoURL ||
-STABLE_AVATAR
-);
+setCurrentAvatar(_me.img || STABLE_AVATAR);
 
 
 if (walletSnap.exists()) {
@@ -2164,9 +2198,10 @@ useEffect(() => {
   const unsub = onSnapshot(doc(db, "users", currentUid), (snap) => {
     if (!snap.exists() || exitingRef.current) return;
     const d = snap.data();
-    const uname = d.username || d.name || auth?.currentUser?.displayName || "User";
-    const rname = d.name || auth?.currentUser?.displayName || "User";
-    const img = d.profileImg || d.photoURL || auth?.currentUser?.photoURL || STABLE_AVATAR;
+    const _ci = cleanIdentity(d, auth?.currentUser, STABLE_AVATAR);
+    const uname = _ci.username;
+    const rname = _ci.name;
+    const img = _ci.img || STABLE_AVATAR;
 
     setCurrentName((p) => (p === uname ? p : uname));
     setCurrentRealName((p) => (p === rname ? p : rname));
@@ -2833,11 +2868,13 @@ const currentLevel = walletData.level || 1;
 // audience doc + host seat me likh jaata tha -> kisi ka DP gayab, kisi ka naam "User".
 // Ab naam/photo seedha abhi padhe users doc se (taza), state sirf fallback.
 const _au = auth?.currentUser || {};
-const jName = userData.username || userData.name || _au.displayName ||
-  (currentName && currentName !== "User" ? currentName : "User");
-const jReal = userData.name || _au.displayName ||
-  (currentRealName && currentRealName !== "User" ? currentRealName : jName);
-const jImg = userData.profileImg || userData.photoURL || _au.photoURL ||
+// FIX: trim + saaf fallback (pehle " " naam bhi "sahi" maana jata tha -> username gayab)
+const _jid = cleanIdentity(userData, _au, "");
+const jName = _jid.username !== "User" ? _jid.username
+  : (currentName && currentName !== "User" ? currentName : "User");
+const jReal = _jid.name !== "User" ? _jid.name
+  : (currentRealName && currentRealName !== "User" ? currentRealName : jName);
+const jImg = _jid.img ||
   (currentAvatar && currentAvatar !== STABLE_AVATAR ? currentAvatar : STABLE_AVATAR);
 setCurrentName((p) => (p === jName ? p : jName));
 setCurrentRealName((p) => (p === jReal ? p : jReal));
@@ -2854,6 +2891,7 @@ const data = roomSnap.data();
 // OFFICIAL: locked room me bhi ghus sakta hai -> GHOST (kisi ko kuch nahi dikhta, bas dekh/sun sakta hai)
 const iAmOfficial = userData?.isOfficial === true;
 officialSelfRef.current = iAmOfficial;
+setMeOfficialState(iAmOfficial);
 // Locked room me hamesha ghost; Settings > Hide ID ON ho to har room me ghost
 const ghostJoin = iAmOfficial && data?.hostId !== currentUid && (!!data?.roomLocked || userData?.hideId === true);
 rememberMyGhost(userData);
@@ -2967,6 +3005,19 @@ if (isFirstJoinThisSession && data?.hostId !== currentUid) {
       createdAt: Date.now(),
     })
   );
+  // ENTRY TURANT sabko: socket se abhi (Firestore line saath me; baad me aaye to dobara nahi dikhti)
+  pendingJoinFxRef.current = {
+    senderId: currentUid,
+    type: "join",
+    senderName: jReal,
+    username: jName,
+    userImg: jImg || STABLE_AVATAR,
+    verified: isVerified(userData.verified),
+    verifiedColor: normTickColor(userData.verifiedColor),
+    level: currentLevel,
+    createdAt: Date.now(),
+  };
+  flushJoinFx();
   // JOIN ENTRY: apni entry turant dikhao (Firestore echo ka wait nahi; wo echo neeche skip hota hai)
   showJoinBanner({
     senderId: currentUid,
@@ -3003,6 +3054,7 @@ log("Audience Added =", audiencePayload);
       }
     };
     
+    joinRoomRef.current = joinRoom;
     let joinRetries = 0;
     let joinRetryTimer = null;
     joinRoom();
@@ -3043,6 +3095,8 @@ log("Audience Added =", audiencePayload);
             ? `${data.liveGift.senderId}_${data.liveGift.timestamp}`
             : "";
         }
+        // FAST: gift turant (pehle React state ke 400ms throttle + render ke baad chalta tha)
+        else if (data?.liveGift) remoteGiftHandlerRef.current?.(data.liveGift);
 
         if (currentUid && data?.hostId !== currentUid && data?.kicked?.[currentUid] && !officialSelfRef.current) {
           // join se pehle snapshot aa sakta hai -> pehle (cached) check: main official to nahi?
@@ -3354,7 +3408,7 @@ useEffect(() => {
         const d = ch.doc.data();
         // apni entry upar local dikh chuki; doosron ki entry: phone ki clock alag ho tab bhi dikhe
         if (d?.type === "join" && d.senderId !== currentUid && Date.now() - (d.createdAt || 0) < 120000) {
-          showJoinBanner(d);
+          showJoinOnce(d);
         }
       });
     }
@@ -3449,15 +3503,16 @@ useEffect(() => {
 
 
 
-useEffect(() => {
+// Remote gift: socket (turant) / room snapshot / state — jo pehle aaye; same gift dobara nahi
+const handleRemoteGift = (gift) => {
 
-  const gift = roomData?.liveGift;
   if (!gift) return;
 
   const giftKey = `${gift.senderId}_${gift.timestamp}`;
 
   // Already handled (or it's the gift that existed before we joined).
   if (giftKey === lastSeenGiftKeyRef.current) return;
+  if (seenGiftsRef.current.seen(giftKey)) return;
   lastSeenGiftKeyRef.current = giftKey;
 
   // My own gift is already on screen (instant local display in the send
@@ -3496,7 +3551,45 @@ useEffect(() => {
     giftName: gift.giftName || giftData.name,
   });
 
+};
+remoteGiftHandlerRef.current = handleRemoteGift;
+useEffect(() => {
+  handleRemoteGift(roomData?.liveGift);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
 }, [roomData?.liveGift?.timestamp]);
+
+// ---------- FAST FX SOCKET (sirf gift / entry turant; viewer ginti par asar nahi) ----------
+const showJoinOnce = (d) => {
+  if (!d?.senderId || joinOnceRef.current.hit(d.senderId)) return;
+  showJoinBanner(d);
+};
+function flushJoinFx() {
+  const j = pendingJoinFxRef.current;
+  if (!j) return;
+  if (Date.now() - (j.createdAt || 0) > 15000) { pendingJoinFxRef.current = null; return; }
+  if (fxSockRef.current?.sendFx?.("join", j)) pendingJoinFxRef.current = null;
+}
+fxHandlerRef.current = (m) => {
+  if (!m || !m.d || !m.from || m.roomId !== roomId) return;
+  const d = { ...m.d, senderId: m.from };
+  if (m.kind === "gift") handleRemoteGift(d);
+  else if (m.kind === "join" && d.senderId !== currentUid) showJoinOnce(d);
+};
+useEffect(() => {
+  if (!roomId) return undefined;
+  const rt = createLiveSocket({
+    roomId,
+    fxOnly: true,
+    onStatus: (up) => { if (up) setTimeout(() => flushJoinFx(), 0); },
+    onFx: (m) => fxHandlerRef.current?.(m),
+  });
+  fxSockRef.current = rt;
+  return () => {
+    rt.close();
+    if (fxSockRef.current === rt) fxSockRef.current = null;
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [roomId]);
 
 
 
@@ -5029,6 +5122,21 @@ const flushGiftBatch = () => {
   const giftTimestamp = Date.now();
   lastSeenGiftKeyRef.current = `${currentUid}_${giftTimestamp}`;
 
+  // GIFT TURANT sabko: socket se abhi (Firestore liveGift saath me; echo dobara nahi chalega)
+  try {
+    fxSockRef.current?.sendFx?.("gift", {
+      giftId: batch.item.id,
+      giftName: batch.item.name,
+      senderName: batch.senderDisplay,
+      senderImg: currentAvatar || STABLE_AVATAR,
+      senderLevel: hostLevel,
+      receiverId: batch.receiverId,
+      receiverName: batch.receiverName,
+      timestamp: giftTimestamp,
+      comboCount: batch.comboCount,
+    });
+  } catch (_) {}
+
   sendGiftInBackground({
     item: batch.item,
     receiverId: batch.receiverId,
@@ -5567,6 +5675,9 @@ return (
   onToggleMic={muteSelf}
 />
 
+{meOfficialState && roomData?.hostId !== currentUid && (
+  <HideIdButton hidden={ghost} busy={hideBusy} onToggle={toggleHideId} />
+)}
 {ghost ? (
   <View pointerEvents="none" style={{ position: 'absolute', left: 12, right: 12, bottom: 18, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.72)', borderWidth: 1, borderColor: 'rgba(255,215,0,0.6)', flexDirection: 'row', alignItems: 'center', zIndex: 60, elevation: 60 }}>
     <Ionicons name="eye-off" size={18} color="#FFD700" />

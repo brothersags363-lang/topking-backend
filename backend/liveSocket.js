@@ -11,6 +11,13 @@
 //        => 1 write / 15 sec / room, chahe 10 log ho ya 10,000.
 //
 // Gift / stars ka paisa yahan nahi aata (wo /live/gift server transaction me hai).
+//
+// FX (turant dikhne wale effects): "fx" event -> { kind: gift | join, d, also? }
+//   Server sirf baaki phones tak RELAY karta hai (Firestore nahi chhuta), senderId server khud lagata hai.
+//   Gift ka paisa / seatStars / pk.score pehle jaise Firestore + /live/gift se hi pakke hote hain;
+//   fx sirf dikhane ko TURANT banata hai (Firestore room doc par bheed ho to 5-8 sec lagte the).
+//   also = PK opponent room -> PK score dono taraf turant.
+//   join { fx: true } = sirf fx sunne ke liye (party rooms): viewer ginti / EK ID = EK LIVE par asar nahi.
 // Socket na chale to app purane Firestore raste par wapas chali jati hai (fallback), kuch toota nahi.
 //
 // server.js me (server = app.listen(...) ke BAAD):
@@ -28,6 +35,10 @@ const LIKE_REFILL_PER_SEC = 30;
 // EK ID = EK LIVE: socket toota (app kill / net gaya) aur itne time me wapas na aaya
 // to audience list se naam hata do. Wapas aane par app khud presence dobara likh deti hai.
 const GONE_GRACE_MS = 2 * 60 * 1000;
+const FX_KINDS = new Set(["gift", "join"]);
+const FX_MAX_JSON = 1500;
+const FX_BURST = 20;            // ek socket: itne fx ek saath
+const FX_REFILL_PER_SEC = 10;   // phir itne per second
 
 // ---------------------------------------------------------------------
 // Room ginti (pure logic: socket.io ke bina test ho sakta hai)
@@ -159,6 +170,33 @@ function takeLikes(bucket, want, now) {
   return give;
 }
 
+// fx bucket: true = bhejne do
+function takeFx(bucket, now) {
+  const elapsed = Math.max(0, now - bucket.at) / 1000;
+  bucket.tokens = Math.min(FX_BURST, bucket.tokens + elapsed * FX_REFILL_PER_SEC);
+  bucket.at = now;
+  if (bucket.tokens < 1) return false;
+  bucket.tokens -= 1;
+  return true;
+}
+
+// fx message check + bahar jane wala packet (null = galat)
+function buildFx(msg, uid, inRoom) {
+  if (!msg || typeof msg !== "object") return null;
+  const roomId = msg.roomId;
+  if (typeof roomId !== "string" || !ROOM_ID_RE.test(roomId) || !inRoom(roomId)) return null;
+  if (!FX_KINDS.has(msg.kind)) return null;
+  const d = msg.d;
+  if (!d || typeof d !== "object" || Array.isArray(d)) return null;
+  let s = "";
+  try { s = JSON.stringify(d); } catch (_) { return null; }
+  if (!s || s.length > FX_MAX_JSON) return null;
+  const also = msg.kind === "gift" && typeof msg.also === "string" && ROOM_ID_RE.test(msg.also) && msg.also !== roomId
+    ? msg.also
+    : null;
+  return { out: { kind: msg.kind, d, from: uid, roomId }, roomId, also };
+}
+
 function register({ server, admin, db }) {
   let Server;
   try {
@@ -192,6 +230,7 @@ function register({ server, admin, db }) {
       socket.data.uid = decoded.uid;
       socket.data.rooms = new Set();
       socket.data.bucket = { tokens: LIKE_BURST, at: Date.now() };
+      socket.data.fxBucket = { tokens: FX_BURST, at: Date.now() };
       return next();
     } catch (_) {
       return next(new Error("auth"));
@@ -264,6 +303,12 @@ function register({ server, admin, db }) {
         if (!socket.data.rooms.has(roomId) && socket.data.rooms.size >= MAX_ROOMS_PER_SOCKET) {
           return ack && ack({ ok: false, error: "too-many-rooms" });
         }
+        // FX-ONLY (party rooms): sirf gift / join fx sunna -> viewer ginti, EK ID = EK LIVE, Firestore kuch nahi
+        if (msg && msg.fx) {
+          socket.join("r:" + roomId);
+          socket.data.rooms.add(roomId);
+          return ack && ack({ ok: true, fx: true });
+        }
         const isHost = !!(msg && msg.host);
         if (!isHost) moveViewer(uid, roomId); // EK ID = EK LIVE
         cancelGone(uid, roomId);
@@ -299,6 +344,17 @@ function register({ server, admin, db }) {
         if (n < 1) return;
         socket.to("r:" + roomId).volatile.emit("like", { n });
         reg.addLikes(roomId, n);
+      } catch (_) {}
+    });
+
+    // fx: gift / join turant baaki phones ko (sender ko wapas nahi, wo pehle hi dikha chuka)
+    socket.on("fx", (msg) => {
+      try {
+        const f = buildFx(msg, uid, (r) => socket.data.rooms.has(r));
+        if (!f) return;
+        if (!takeFx(socket.data.fxBucket, Date.now())) return;
+        socket.to("r:" + f.roomId).emit("fx", f.out);
+        if (f.also) socket.to("r:" + f.also).emit("fx", f.out); // PK: opponent room ko bhi score turant
       } catch (_) {}
     });
 
@@ -360,3 +416,5 @@ function register({ server, admin, db }) {
 module.exports = register;
 module.exports.RoomRegistry = RoomRegistry;
 module.exports.takeLikes = takeLikes;
+module.exports.takeFx = takeFx;
+module.exports.buildFx = buildFx;

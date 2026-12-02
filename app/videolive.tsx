@@ -1,4 +1,6 @@
-import { getMyGhost, ghostNotice, peekGhost } from '../utils/ghostMode';
+import { cleanIdentity, loadMyLiveIdentity, makeRecent, makeSeen, saveMyLiveIdentity } from '../utils/liveFx';
+import { getMyGhost, ghostNotice, peekGhost, setHideId } from '../utils/ghostMode';
+import HideIdButton from '../components/live/HideIdButton';
 import { guardNotOfficial } from '../utils/officialGuard';
 import useIsOfficial from './useIsOfficial';
 // @ts-nocheck
@@ -235,6 +237,20 @@ function VideoLive() {
   const [oppMuted, setOppMuted] = useState(false); // mute the opponent's sound only
   const [inviteHiddenId, setInviteHiddenId] = useState<string | null>(null);
   const myScoreRef = useRef(0);
+  // FAST FX (socket): gift / entry turant; Firestore echo dobara na chale
+  const seenGiftsRef = useRef(makeSeen());
+  const joinOnceRef = useRef(makeRecent(60000));
+  const pendingJoinFxRef = useRef<any>(null);
+  const fxHandlerRef = useRef<any>(null);
+  // PK TURANT: socket se aaye gift ka score display me turant jodo; Firestore ka score badalte hi ye hat jata hai
+  // (sirf dikhane ke liye — PK ka faisla hamesha asli Firestore score se)
+  const [pkBoost, setPkBoost] = useState<any>({ pkId: null, my: 0, opp: 0, baseMy: -1, baseOpp: -1 });
+  const rawMyRef = useRef(0);
+  const rawOppRef = useRef(0);
+  const pkIdRef = useRef<any>(null);
+  const pkAccRef = useRef<any>({ my: 0, opp: 0 });
+  const pkAccTimerRef = useRef<any>(null);
+  useEffect(() => () => { if (pkAccTimerRef.current) clearTimeout(pkAccTimerRef.current); }, []);
   const oppScoreRef = useRef(0);
   const pkEndingRef = useRef<string | null>(null);
   const pkBarAnim = useRef(new Animated.Value(50)).current; // smooth score bar (0-100)
@@ -301,6 +317,25 @@ function VideoLive() {
     getMyGhost().then((g) => alive && setGhost(g.ghost));
     return () => { alive = false; };
   }, []);
+  // OFFICIAL: live ke andar Hide / Show (join + socket effects khud ghost state par chalte hain)
+  const [hideBusy, setHideBusy] = useState(false);
+  const toggleHideId = async () => {
+    if (hideBusy) return;
+    const goHidden = !ghostOn;
+    if (goHidden && amGuestRef.current) {
+      Alert.alert("Leave the guest seat first", "You are a guest on this live. Leave the seat, then hide.");
+      return;
+    }
+    setHideBusy(true);
+    try {
+      await setHideId(goHidden);
+      setGhost(goHidden);
+    } catch (e) {
+      Alert.alert("Error", "Could not change Hide ID, please try again");
+    } finally {
+      setHideBusy(false);
+    }
+  };
   const [reportTarget, setReportTarget] = useState<any>(null);
   // ---------- comment reply / delete + Manage (mute / kick) ----------
   const [chatMenu, setChatMenu] = useState<any>(null); // long-press / tap on a comment
@@ -383,10 +418,16 @@ function VideoLive() {
   const showPk = pkActive || pkEnded;
   const myScore = Number(pk?.score || 0);
   const oppScore = Number(oppRoom?.pk?.score || 0);
+  rawMyRef.current = myScore;
+  rawOppRef.current = oppScore;
+  pkIdRef.current = pk?.status === "active" ? pk?.pkId || null : null;
   myScoreRef.current = pkEnded && pk?.finalMy != null ? Number(pk.finalMy) : myScore;
   oppScoreRef.current = pkEnded && pk?.finalOpp != null ? Number(pk.finalOpp) : oppScore;
-  const shownMy = pkEnded && pk?.finalMy != null ? Number(pk.finalMy) : myScore;
-  const shownOpp = pkEnded && pk?.finalOpp != null ? Number(pk.finalOpp) : oppScore;
+  const boostOk = pk?.status === "active" && !!pk?.pkId && pkBoost.pkId === pk.pkId;
+  const boostMy = boostOk && pkBoost.baseMy === myScore ? pkBoost.my : 0;
+  const boostOpp = boostOk && pkBoost.baseOpp === oppScore ? pkBoost.opp : 0;
+  const shownMy = pkEnded && pk?.finalMy != null ? Number(pk.finalMy) : myScore + boostMy;
+  const shownOpp = pkEnded && pk?.finalOpp != null ? Number(pk.finalOpp) : oppScore + boostOpp;
   const pkTotal = shownMy + shownOpp;
   const myPct = pkTotal > 0 ? Math.max(6, Math.min(94, (shownMy / pkTotal) * 100)) : 50;
 
@@ -469,6 +510,8 @@ function VideoLive() {
   }, [currentUid]);
 
   // ---------- MY profile (name / avatar / level / verified) ----------
+  // FAST + FIX: pehle phone ke cache se turant (entry turant likhi jaye), phir Firestore se taza.
+  // Naam / photo saaf (trim) — " " jaisa khaali naam ab nahi likha jata (username / DP gayab wali dikkat).
   useEffect(() => {
     if (!db || !currentUid) {
       setProfileReady(true);
@@ -476,27 +519,37 @@ function VideoLive() {
     }
     let alive = true;
     (async () => {
+      const cached = await loadMyLiveIdentity(currentUid);
+      if (alive && cached) {
+        setCurrentName(cached.username);
+        setCurrentRealName(cached.name);
+        setCurrentAvatar(cached.img || STABLE_AVATAR);
+        setMyVerified(!!cached.verified);
+        setMyVerifiedColor(normTickColor(cached.verifiedColor));
+        if (cached.level) setMyLevel(cached.level);
+        setProfileReady(true);
+      }
       try {
         const [snap, walletSnap] = await Promise.all([
           getDoc(doc(db, "users", currentUid)),
           getDoc(doc(db, "wallets", currentUid)),
         ]);
         if (!alive) return;
-        if (snap.exists()) {
-          const data = snap.data();
-          setCurrentName(data.username || data.name || auth?.currentUser?.displayName || "User");
-          setCurrentRealName(data.name || auth?.currentUser?.displayName || "User");
-          setCurrentAvatar(
-            data.profileImg || data.photoURL || auth?.currentUser?.photoURL || STABLE_AVATAR
-          );
-          setMyVerified(isVerified(data.verified));
-          setMyVerifiedColor(normTickColor(data.verifiedColor));
-        } else {
-          setCurrentName(auth?.currentUser?.displayName || "User");
-          setCurrentRealName(auth?.currentUser?.displayName || "User");
-          setCurrentAvatar(auth?.currentUser?.photoURL || STABLE_AVATAR);
-        }
-        if (walletSnap.exists()) setMyLevel(walletSnap.data()?.level || 1);
+        const data: any = snap.exists() ? snap.data() : {};
+        const id = cleanIdentity(data, auth?.currentUser, STABLE_AVATAR);
+        const lvl = walletSnap.exists() ? walletSnap.data()?.level || 1 : 1;
+        setCurrentName(id.username);
+        setCurrentRealName(id.name);
+        setCurrentAvatar(id.img || STABLE_AVATAR);
+        setMyVerified(isVerified(data.verified));
+        setMyVerifiedColor(normTickColor(data.verifiedColor));
+        setMyLevel(lvl);
+        saveMyLiveIdentity(currentUid, {
+          ...id,
+          verified: isVerified(data.verified),
+          verifiedColor: data.verifiedColor || null,
+          level: lvl,
+        });
       } catch (e) {
         __DEV__ && console.log("MY PROFILE LOAD ERROR:", e);
       }
@@ -754,8 +807,8 @@ function VideoLive() {
           snap.docChanges().forEach((ch) => {
             if (ch.type !== "added") return;
             const d: any = ch.doc.data();
-            if (d?.type === "join" && Date.now() - (d.createdAt || 0) < 15000) {
-              showJoinBanner(d);
+            if (d?.type === "join" && Date.now() - (d.createdAt || 0) < 120000) {
+              showJoinOnce(d);
             }
           });
         }
@@ -770,6 +823,22 @@ function VideoLive() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId, isHost]);
+
+  // socket ya Firestore — jo pehle aaye; ek user ki entry 60s me ek hi baar
+  const showJoinOnce = (data: any) => {
+    if (!data?.senderId || joinOnceRef.current.hit(data.senderId)) return;
+    showJoinBanner(data);
+  };
+  // apni entry socket se bhejo (socket abhi juda na ho to judte hi; 15s se purani ho to chhod do)
+  function flushJoinFx() {
+    const j = pendingJoinFxRef.current;
+    if (!j) return;
+    if (Date.now() - (j.createdAt || 0) > 15000) {
+      pendingJoinFxRef.current = null;
+      return;
+    }
+    if (liveSocketRef.current?.sendFx?.("join", j)) pendingJoinFxRef.current = null;
+  }
 
   const showJoinBanner = (data: any) => {
     if (data?.senderId && blockedRef.current.has(data.senderId)) return;
@@ -858,12 +927,13 @@ function VideoLive() {
     (async () => {
       try {
         // USERNAME GATE: username ke bina viewer entry nahi
-        if (!(await checkUsername())) {
+        // FAST: username check + audience check saath-saath (pehle ek ke baad ek)
+        const [okName, existing] = await Promise.all([checkUsername(), getDoc(audRef)]);
+        if (!okName) {
           Alert.alert("Username required", "Set your username in Edit Profile before joining a live.");
           try { (router as any).canGoBack?.() ? router.back() : router.replace("/"); } catch (_) {}
           return;
         }
-        const existing = await getDoc(audRef);
         const isFirstJoin = !existing.exists();
 
         const payload = {
@@ -881,19 +951,22 @@ function VideoLive() {
         const jobs: Promise<any>[] = [setDoc(audRef, payload)];
 
         if (isFirstJoin) {
-          jobs.push(
-            addDoc(collection(db, "rooms", roomId, "chats"), {
-              type: "join",
-              senderId: currentUid,
-              senderName: currentRealName,
-              username: currentName,
-              userImg: currentAvatar || STABLE_AVATAR,
-              verified: myVerified,
-              verifiedColor: normTickColor(myVerifiedColor),
-              level: myLevel,
-              createdAt: Date.now(),
-            })
-          );
+          const joinLine = {
+            type: "join",
+            senderId: currentUid,
+            senderName: currentRealName,
+            username: currentName,
+            userImg: currentAvatar || STABLE_AVATAR,
+            verified: myVerified,
+            verifiedColor: normTickColor(myVerifiedColor),
+            level: myLevel,
+            createdAt: Date.now(),
+          };
+          // ENTRY TURANT: socket se sabko abhi (Firestore line saath me, wo baad me aaye to dobara nahi dikhegi)
+          pendingJoinFxRef.current = joinLine;
+          flushJoinFx();
+          showJoinOnce(joinLine); // apni entry apne phone par bhi turant
+          jobs.push(addDoc(collection(db, "rooms", roomId, "chats"), joinLine));
         }
         await Promise.all(jobs);
       } catch (e) {
@@ -918,6 +991,8 @@ function VideoLive() {
 
     // Already handled (or it's the gift that existed before we joined).
     if (giftKey === lastSeenGiftKeyRef.current) return;
+    // socket se pehle aa chuka (ya purana echo) -> dobara nahi
+    if (seenGiftsRef.current.seen(giftKey)) return;
     lastSeenGiftKeyRef.current = giftKey;
 
     // My own gift is already on screen (instant local display in the send handler).
@@ -955,6 +1030,55 @@ function VideoLive() {
     }
   };
   remoteGiftHandlerRef.current = handleRemoteGift;
+
+  // PK: score kis taraf (meri side / opponent) — sirf active PK me
+  const pkSideFor = (toHostId: string, pkId?: string) => {
+    const cur = roomDataRef.current?.pk;
+    if (!cur || cur.status !== "active" || !cur.pkId) return null;
+    if (pkId && pkId !== cur.pkId) return null;
+    if (toHostId && toHostId === roomDataRef.current?.hostId) return "my";
+    if (toHostId && toHostId === cur.opponentHostId) return "opp";
+    return null;
+  };
+  // SMOOTH: har gift par poori screen render nahi — 150ms ke gifts ek saath jodo
+  const addPkBoost = (side: any, amt: number) => {
+    if (!side || !pkIdRef.current || !amt) return;
+    pkAccRef.current[side] += amt;
+    if (pkAccTimerRef.current) return;
+    pkAccTimerRef.current = setTimeout(() => {
+      pkAccTimerRef.current = null;
+      const acc = pkAccRef.current;
+      pkAccRef.current = { my: 0, opp: 0 };
+      const pkId = pkIdRef.current;
+      if (!pkId || (!acc.my && !acc.opp)) return;
+      const rm = rawMyRef.current;
+      const ro = rawOppRef.current;
+      setPkBoost((p: any) => {
+        const n = p.pkId === pkId ? { ...p } : { pkId, my: 0, opp: 0, baseMy: rm, baseOpp: ro };
+        if (acc.my) {
+          if (n.baseMy !== rm) { n.my = 0; n.baseMy = rm; }
+          n.my = Math.max(0, n.my + acc.my);
+        }
+        if (acc.opp) {
+          if (n.baseOpp !== ro) { n.opp = 0; n.baseOpp = ro; }
+          n.opp = Math.max(0, n.opp + acc.opp);
+        }
+        return n;
+      });
+    }, 150);
+  };
+
+  // SOCKET FX: gift / entry jo baaki phones ne bheja (turant). Firestore wala raasta backup hai.
+  fxHandlerRef.current = (m: any) => {
+    if (!m || !m.d || !m.from) return;
+    const d = { ...m.d, senderId: m.from };
+    if (m.kind === "gift") {
+      if (d.pk && d.pk.toHostId) addPkBoost(pkSideFor(d.pk.toHostId, d.pk.pkId), Number(d.pk.amount) || 0);
+      if (m.roomId === roomId) remoteGiftHandlerRef.current?.(d);
+    } else if (m.kind === "join" && m.roomId === roomId) {
+      showJoinOnce(d);
+    }
+  };
   // fallback (agar snapshot se miss ho gaya to yahan se; same key dobara nahi chalegi)
   useEffect(() => {
     remoteGiftHandlerRef.current?.(roomData?.liveGift);
@@ -3269,7 +3393,9 @@ function VideoLive() {
       onStatus: (up: boolean) => {
         socketUpRef.current = up;
         setSocketUp(up);
+        if (up) setTimeout(() => flushJoinFx(), 0); // entry socket judne se pehle likhi gayi ho
       },
+      onFx: (m: any) => fxHandlerRef.current?.(m),
       // net/background se socket 2 min+ band raha -> server ne audience se hata diya -> wapas likho
       onRejoin: () => {
         const p = presencePayloadRef.current;
@@ -3678,6 +3804,9 @@ function VideoLive() {
       }
     }
 
+    // PK: apna gift score par turant (Firestore aate hi asli score le leta hai)
+    addPkBoost(pkSideFor(receiverId), price);
+
     // 3) local balance turant kam dikhe
     pendingSpendRef.current += price;
     giftPendingStore.set(pendingSpendRef.current);
@@ -3731,6 +3860,28 @@ function VideoLive() {
     const giftTimestamp = Math.max(Date.now(), lastGiftWriteAtRef.current + 1);
     lastGiftWriteAtRef.current = giftTimestamp;
     lastSeenGiftKeyRef.current = `${currentUid}_${giftTimestamp}`;
+
+    // GIFT TURANT: socket se sabko abhi (Firestore liveGift saath me jata hai; echo dobara nahi chalega)
+    try {
+      const curPk = roomDataRef.current?.pk;
+      const side = pkSideFor(batch.receiverId);
+      liveSocketRef.current?.sendFx?.(
+        "gift",
+        {
+          giftId: batch.item.id,
+          giftName: batch.item.name,
+          senderName: batch.senderDisplay,
+          senderImg: currentAvatar || STABLE_AVATAR,
+          senderLevel: myLevel,
+          receiverId: batch.receiverId,
+          receiverName: batch.receiverName,
+          timestamp: giftTimestamp,
+          comboCount: batch.comboCount,
+          ...(side ? { pk: { pkId: curPk.pkId, toHostId: batch.receiverId, amount: total } } : {}),
+        },
+        side ? curPk?.opponentRoomId || undefined : undefined
+      );
+    } catch (_) {}
 
     sendGiftInBackground({
       item: batch.item,
@@ -3889,6 +4040,7 @@ function VideoLive() {
       inflightSpendRef.current = Math.max(0, inflightSpendRef.current - price);
       giftPendingStore.set(pendingSpendRef.current);
       showToast(e?.code === "NO_STARS" ? "Not enough T coins" : "⚠️ Gift failed (server), please try again");
+      addPkBoost(pkSideFor(receiverId), -price); // PK display se wapas
       if (await roomWrite) updateDoc(roomRef, rollback).catch(() => {});
       if (oppRef && (await oppWrite)) {
         updateDoc(oppRef, {
@@ -4421,6 +4573,9 @@ function VideoLive() {
 
       <PkInviteModal acceptPkInvite={acceptPkInvite} declinePkInvite={declinePkInvite} pkBusy={pkBusy} pkInvite={pkInvite} showInvite={showInvite} />
       {/* Official / Admin: live ke andar hi search + ID/device ban + live band */}
+      {meOfficial === true && !isHost && (
+        <HideIdButton hidden={ghostOn} busy={hideBusy} onToggle={toggleHideId} top={120} />
+      )}
       {ghostOn && (
         <View pointerEvents="none" style={{ position: "absolute", top: 90, alignSelf: "center", flexDirection: "row", alignItems: "center", backgroundColor: "rgba(0,0,0,0.65)", borderWidth: 1, borderColor: "rgba(255,215,0,0.6)", borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5, zIndex: 999, elevation: 30 }}>
           <Ionicons name="eye-off" size={14} color="#FFD700" />

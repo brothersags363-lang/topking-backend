@@ -19,7 +19,9 @@ import { API_BASE } from './api';
 
 // onMoved:  server ne bataya ki yahi ID doosre live me chali gayi (doosra phone) -> is room se bahar
 // onRejoin: socket toot ke wapas juda (2 min se zyada band tha to server ne audience se hata diya hoga)
-export function createLiveSocket({ roomId, isHost = false, onLike, onViewers, onStatus, onMoved, onRejoin }) {
+// fxOnly: sirf gift / join fx sunna-bhejna (party rooms) -> viewer ginti me nahi
+// onFx:   { kind, d, from, roomId } aaya (gift / join turant dikhane ke liye)
+export function createLiveSocket({ roomId, isHost = false, fxOnly = false, onLike, onViewers, onStatus, onMoved, onRejoin, onFx }) {
   let socket = null;
   let closed = false;
   let up = false;
@@ -53,8 +55,14 @@ export function createLiveSocket({ roomId, isHost = false, onLike, onViewers, on
     socket.on('connect', () => {
       // reconnect par bhi dobara room join
       if (movedAway) return;
-      socket.emit('join', { roomId, host: !!isHost }, (ack) => {
+      socket.emit('join', { roomId, host: !!isHost, ...(fxOnly ? { fx: true } : {}) }, (ack) => {
         if (closed) return;
+        // purana server fx-only nahi samajhta (viewer bana deta) -> chhod do, app Firestore par chalegi
+        if (fxOnly && ack && ack.ok && !ack.fx) {
+          try { socket.emit('leave', { roomId }); } catch (_) {}
+          setUp(false);
+          return;
+        }
         if (ack && ack.ok) {
           setUp(true);
           if (joinedOnce) { try { onRejoin && onRejoin(); } catch (_) {} }
@@ -76,6 +84,11 @@ export function createLiveSocket({ roomId, isHost = false, onLike, onViewers, on
       if (n > 0) {
         try { onLike && onLike(n); } catch (_) {}
       }
+    });
+
+    socket.on('fx', (m) => {
+      if (!m || m.roomId === undefined) return;
+      try { onFx && onFx(m); } catch (_) {}
     });
 
     socket.on('moved', (m) => {
@@ -102,6 +115,16 @@ export function createLiveSocket({ roomId, isHost = false, onLike, onViewers, on
       const c = Math.max(1, Math.min(30, Math.floor(Number(n) || 1)));
       socket.volatile.emit('like', { roomId, n: c });
       return true;
+    },
+    // gift / join turant baaki phones ko. false => socket nahi (Firestore raasta to chal hi raha hai)
+    sendFx: (kind, d, also) => {
+      if (!(socket && socket.connected && up)) return false;
+      try {
+        socket.emit('fx', { roomId, kind, d, ...(also ? { also } : {}) });
+        return true;
+      } catch (_) {
+        return false;
+      }
     },
     close: () => {
       closed = true;
