@@ -3830,10 +3830,13 @@ app.post("/admin/set-verified", generalLimiter, verifyUser, requireAdminDoc, asy
       return res.status(404).json({ success: false, error: "User not found" });
     }
 
+    // verifiedBy "admin" -> monthly auto tick system ise kabhi nahi hatata.
+    // Admin ne tick hataya -> autoTickOff (auto dobara nahi lagega jab tak admin khud tick na de).
+    const FVd = admin.firestore.FieldValue.delete();
     await userRef.update(
       verified
-        ? { verified: true, verifiedColor: color }
-        : { verified: false, verifiedColor: admin.firestore.FieldValue.delete() }
+        ? { verified: true, verifiedColor: color, verifiedBy: "admin", verifiedFallback: FVd, autoTickOff: FVd }
+        : { verified: false, verifiedColor: FVd, verifiedBy: FVd, verifiedFallback: FVd, autoTickOff: true, creatorTick: FVd }
     );
 
     await db.collection("verifiedGrants").add({

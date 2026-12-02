@@ -52,6 +52,8 @@ import {
 
 import { db, auth } from './firebaseConfig';
 import { takeVideoListCache } from '../utils/videoListCache';
+import { callApi } from '../utils/api';
+import { clearUserVideosCache } from '../utils/userVideos';
 import { MAX_PINNED, setVideoPinned } from '../utils/pinnedVideos';
 import { CommentLike } from '../components/home/CommentLike';
 import { getAuth, onAuthStateChanged } from '@react-native-firebase/auth';
@@ -914,6 +916,9 @@ export default function App() {
 
           try {
             await deleteDoc(doc(db, 'all_videos', videoId));
+            // Creator tick: ye video White/Grey V wali (locked) thi to tick hatna chahiye -> server check
+            clearUserVideosCache(user.uid);
+            callApi('/creator/tick-check', {}).catch(() => {});
 
             const list = videoDataRef.current || [];
             const deletedIndex = list.findIndex((v) => v.id === videoId);

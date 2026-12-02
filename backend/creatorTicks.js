@@ -1,248 +1,101 @@
 // =====================================================
-// GREY V (auto system) - alag file, server.js ka purana code nahi badla.
+// CREATOR TICKS (Render server) — rule tickEngine.js me (Cloud Function wala hi; har video ka apna 1 mahina):
+//   5 active videos x 300+ views     -> White tick
+//   phir ALAG 5 videos x 3000+ views     -> Grey V
+//   tick wali video delete / block       -> wo tick hat jata hai
 //
-// Rule (sab server par check hota hai, client par bharosa nahi):
-//   1) Face verification done (faceStatus submitted / approved)
-//   2) Profile me real photo + bio
-//   3) Quiz pass
-//   4) 5 videos, har ek par 3000+ views      <-- pehle "5 videos 300+ & 4500 total" tha
-// Sab pura hote hi Grey V tick (verifiedColor: "yellow") khud lag jata hai.
+// Routes:
+//   POST /creator/tick-check   -> app (Creator Verification page / video delete ke baad) bulata hai
+//   POST /creator/claim-white  -> purane app versions ke liye (same kaam)
+//   POST /creator/claim-grey   -> purane app versions ke liye (same kaam)
+// Sweep: har 6 ghante (Cloud Function miss ho jaye to bhi tick sahi rahe). Band: AUTO_TICK_SWEEP=0
 //
-// Admin ne agar baad me tick hata diya to dobara auto nahi lagega (greyAutoGranted flag).
-// Blue tick wale ko kabhi downgrade nahi karta.
-//
-// server.js me bas ek hook:  require("./creatorTicks")({ app, db, admin, verifyUser, generalLimiter });
+// server.js me hook pehle jaisa:  require("./creatorTicks")({ app, db, admin, verifyUser, generalLimiter });
 // =====================================================
-const GREY_VIEWS = 3000; // har video par itne views
-const GREY_NEEDED = 5; // itne videos
-const WHITE_VIEWS = 300; // White tick: har video par itne views
-const WHITE_NEEDED = 5; // itne videos
-const DEFAULT_AVATAR_MARK = "3135715"; // default profile icon (creator.js jaisa hi)
+const { WHITE_VIEWS, NEEDED, inWindow, createTickEngine } = require("./tickEngine");
 
 module.exports = function creatorTicks({ app, db, admin, verifyUser, generalLimiter }) {
-  const faceDone = (d) =>
-    !!d && (d.faceVerified === true || d.faceStatus === "submitted" || d.faceStatus === "approved");
-
-  const profileDone = (d) =>
-    !!d &&
-    !!d.profileImg &&
-    !String(d.profileImg).includes(DEFAULT_AVATAR_MARK) &&
-    !!String(d.bioText || "").trim();
-
-  // Sirf "views" field padhte hain (poora video doc nahi) -> fast + sasta
-  async function countGreyVideos(uid) {
-    const snap = await db.collection("all_videos").where("userId", "==", uid).select("views").get();
-    let n = 0;
-    snap.forEach((doc) => {
-      if (Number(doc.get("views") || 0) >= GREY_VIEWS) n += 1;
-    });
-    return n;
-  }
-
-  app.post("/creator/claim-grey", generalLimiter, verifyUser, async (req, res) => {
-    try {
-      const uid = req.user.uid;
-      const userRef = db.collection("users").doc(uid);
-
-      // Halka check pehle (transaction se bahar) taaki bekar me video query na chale
-      const pre = await userRef.get();
-      if (!pre.exists) return res.status(404).json({ success: false, error: "User not found" });
-      const p = pre.data();
-      if (p.banned === true) return res.status(403).json({ success: false, error: "Account blocked" });
-      if (p.verifiedColor === "yellow" || p.verifiedColor === "blue") {
-        return res.json({ success: true, granted: false, reason: "already" });
-      }
-      if (p.greyAutoGranted === true) {
-        // pehle mil chuka tha aur admin ne hata diya -> auto dobara nahi
-        return res.json({ success: true, granted: false, reason: "revoked" });
-      }
-      if (!faceDone(p)) {
-        return res.status(403).json({ success: false, code: "FACE_REQUIRED", error: "Face verification pending" });
-      }
-      if (!profileDone(p)) {
-        return res.status(403).json({ success: false, code: "PROFILE_REQUIRED", error: "Add a real photo and bio first" });
-      }
-      if (p.quizPassed !== true) {
-        return res.status(403).json({ success: false, code: "QUIZ_REQUIRED", error: "Pass the quiz first" });
-      }
-
-      const count = await countGreyVideos(uid);
-      if (count < GREY_NEEDED) {
-        return res.status(403).json({
-          success: false,
-          code: "VIEWS_REQUIRED",
-          error: `Need ${GREY_NEEDED} videos with ${GREY_VIEWS}+ views (${count}/${GREY_NEEDED})`,
-        });
-      }
-
-      // Final likhna transaction me: do request ek saath aayein to bhi tick/log ek hi baar
-      const granted = await db.runTransaction(async (tx) => {
-        const snap = await tx.get(userRef);
-        const d = snap.exists ? snap.data() : null;
-        if (!d || d.banned === true) return false;
-        if (d.verifiedColor === "yellow" || d.verifiedColor === "blue") return false;
-        if (d.greyAutoGranted === true) return false;
-
-        tx.update(userRef, {
-          verified: true,
-          verifiedColor: "yellow",
-          greyAutoGranted: true,
-          greyAutoGrantedAt: admin.firestore.FieldValue.serverTimestamp(),
-        });
-        tx.set(db.collection("verifiedGrants").doc(), {
-          userId: uid,
-          username: d.username || "",
-          verified: true,
-          color: "yellow",
-          adminId: "auto",
-          auto: true,
-          reason: `${GREY_NEEDED} videos x ${GREY_VIEWS}+ views`,
-          createdAt: admin.firestore.FieldValue.serverTimestamp(),
-        });
-        return true;
-      });
-
-      return res.json({ success: true, granted, color: "yellow" });
-    } catch (e) {
-      console.error("CLAIM GREY ERROR:", e);
-      return res.status(500).json({ success: false, error: "Server error" });
-    }
+  const engine = createTickEngine({
+    db,
+    FV: admin.firestore.FieldValue,
+    TS: admin.firestore.Timestamp,
   });
 
+  // same user baar-baar dabaye -> 5 sec me ek hi asli check
+  const recent = new Map();
+  const COOLDOWN_MS = 5 * 1000;
+
+  const handler = async (req, res) => {
+    try {
+      const uid = req.user.uid;
+      const last = recent.get(uid);
+      if (last && Date.now() - last < COOLDOWN_MS) return res.json({ success: true, skipped: true });
+      recent.set(uid, Date.now());
+      if (recent.size > 50000) recent.clear();
+
+      const r = await engine.evaluate(uid, { reason: "app" });
+      if (!r) return res.status(404).json({ success: false, error: "User not found" });
+      return res.json({
+        success: true,
+        changed: r.changed,
+        month: r.month,
+        white: r.white ? r.white.videoIds : null,
+        grey: r.grey ? r.grey.videoIds : null,
+        events: r.events.map((e) => ({ type: e.type, tier: e.tier })),
+      });
+    } catch (e) {
+      console.error("TICK CHECK ERROR:", e);
+      return res.status(500).json({ success: false, error: "Server error" });
+    }
+  };
+
+  app.post("/creator/tick-check", generalLimiter, verifyUser, handler);
+  app.post("/creator/claim-white", generalLimiter, verifyUser, handler);
+  app.post("/creator/claim-grey", generalLimiter, verifyUser, handler);
+
   // ---------------------------------------------------------------
-  // AUTO SWEEP: pehle tick tabhi lagta tha jab user khud apna profile kholta tha.
-  // Ab server har kuch ghante me khud check karta hai (user ko kuch kholna nahi padta).
-  // Sirf wahi videos padhta hai jinke views >= GREY_VIEWS (kam reads).
-  // Rule wahi: face + photo/bio + quiz + 5 videos x 3000+ views. Admin ne hataya ho to dobara nahi.
-  // Band karna ho to Render env me AUTO_TICK_SWEEP=0.
+  // SWEEP (6 ghante me ek baar, Firestore me last-run mark -> server restart par dobara nahi)
+  //  a) apne 1 mahine ke andar wali 300+ views videos -> jinke 5+ hain unko evaluate
+  //  b) jinke paas auto tick hai -> evaluate (locked video delete hui ho to tick hat jaye)
   // ---------------------------------------------------------------
   let sweeping = false;
-  async function grantGreyIfEligible(uid) {
-    const userRef = db.collection("users").doc(uid);
-    const snap = await userRef.get();
-    if (!snap.exists) return false;
-    const p = snap.data();
-    if (p.banned === true || p.verifiedColor === "yellow" || p.verifiedColor === "blue") return false;
-    if (p.greyAutoGranted === true) return false;
-    if (!faceDone(p) || !profileDone(p) || p.quizPassed !== true) return false;
-    return db.runTransaction(async (tx) => {
-      const s2 = await tx.get(userRef);
-      const d = s2.exists ? s2.data() : null;
-      if (!d || d.banned === true) return false;
-      if (d.verifiedColor === "yellow" || d.verifiedColor === "blue" || d.greyAutoGranted === true) return false;
-      tx.update(userRef, {
-        verified: true,
-        verifiedColor: "yellow",
-        greyAutoGranted: true,
-        greyAutoGrantedAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
-      tx.set(db.collection("verifiedGrants").doc(), {
-        userId: uid,
-        username: d.username || "",
-        verified: true,
-        color: "yellow",
-        adminId: "auto",
-        auto: true,
-        reason: `${GREY_NEEDED} videos x ${GREY_VIEWS}+ views (auto sweep)`,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
-      return true;
-    });
-  }
-
-  // WHITE tick: 5 videos x 300+ views (koi aur shart nahi). Grey/Blue/White pehle se ho to kuch nahi.
-  // Admin ne hataya ho (whiteAutoGranted / greyAutoGranted) to dobara auto nahi.
-  async function grantWhiteIfEligible(uid) {
-    const userRef = db.collection("users").doc(uid);
-    return db.runTransaction(async (tx) => {
-      const snap = await tx.get(userRef);
-      const d = snap.exists ? snap.data() : null;
-      if (!d || d.banned === true) return false;
-      if (d.verified === true || d.verifiedColor === "white" || d.verifiedColor === "yellow" || d.verifiedColor === "blue") return false;
-      if (d.whiteAutoGranted === true || d.greyAutoGranted === true) return false;
-      tx.update(userRef, {
-        verified: true,
-        verifiedColor: "white",
-        whiteAutoGranted: true,
-        whiteAutoGrantedAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
-      tx.set(db.collection("verifiedGrants").doc(), {
-        userId: uid,
-        username: d.username || "",
-        verified: true,
-        color: "white",
-        adminId: "auto",
-        auto: true,
-        reason: `${WHITE_NEEDED} videos x ${WHITE_VIEWS}+ views`,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
-      return true;
-    });
-  }
-
-  async function countVideos(uid) {
-    const snap = await db.collection("all_videos").where("userId", "==", uid).select("views").get();
-    let w = 0;
-    let g = 0;
-    snap.forEach((doc) => {
-      const v = Number(doc.get("views") || 0);
-      if (v >= WHITE_VIEWS) w += 1;
-      if (v >= GREY_VIEWS) g += 1;
-    });
-    return { w, g };
-  }
-
-  // Client (profile) ye call karta hai jab 5 video 300+ views par ho; server khud dobara ginta hai.
-  app.post("/creator/claim-white", generalLimiter, verifyUser, async (req, res) => {
-    try {
-      const uid = req.user.uid;
-      const { w } = await countVideos(uid);
-      if (w < WHITE_NEEDED) {
-        return res.status(403).json({ success: false, code: "VIEWS_REQUIRED", error: `Need ${WHITE_NEEDED} videos with ${WHITE_VIEWS}+ views (${w}/${WHITE_NEEDED})` });
-      }
-      const granted = await grantWhiteIfEligible(uid);
-      return res.json({ success: true, granted, color: "white" });
-    } catch (e) {
-      console.error("CLAIM WHITE ERROR:", e);
-      return res.status(500).json({ success: false, error: "Server error" });
-    }
-  });
-
-  async function sweepGreyTicks() {
+  async function sweep() {
     if (sweeping) return;
     sweeping = true;
     try {
-      // READS SAVER: Render free server baar-baar so/jaag jata hai aur har start par ye poori
-      // sweep chalti thi. Ab Firestore me last-run likha rehta hai -> 6 ghante me sirf ek baar.
       const markRef = db.collection("appCache").doc("tickSweep");
       const mark = await markRef.get().catch(() => null);
       const lastAt = mark && mark.exists ? Number(mark.get("at") || 0) : 0;
       if (Date.now() - lastAt < 6 * 60 * 60 * 1000 - 60 * 1000) return;
       await markRef.set({ at: Date.now() }).catch(() => {});
+
       const per = new Map();
-      const snap = await db.collection("all_videos").where("views", ">=", WHITE_VIEWS).select("userId", "views").get();
+      const snap = await db
+        .collection("all_videos")
+        .where("views", ">=", WHITE_VIEWS)
+        .select("userId", "createdAt")
+        .get();
       snap.forEach((d) => {
         const uid = d.get("userId");
-        if (!uid) return;
-        const v = Number(d.get("views") || 0);
-        const c = per.get(uid) || { w: 0, g: 0 };
-        c.w += 1;
-        if (v >= GREY_VIEWS) c.g += 1;
-        per.set(uid, c);
+        if (!uid || !inWindow(d.get("createdAt"))) return;
+        per.set(uid, (per.get(uid) || 0) + 1);
       });
-      let greyN = 0;
-      let whiteN = 0;
-      for (const [uid, c] of per) {
+      const todo = new Set();
+      for (const [uid, n] of per) if (n >= NEEDED) todo.add(uid);
+
+      const autoUsers = await db.collection("users").where("verifiedBy", "==", "auto").select().get();
+      autoUsers.forEach((d) => todo.add(d.id));
+
+      let changed = 0;
+      for (const uid of todo) {
         try {
-          let done = false;
-          if (c.g >= GREY_NEEDED) done = await grantGreyIfEligible(uid);
-          if (done) greyN += 1;
-          else if (c.w >= WHITE_NEEDED && (await grantWhiteIfEligible(uid))) whiteN += 1;
+          const r = await engine.evaluate(uid, { reason: "sweep" });
+          if (r && r.changed) changed += 1;
         } catch (e) {
           console.error("AUTO TICK USER ERROR:", uid, e && e.message);
         }
       }
-      if (greyN || whiteN) console.log(`AUTO TICK SWEEP: grey=${greyN} white=${whiteN}`);
+      if (changed) console.log(`AUTO TICK SWEEP: ${changed}/${todo.size} users changed`);
     } catch (e) {
       console.error("AUTO TICK SWEEP ERROR:", e && e.message);
     } finally {
@@ -251,7 +104,9 @@ module.exports = function creatorTicks({ app, db, admin, verifyUser, generalLimi
   }
 
   if (process.env.AUTO_TICK_SWEEP !== "0") {
-    setTimeout(sweepGreyTicks, 90 * 1000);
-    setInterval(sweepGreyTicks, 6 * 60 * 60 * 1000);
+    setTimeout(sweep, 90 * 1000);
+    setInterval(sweep, 6 * 60 * 60 * 1000);
   }
+
+  return { evaluate: engine.evaluate };
 };

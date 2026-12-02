@@ -1,108 +1,59 @@
 'use strict';
 // =====================================================
-// AUTO TICK (server par, koi claim / button nahi):
-//   5 videos, har ek par 300+  views  -> White tick   (verifiedColor: "white")
-//   5 videos, har ek par 3000+ views  -> Grey V tick  (verifiedColor: "yellow")
-//        + face verify done + asli photo aur bio + quiz pass  (backend/creatorTicks.js jaisa HI rule)
-//        Ye shart poori na ho to 5x300 views par White tick milta hai.
+// AUTO TICK (Cloud Function) — rule tickEngine.js me hai (har video ka apna 1 mahina, Tiki jaisa):
+//   5 active videos x 300+ views      -> White tick
+//   phir ALAG 5 videos x 3000+ views     -> Grey V
+//   tick wali video delete / block       -> wo tick hat jata hai
 //
-// Chalta tab hi hai jab kisi video ke views 300 ya 3000 cross karte hain
-// (baaki sab update par turant return -> sasta). Us waqt owner ke videos
-// ek baar padhe jaate hain (sirf "views" field).
-//
-// - Admin ne baad me tick hata diya -> dobara auto nahi lagega (whiteAutoGranted / greyAutoGranted)
-// - Grey V white ko upgrade karta hai; Grey/white wale ko kabhi downgrade nahi karta
-// - Banned user ko tick nahi
+// Sasta: all_videos ke har write par turant return, sirf in cases me kaam:
+//   - video (apne 1 mahine ke andar) ke views 300 / 3000 cross hue
+//   - video delete hui ya block/hide hui  (aur wo user ki locked video thi)
 // =====================================================
-const { onDocumentUpdated } = require('firebase-functions/v2/firestore');
-const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+const { onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
+const { WHITE_VIEWS, GREY_VIEWS, inWindow, createTickEngine } = require('./tickEngine');
 
 const REGION = 'us-central1';
-const WHITE_VIEWS = 300;
-const GREY_VIEWS = 3000;
-const NEEDED = 5;
-const DEFAULT_AVATAR_MARK = '3135715'; // default profile icon (backend/creatorTicks.js jaisa hi)
-
-const faceDone = (d) => !!d && (d.faceVerified === true || d.faceStatus === 'submitted' || d.faceStatus === 'approved');
-const profileDone = (d) =>
-  !!d && !!d.profileImg && !String(d.profileImg).includes(DEFAULT_AVATAR_MARK) && !!String(d.bioText || '').trim();
-
 const db = getFirestore();
+const engine = createTickEngine({ db, FV: FieldValue, TS: Timestamp });
 
-async function grantFor(uid) {
-  if (!uid) return;
-  const userRef = db.collection('users').doc(uid);
-  const snap = await db.collection('all_videos').where('userId', '==', uid).select('views').get();
-  let white = 0;
-  let grey = 0;
-  snap.forEach((d) => {
-    const v = Number(d.get('views') || 0);
-    if (v >= WHITE_VIEWS) white += 1;
-    if (v >= GREY_VIEWS) grey += 1;
-  });
-  const greyViews = grey >= NEEDED;
-  const whiteViews = white >= NEEDED;
-  if (!greyViews && !whiteViews) return;
+const gone = (v) => !v || v.status === 'blocked' || v.hidden === true;
 
-  await db.runTransaction(async (tx) => {
-    const us = await tx.get(userRef);
-    if (!us.exists) return;
-    const u = us.data() || {};
-    if (u.banned === true) return;
-
-    // Grey V sirf tab jab views + face + photo/bio + quiz sab pure hon; warna views kaafi ho to White
-    const greyOk = greyViews && faceDone(u) && profileDone(u) && u.quizPassed === true;
-    const wantColor = greyOk ? 'yellow' : whiteViews ? 'white' : null;
-    if (!wantColor) return;
-
-    const cur = u.verified === true ? (u.verifiedColor === 'yellow' ? 'yellow' : 'white') : null;
-
-    if (wantColor === 'yellow') {
-      if (cur === 'yellow') return;
-      if (u.greyAutoGranted === true) return; // admin ne hataya tha
-    } else {
-      if (cur) return; // pehle se koi tick hai
-      if (u.whiteAutoGranted === true || u.greyAutoGranted === true) return; // admin ne hataya tha
-    }
-
-    const patch = { verified: true, verifiedColor: wantColor };
-    if (wantColor === 'yellow') {
-      patch.greyAutoGranted = true;
-      patch.greyAutoGrantedAt = FieldValue.serverTimestamp();
-    } else {
-      patch.whiteAutoGranted = true;
-      patch.whiteAutoGrantedAt = FieldValue.serverTimestamp();
-    }
-    tx.update(userRef, patch);
-    tx.set(db.collection('verifiedGrants').doc(), {
-      userId: uid,
-      username: u.username || '',
-      verified: true,
-      color: wantColor,
-      adminId: 'auto',
-      auto: true,
-      reason: wantColor === 'yellow' ? `${NEEDED} videos x ${GREY_VIEWS}+ views + face/profile/quiz` : `${NEEDED} videos x ${WHITE_VIEWS}+ views`,
-      createdAt: FieldValue.serverTimestamp(),
-    });
-  });
+async function isLockedVideo(uid, videoId) {
+  const u = await db.collection('users').doc(uid).get();
+  const ct = (u.exists && u.get('creatorTick')) || {};
+  const has = (t) => !!t && Array.isArray(t.videoIds) && t.videoIds.includes(videoId);
+  return has(ct.white) || has(ct.grey);
 }
 
-exports.autoCreatorTick = onDocumentUpdated(
+exports.autoCreatorTick = onDocumentWritten(
   { region: REGION, document: 'all_videos/{videoId}', maxInstances: 10, memory: '256MiB' },
   async (event) => {
-    const b = event.data && event.data.before && event.data.before.data();
-    const a = event.data && event.data.after && event.data.after.data();
-    if (!b || !a) return;
-    const bv = Number(b.views || 0);
-    const av = Number(a.views || 0);
-    const crossed = (t) => bv < t && av >= t;
-    if (!crossed(WHITE_VIEWS) && !crossed(GREY_VIEWS)) return;
+    const b = event.data && event.data.before && event.data.before.exists ? event.data.before.data() : null;
+    const a = event.data && event.data.after && event.data.after.exists ? event.data.after.data() : null;
+    const videoId = event.params.videoId;
     try {
-      await grantFor(a.userId);
+      // 1) Delete / block / hide -> locked video thi to tick dobara jaancho (hat jayega)
+      if (b && !gone(b) && gone(a)) {
+        const uid = b.userId;
+        if (uid && (await isLockedVideo(uid, videoId))) {
+          await engine.evaluate(uid, { reason: a ? 'blocked' : 'deleted' });
+        }
+        return;
+      }
+      if (!b || !a) return; // naya video -> abhi 0 views
+
+      // 2) Views threshold cross (sirf is mahine ki video)
+      const bv = Number(b.views || 0);
+      const av = Number(a.views || 0);
+      const crossed = (t) => bv < t && av >= t;
+      if (!crossed(WHITE_VIEWS) && !crossed(GREY_VIEWS)) return;
+      if (!inWindow(a.createdAt)) return; // video ka 1 mahina khatam -> ab ginti nahi
+      await engine.evaluate(a.userId, { reason: 'views' });
     } catch (e) {
-      console.error('autoCreatorTick error', e);
+      console.error('autoCreatorTick error', videoId, e);
     }
   }
 );
 
-exports._grantFor = grantFor;
+exports._evaluate = engine.evaluate;

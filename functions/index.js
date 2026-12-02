@@ -11,8 +11,9 @@ initializeApp();
 
 // PUSH NOTIFICATIONS (live start, share, like, comment, reply, follow) - notifications.js ke sab triggers yahan se deploy hote hain
 Object.assign(exports, require('./notifications'));
-// AUTO TICK: 5 videos x 300 views -> white, 5 videos x 3000 views -> Grey V
-exports.autoCreatorTick = require('./creatorTicks').autoCreatorTick;
+// AUTO TICK (monthly, Tiki jaisa): is mahine 5 videos x 300 -> White, alag 5 x 3000 -> Grey V, locked video delete -> tick hatega
+// Naam badla (Updated -> Written trigger): deploy par purana 'autoCreatorTick' delete karne ko bolega -> 'y' dabao
+exports.creatorTickWatch = require('./creatorTicks').autoCreatorTick;
 // GALI + GALAT PHOTO/VIDEO FILTER: profile (name/username/bio/DP) aur video post (caption/thumbnail)
 Object.assign(exports, require('./contentModeration'));
 // GUEST FEED: users/{uid} ki sirf safe copy -> publicProfiles/{uid} (bina login wale padh sakein)

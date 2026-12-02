@@ -12,12 +12,13 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons, FontAwesome5 } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { collection, doc, onSnapshot, query, where } from "@react-native-firebase/firestore";
+import { doc, getDoc, onSnapshot } from "@react-native-firebase/firestore";
 import { useRouter } from "../utils/safeRouter";
 import useBackStep from "../utils/useBackStep";
 import { auth, db } from "./firebaseConfig";
 import { fetchUserVideos } from "../utils/userVideos";
 import { callApi } from "../utils/api";
+import { daysAgo, shortDate, splitTickVideos } from "../utils/creatorTickRules";
 
 const GREY_V_IMG = require("../assets/images/grey-v-tick.webp");
 const { width: W } = Dimensions.get("window");
@@ -25,9 +26,11 @@ const { width: W } = Dimensions.get("window");
 const YELLOW = "#FFE600";
 const BG = "#0E0E0E";
 const CARD = "#1C1C1E";
-const VIRAL_PLAYS = 3000; // 1 viral video = 3000+ plays
+// Rule server (backend/tickEngine.js) jaisa hi — MONTHLY, Tiki jaisa:
+//   is mahine ki 5 videos x 300+ -> White V,  phir ALAG 5 videos x 3000+ -> Grey V
+const VIRAL_PLAYS = 3000;
 const VIRAL_NEEDED = 5;
-const WHITE_VIEWS = 300; // White V: 5 videos x 300+ views
+const WHITE_VIEWS = 300;
 const WHITE_NEEDED = 5;
 
 // ---------- levels ----------
@@ -85,7 +88,7 @@ export default function CreatorVerification() {
 
   const [view, setView] = useState("privileges"); // privileges | hub
   const [data, setData] = useState(null);
-  const [vids, setVids] = useState({ plays: 0, likes: 0, viral: 0, top: [], white: 0 });
+  const [vids, setVids] = useState({ plays: 0, likes: 0 });
   const viewRef = useRef(view);
   viewRef.current = view;
 
@@ -100,28 +103,43 @@ export default function CreatorVerification() {
     return onSnapshot(doc(db, "users", uid), (sn) => setData(sn.exists() ? sn.data() : {}), () => setData({}));
   }, [uid]);
 
+  // user ki videos (newest 300, 2 min cache) -> plays/likes + tick progress ka raw data
+  const [list, setList] = useState(null);
+  const [extra, setExtra] = useState({}); // locked videos jo list me nahi aayi (id -> doc | null)
   useEffect(() => {
     if (!uid) return;
     let dead = false;
     fetchUserVideos(uid, 300)
-      .then((list) => {
+      .then((l) => {
         if (dead) return;
-        let plays = 0, likes = 0, viral = 0, white = 0;
-        const all = [];
-        list.forEach((v) => {
-          const d = { id: v.id };
-          const p = Number(v.views || 0);
-          plays += p; likes += Number(v.likes || 0);
-          if (p >= VIRAL_PLAYS) viral += 1;
-          if (p >= WHITE_VIEWS) white += 1;
-          all.push({ id: d.id, views: p, thumb: v.thumbnail || v.thumb || null });
-        });
-        all.sort((a, b) => b.views - a.views); // sabse zyada view wale pehle
-        setVids({ plays, likes, viral, white, top: all.slice(0, WHITE_NEEDED) });
+        let plays = 0, likes = 0;
+        l.forEach((v) => { plays += Number(v.views || 0); likes += Number(v.likes || 0); });
+        setVids((p) => ({ ...p, plays, likes }));
+        setList(l);
       })
-      .catch(() => {});
+      .catch(() => !dead && setList([]));
     return () => { dead = true; };
   }, [uid]);
+
+  // White / Grey progress, locked videos, "X days ago" — sab ek memo me (fast)
+  const tick = useMemo(
+    () => (list ? splitTickVideos(list, data, extra) : null),
+    [list, data, extra]
+  );
+
+  // Locked video list (300 newest) me nahi aayi -> sirf unka seedha getDoc (max 10)
+  useEffect(() => {
+    if (!tick || !tick.missing.length) return;
+    const need = tick.missing.filter((id) => !(id in extra)).slice(0, 10);
+    if (!need.length) return;
+    let dead = false;
+    Promise.all(need.map((id) => getDoc(doc(db, "all_videos", id)).then((s) => [id, s.exists() ? { id, ...s.data() } : null]).catch(() => [id, null])))
+      .then((pairs) => {
+        if (dead) return;
+        setExtra((p) => { const n = { ...p }; pairs.forEach(([id, v]) => { n[id] = v; }); return n; });
+      });
+    return () => { dead = true; };
+  }, [tick, extra]);
 
   // current level: -1 = none, 0 = Verified User, 1 = White, 2 = Grey, 3 = Blue
   const current = useMemo(() => {
@@ -131,30 +149,22 @@ export default function CreatorVerification() {
     return face ? 0 : -1;
   }, [data]);
 
-  // 5 videos x 300+ views + face done  ->  server White V de deta hai (auto, ek hi baar)
-  const claimed = useRef(false);
+  // Server se sync (tick lagana / hatana server hi karta hai). Sirf tab bulao jab zarurat dikhe:
+  //   - White nahi hai aur is mahine 5x300 ho gaye
+  //   - White hai, Grey nahi aur alag 5x3000 ho gaye
+  //   - koi locked video delete/block ho gayi (tick hatna chahiye)
+  const synced = useRef("");
   useEffect(() => {
-    if (!data || current !== 0 || claimed.current) return;
-    if (vids.white >= WHITE_NEEDED) {
-      claimed.current = true;
-      callApi("/creator/claim-white", {}).catch(() => { claimed.current = false; });
-    }
-  }, [data, current, vids.white]);
-
-  // Grey V: 5 videos x 3000+ views (+ real photo & bio + quiz) -> server Grey V de deta hai (auto)
-  const greyReady = useMemo(() => {
-    if (!data) return false;
-    const photoOk = !!data.profileImg && !String(data.profileImg).includes("3135715");
-    return photoOk && !!String(data.bioText || "").trim() && data.quizPassed === true;
-  }, [data]);
-  const claimedGrey = useRef(false);
-  useEffect(() => {
-    if (!data || current < 0 || current >= 2 || claimedGrey.current) return;
-    if (vids.viral >= VIRAL_NEEDED && greyReady) {
-      claimedGrey.current = true;
-      callApi("/creator/claim-grey", {}).catch(() => {});
-    }
-  }, [data, current, vids.viral, greyReady]);
+    if (!tick || !data || tick.missing.some((id) => !(id in extra))) return;
+    const whiteOn = !!tick.whiteLocked || current >= 1;
+    const needWhite = !tick.whiteLocked && current < 1 && tick.whiteCount >= WHITE_NEEDED;
+    const needGrey = !tick.greyLocked && current < 2 && tick.greyCount >= VIRAL_NEEDED && (whiteOn || tick.whiteCount >= WHITE_NEEDED);
+    if (!needWhite && !needGrey && !tick.lockBroken) return;
+    const key = `${needWhite}|${needGrey}|${tick.lockBroken}`;
+    if (synced.current === key) return;
+    synced.current = key;
+    callApi("/creator/tick-check", {}).catch(() => { synced.current = ""; });
+  }, [tick, data, current, extra]);
 
   // ---- smooth cross-fade between the two views ----
   const fade = useRef(new Animated.Value(1)).current;
@@ -198,7 +208,7 @@ export default function CreatorVerification() {
           {view === "privileges" ? (
             <Privileges current={current} onBack={goBack} router={router} />
           ) : (
-            <Hub current={current} me={me} vids={vids} greyReady={greyReady} onBack={goBack} router={router} />
+            <Hub current={current} me={me} vids={vids} tick={tick} onBack={goBack} router={router} />
           )}
         </Animated.View>
       </SafeAreaView>
@@ -269,7 +279,7 @@ const Privileges = memo(function Privileges({ current, onBack, router }) {
 // ======================================================================
 // VIEW 2 : Creator Hub
 // ======================================================================
-const Hub = memo(function Hub({ current, me, vids, greyReady, onBack, router }) {
+const Hub = memo(function Hub({ current, me, vids, tick, onBack, router }) {
   const initial = Math.max(0, Math.min(current, 3));
   const [idx, setIdx] = useState(initial);
   const listRef = useRef(null);
@@ -287,9 +297,9 @@ const Hub = memo(function Hub({ current, me, vids, greyReady, onBack, router }) 
 
   const renderPage = useCallback(({ item, index }) => (
     <View style={{ width: W }}>
-      <Page lv={item} index={index} current={current} me={me} vids={vids} greyReady={greyReady} router={router} goTo={goTo} />
+      <Page lv={item} index={index} current={current} me={me} vids={vids} tick={tick} router={router} goTo={goTo} />
     </View>
-  ), [current, me, vids, greyReady, router, goTo]);
+  ), [current, me, vids, tick, router, goTo]);
 
   const lv = LEVELS[idx];
   const status = idx === current ? "Current Identity" : idx < current ? "Unlocked" : "Locked";
@@ -353,59 +363,192 @@ const Hub = memo(function Hub({ current, me, vids, greyReady, onBack, router }) 
 });
 
 // ---------- one page per level ----------
-const Page = memo(function Page({ lv, index, current, me, vids, greyReady, router, goTo }) {
-  // White V: user ke top-5 videos (sabse zyada view) + 300 views ka progress
+// Stats + tiles (unlocked level par)
+const UnlockedExtras = memo(function UnlockedExtras({ me, vids, router, week }) {
+  return (
+    <>
+      <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} style={{ marginTop: 14 }} contentContainerStyle={s.tiles}>
+        <Tile icon={<MaterialCommunityIcons name="shield-check" size={30} color="#2EE6B6" />} big="Excellent" small="Status" />
+        <CategoryTile me={me} router={router} />
+        <Tile icon={<View style={s.coin}><Text style={s.coinT}>T</Text></View>} big={String(me.wallet)} small="Wallet"
+          onPress={() => router.push("/wallet")} />
+        <Tile icon={<MaterialCommunityIcons name="trophy" size={30} color="#FFB21E" />} big="Join ›" bigColor={YELLOW}
+          small="Family" onPress={() => router.push("/family")} />
+      </ScrollView>
+      <View style={s.panel}>
+        <Text style={s.panelTitle}>Data analysis {week && <Text style={s.panelHint}>(Latest 7 days)</Text>}</Text>
+        <View style={s.stats}>
+          <Stat n={fmt(vids.plays)} l="Plays" />
+          <Stat n={String(vids.likes)} l="Likes" />
+          <Stat n={String(me.fans)} l="New fans" />
+        </View>
+      </View>
+    </>
+  );
+});
+
+// Rule box: har video post date se 1 mahina ginti me
+const MonthBar = memo(function MonthBar({ active }) {
+  return (
+    <View style={s.monthBar}>
+      <Ionicons name="calendar-outline" size={15} color="#d0d0d4" />
+      <Text style={s.monthTxt}>Each video counts for 1 month from its post date</Text>
+      <Text style={s.monthLeft}>{active} active</Text>
+    </View>
+  );
+});
+
+// Tick dene wali 5 videos — hamesha dikhti hain (lock)
+const LockedPanel = memo(function LockedPanel({ title, items, need, router, tier }) {
+  return (
+    <View style={s.panel}>
+      <View style={s.rowBetween}>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Badge k={tier} size={20} />
+          <Text style={[s.panelTitle, { marginLeft: 8, fontSize: 16.5 }]}>{title}</Text>
+        </View>
+        <Ionicons name="lock-closed" size={16} color={YELLOW} />
+      </View>
+      {items.map((v, i) => (
+        <VideoRow key={v.id} v={v.gone ? null : v} n={i + 1} need={need} router={router} locked />
+      ))}
+      <View style={s.warn}>
+        <Ionicons name="information-circle-outline" size={16} color="#FFB21E" />
+        <Text style={s.warnTxt}>
+          {tier === "grey" ? "Grey V" : "White V"} is linked to these videos. Deleting any of them removes this tick.
+        </Text>
+      </View>
+    </View>
+  );
+});
+
+const Page = memo(function Page({ lv, index, current, me, vids, tick, router, goTo }) {
+  if (!tick && (lv.key === "white" || lv.key === "grey")) {
+    return <View style={s.lockedBox}><ActivityIndicator color={YELLOW} /></View>;
+  }
+
+  // ---------------- WHITE V ----------------
   if (lv.key === "white") {
-    const done = vids.white >= WHITE_NEEDED;
+    // Mil chuka (auto) -> wahi 5 locked videos hamesha
+    if (tick.whiteLocked) {
+      return (
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
+          <Text style={s.hint}>You are White V! These videos earned your tick</Text>
+          <LockedPanel title="White V videos" items={tick.whiteLocked} need={WHITE_VIEWS} router={router} tier="white" />
+          <UnlockedExtras me={me} vids={vids} router={router} />
+        </ScrollView>
+      );
+    }
+    // Admin / purana White tick (locked videos nahi)
+    if (index <= current) {
+      return (
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
+          <Text style={s.hint}>You are White V!</Text>
+          <UnlockedExtras me={me} vids={vids} router={router} />
+        </ScrollView>
+      );
+    }
+    const got = Math.min(tick.whiteCount, WHITE_NEEDED);
+    const done = tick.whiteCount >= WHITE_NEEDED;
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
         <Text style={s.hint}>
-          {index <= current
-            ? "You are White V! Your top videos:"
-            : done ? "Target complete! White V is being applied..." : "Get 300+ views on 5 videos to become White V!"}
+          {done ? "Target complete! White V is being applied..." : `Get ${WHITE_VIEWS}+ views on ${WHITE_NEEDED} videos within 1 month of posting to become White V!`}
         </Text>
+        <MonthBar active={tick.activeCount} />
         <View style={s.panel}>
           <View style={s.rowBetween}>
-            <Text style={s.panelTitle}>Top {WHITE_NEEDED} videos</Text>
-            <Text style={[s.count, { fontSize: 15, color: done ? YELLOW : "#8d8d92" }]}>
-              {Math.min(vids.white, WHITE_NEEDED)}/{WHITE_NEEDED}
-            </Text>
+            <Text style={s.panelTitle}>This month's videos</Text>
+            <Text style={[s.count, { fontSize: 15, color: done ? YELLOW : "#8d8d92" }]}>{got}/{WHITE_NEEDED}</Text>
           </View>
-          <Text style={[s.small, { marginTop: 4 }]}>Each video needs {WHITE_VIEWS}+ views</Text>
+          <Segs got={got} total={WHITE_NEEDED} />
+          <Text style={[s.small, { marginTop: 8 }]}>
+            Any 5 of your active videos. A video posted on 4th counts till 4th of next month, then it leaves your progress.
+          </Text>
           {Array.from({ length: WHITE_NEEDED }).map((_, i) => (
-            <VideoRow key={i} v={vids.top[i]} n={i + 1} router={router} />
+            <VideoRow key={i} v={tick.whiteTop[i]} n={i + 1} need={WHITE_VIEWS} router={router} />
           ))}
         </View>
-        {index > current && current < 0 && (
-          <TouchableOpacity activeOpacity={0.85} style={[s.yBtn, { marginTop: 16 }]} onPress={() => router.push("/creator")}>
-            <Text style={s.yBtnT}>Verify face first</Text>
-          </TouchableOpacity>
-        )}
-        {index > current && current >= 0 && (
+        {!done && (
           <TouchableOpacity activeOpacity={0.85} style={[s.yBtn, { marginTop: 16 }]} onPress={() => router.push("/camera")}>
             <Text style={s.yBtnT}>Shoot video now</Text>
           </TouchableOpacity>
         )}
-        {index <= current && (
-          <>
-            <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} style={{ marginTop: 14 }} contentContainerStyle={s.tiles}>
-              <Tile icon={<MaterialCommunityIcons name="shield-check" size={30} color="#2EE6B6" />} big="Excellent" small="Status" />
-              <CategoryTile me={me} router={router} />
-              <Tile icon={<View style={s.coin}><Text style={s.coinT}>T</Text></View>} big={String(me.wallet)} small="Wallet"
-                onPress={() => router.push("/wallet")} />
-              <Tile icon={<MaterialCommunityIcons name="trophy" size={30} color="#FFB21E" />} big="Join ›" bigColor={YELLOW}
-                small="Family" onPress={() => router.push("/family")} />
-            </ScrollView>
-            <View style={s.panel}>
-              <Text style={s.panelTitle}>Data analysis</Text>
-              <View style={s.stats}>
-                <Stat n={fmt(vids.plays)} l="Plays" />
-                <Stat n={String(vids.likes)} l="Likes" />
-                <Stat n={String(me.fans)} l="New fans" />
+      </ScrollView>
+    );
+  }
+
+  // ---------------- GREY V ----------------
+  if (lv.key === "grey") {
+    if (tick.greyLocked) {
+      return (
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
+          <Text style={s.hint}>You are Grey V! These videos earned your tick</Text>
+          <LockedPanel title="Grey V videos" items={tick.greyLocked} need={VIRAL_PLAYS} router={router} tier="grey" />
+          <UnlockedExtras me={me} vids={vids} router={router} week />
+        </ScrollView>
+      );
+    }
+    if (index <= current) {
+      return (
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
+          <UnlockedExtras me={me} vids={vids} router={router} week />
+        </ScrollView>
+      );
+    }
+    // White pehle
+    if (current < 1 && !tick.whiteLocked) {
+      return (
+        <View style={s.lockedBox}>
+          <Badge k="white" size={90} dim />
+          <Text style={s.lockedTxt}>Become White V first, then get Grey V with {VIRAL_NEEDED} new videos</Text>
+          <TouchableOpacity activeOpacity={0.85} style={s.yBtn} onPress={() => goTo(1)}>
+            <Text style={s.yBtnT}>Become White V</Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+    const got = Math.min(tick.greyCount, VIRAL_NEEDED);
+    const done = tick.greyCount >= VIRAL_NEEDED;
+    return (
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
+        <Text style={s.hint}>
+          {done ? "Target complete! Grey V is being applied..." : `Get ${VIRAL_PLAYS}+ views on ${VIRAL_NEEDED} new videos within 1 month of posting to become Grey V!`}
+        </Text>
+        <MonthBar active={tick.activeCount} />
+        <View style={s.panel}>
+          <View style={s.viralRow}>
+            <LinearGradient colors={["#FF5A6A", "#FF8A3D"]} style={s.viralIcon}>
+              <MaterialCommunityIcons name="video-vintage" size={30} color="#fff" />
+            </LinearGradient>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <View style={s.rowBetween}>
+                <Text style={s.viralT}>Viral Video x {VIRAL_NEEDED}</Text>
+                <Text style={[s.count, { fontSize: 15, color: done ? YELLOW : "#8d8d92" }]}>{got}/{VIRAL_NEEDED}</Text>
               </View>
+              <Text style={s.small}>Viral Video: Play time ≥ {VIRAL_PLAYS}</Text>
+              <Segs got={got} total={VIRAL_NEEDED} />
             </View>
-          </>
+          </View>
+          <Text style={s.small}>White V videos don't count — need 5 different active videos.</Text>
+          {Array.from({ length: VIRAL_NEEDED }).map((_, i) => (
+            <VideoRow key={i} v={tick.greyTop[i]} n={i + 1} need={VIRAL_PLAYS} router={router} />
+          ))}
+          {!done && (
+            <TouchableOpacity activeOpacity={0.85} style={[s.yBtn, { marginTop: 14 }]} onPress={() => router.push("/camera")}>
+              <Text style={s.yBtnT}>Shoot video now</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {tick.whiteLocked && (
+          <LockedPanel title="Your White V videos" items={tick.whiteLocked} need={WHITE_VIEWS} router={router} tier="white" />
         )}
+
+        <Text style={[s.small, { marginTop: 20, marginBottom: 6, fontSize: 15 }]}>How to make a video viral</Text>
+        <Task icon="videocam-outline" t="Improve shooting skills" b="Learn" onPress={() => router.push("/guidelines")} />
+        <Task icon="chatbubble-ellipses-outline" t="Reply to comments" b="Reply" onPress={() => router.push("/(tabs)/messages")} />
+        <Task icon="share-social-outline" t="Share videos with others" b="Share" onPress={() => router.push("/(tabs)/")} />
       </ScrollView>
     );
   }
@@ -414,24 +557,7 @@ const Page = memo(function Page({ lv, index, current, me, vids, greyReady, route
   if (index <= current) {
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
-        <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={s.tiles}>
-          <Tile icon={<MaterialCommunityIcons name="shield-check" size={30} color="#2EE6B6" />} big="Excellent" small="Status" />
-          <CategoryTile me={me} router={router} />
-          <Tile icon={<View style={s.coin}><Text style={s.coinT}>T</Text></View>} big={String(me.wallet)} small="Wallet"
-            onPress={() => router.push("/wallet")} />
-          <Tile icon={<MaterialCommunityIcons name="trophy" size={30} color="#FFB21E" />} big="Join ›" bigColor={YELLOW}
-            small="Family" onPress={() => router.push("/family")} />
-        </ScrollView>
-
-        <View style={s.panel}>
-          <Text style={s.panelTitle}>Data analysis <Text style={s.panelHint}>(Latest 7 days)</Text></Text>
-          <View style={s.stats}>
-            <Stat n={fmt(vids.plays)} l="Plays" />
-            <Stat n={String(vids.likes)} l="Likes" />
-            <Stat n={String(me.fans)} l="New fans" />
-          </View>
-        </View>
-
+        <UnlockedExtras me={me} vids={vids} router={router} week />
         <TouchableOpacity activeOpacity={0.9} style={s.panel} onPress={() => router.push("/event")}>
           <Text style={s.panelTitle}>Challenge Activity Centre</Text>
           <LinearGradient colors={["#FFC25A", "#FF8A3D"]} style={s.banner}>
@@ -456,63 +582,7 @@ const Page = memo(function Page({ lv, index, current, me, vids, greyReady, route
     );
   }
 
-  // Grey V locked -> 5 videos x 3000+ views target
-  if (lv.key === "grey") {
-    const got = Math.min(vids.viral, VIRAL_NEEDED);
-    const done = vids.viral >= VIRAL_NEEDED;
-    const hint = current < 0
-      ? "Verify your face first, then reach 3000+ views on 5 videos to become Grey V!"
-      : !done
-        ? "Get 3000+ views on 5 videos and become a Grey V creator now!"
-        : greyReady
-          ? "Target complete! Grey V is being applied..."
-          : "Target complete! Add a real photo & bio and pass the quiz to get Grey V.";
-    return (
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
-        <Text style={s.hint}>{hint}</Text>
-        <View style={s.panel}>
-          <View style={s.rowBetween}>
-            <Text style={s.small}>Updates live as your views grow</Text>
-            <Text style={[s.count, { fontSize: 15, color: done ? YELLOW : "#8d8d92" }]}>{got}/{VIRAL_NEEDED}</Text>
-          </View>
-          <View style={s.viralRow}>
-            <LinearGradient colors={["#FF5A6A", "#FF8A3D"]} style={s.viralIcon}>
-              <MaterialCommunityIcons name="video-vintage" size={30} color="#fff" />
-            </LinearGradient>
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={s.viralT}>Viral Video x {VIRAL_NEEDED}</Text>
-              <Text style={s.small}>Viral Video: Play time ≥ {VIRAL_PLAYS}</Text>
-              <View style={s.segs}>
-                {Array.from({ length: VIRAL_NEEDED }).map((_, i) => (
-                  <View key={i} style={[s.seg, i < got && { backgroundColor: YELLOW }]} />
-                ))}
-              </View>
-            </View>
-          </View>
-          {Array.from({ length: VIRAL_NEEDED }).map((_, i) => (
-            <VideoRow key={i} v={vids.top[i]} n={i + 1} need={VIRAL_PLAYS} router={router} />
-          ))}
-          {done && !greyReady && (
-            <TouchableOpacity activeOpacity={0.85} style={[s.yBtn, { marginTop: 14 }]} onPress={() => router.push("/creator")}>
-              <Text style={s.yBtnT}>Complete profile & quiz</Text>
-            </TouchableOpacity>
-          )}
-          {!done && (
-            <TouchableOpacity activeOpacity={0.85} style={[s.yBtn, { marginTop: 14 }]} onPress={() => router.push("/camera")}>
-              <Text style={s.yBtnT}>Shoot video now</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        <Text style={[s.small, { marginTop: 20, marginBottom: 6, fontSize: 15 }]}>How to make a video viral</Text>
-        <Task icon="videocam-outline" t="Improve shooting skills" b="Learn" onPress={() => router.push("/guidelines")} />
-        <Task icon="chatbubble-ellipses-outline" t="Reply to comments" b="Reply" onPress={() => router.push("/(tabs)/messages")} />
-        <Task icon="share-social-outline" t="Share videos with others" b="Share" onPress={() => router.push("/(tabs)/")} />
-      </ScrollView>
-    );
-  }
-
-  // White V / Verified User locked (face verify baaki)
+  // Verified User locked (face verify baaki)
   return (
     <View style={s.lockedBox}>
       <Ionicons name="person-circle-outline" size={110} color="#555" />
@@ -524,10 +594,21 @@ const Page = memo(function Page({ lv, index, current, me, vids, greyReady, route
   );
 });
 
-const VideoRow = memo(function VideoRow({ v, n, need = WHITE_VIEWS, router }) {
+const Segs = memo(function Segs({ got, total }) {
+  return (
+    <View style={s.segs}>
+      {Array.from({ length: total }).map((_, i) => (
+        <View key={i} style={[s.seg, i < got && { backgroundColor: YELLOW }]} />
+      ))}
+    </View>
+  );
+});
+
+const VideoRow = memo(function VideoRow({ v, n, need = WHITE_VIEWS, router, locked }) {
   const views = v ? v.views : 0;
   const pct = Math.min(1, views / need);
   const ok = views >= need;
+  const ago = v ? daysAgo(v.at) : "";
   return (
     <TouchableOpacity
       activeOpacity={v ? 0.8 : 1}
@@ -539,14 +620,27 @@ const VideoRow = memo(function VideoRow({ v, n, need = WHITE_VIEWS, router }) {
         <Image source={{ uri: v.thumb }} style={s.vThumb} />
       ) : (
         <View style={[s.vThumb, { alignItems: "center", justifyContent: "center" }]}>
-          <Ionicons name="videocam-outline" size={22} color="#666" />
+          <Ionicons name={locked && !v ? "trash-outline" : "videocam-outline"} size={22} color="#666" />
         </View>
       )}
       <View style={{ flex: 1, marginLeft: 12 }}>
         <View style={s.rowBetween}>
-          <Text style={s.vViews}>{v ? `${fmt(views)} views` : "No video yet"}</Text>
-          {ok ? <Ionicons name="checkmark-circle" size={20} color={YELLOW} /> : <Text style={s.small}>{views}/{need}</Text>}
+          <Text style={s.vViews}>{v ? `${fmt(views)} views` : locked ? "Video deleted" : "No video yet"}</Text>
+          {ok ? <Ionicons name="checkmark-circle" size={20} color={YELLOW} /> : v ? <Text style={s.small}>{views}/{need}</Text> : null}
         </View>
+        {!!ago && (
+          <View style={s.agoRow}>
+            <Ionicons name="time-outline" size={12} color="#8d8d92" />
+            <Text style={s.agoTxt}>
+              Posted {ago === "Today" || ago === "Yesterday" ? ago.toLowerCase() : ago} · {shortDate(v.at)}
+            </Text>
+            {!locked && !ok && v.until > 0 && (
+              <Text style={[s.agoLeft, v.left <= 3 && { color: "#FF5A6A" }]}>
+                {v.left === 0 ? "Last day" : `${v.left}d left`}
+              </Text>
+            )}
+          </View>
+        )}
         <View style={s.vBarBg}><View style={[s.vBar, { width: `${pct * 100}%` }, ok && { backgroundColor: YELLOW }]} /></View>
       </View>
     </TouchableOpacity>
@@ -680,4 +774,12 @@ const s = StyleSheet.create({
   vBar: { height: 6, borderRadius: 3, backgroundColor: "#FFB21E" },
   lockedBox: { alignItems: "center", paddingHorizontal: 34, paddingTop: 70 },
   lockedTxt: { color: "#9a9a9f", fontSize: 18, fontWeight: "600", textAlign: "center", marginTop: 22, marginBottom: 26 },
+  agoRow: { flexDirection: "row", alignItems: "center", marginTop: 3 },
+  agoTxt: { color: "#8d8d92", fontSize: 12, marginLeft: 4, flex: 1 },
+  agoLeft: { color: YELLOW, fontSize: 11.5, fontWeight: "700", marginLeft: 6 },
+  monthBar: { flexDirection: "row", alignItems: "center", backgroundColor: "#262628", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginTop: 6 },
+  monthTxt: { color: "#fff", fontSize: 14, fontWeight: "700", marginLeft: 6, flex: 1 },
+  monthLeft: { color: YELLOW, fontSize: 13, fontWeight: "700" },
+  warn: { flexDirection: "row", alignItems: "flex-start", marginTop: 14, backgroundColor: "#2a2418", borderRadius: 8, padding: 10 },
+  warnTxt: { color: "#e8c98a", fontSize: 12.5, marginLeft: 6, flex: 1, lineHeight: 17 },
 });

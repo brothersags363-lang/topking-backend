@@ -1,3 +1,6 @@
+// PURANA (lifetime views wala) — ab tick MONTHLY system se lagta hai (tickEngine.js).
+// Galti se na chale isliye band. Zarurat ho to: node backfillTicks.js --legacy
+if (!process.argv.includes("--legacy")) { console.log("Deprecated: monthly tick system (creatorTicks.js) ab khud tick lagata hai."); process.exit(0); }
 // Ek baar chalao: jin users ke videos pehle se 300/3000 views cross kar chuke hain unko tick de do.
 //   cd backend
 //   node backfillTicks.js --dry     <- sirf dikhao
