@@ -540,15 +540,16 @@ export default function ProfileScreen() {
             uploadStatus: false,
             profileImg: user.photoURL || AVATAR_FALLBACK,
             usernameSet: false,
+            profileSetupDone: false,
           };
           await setDoc(doc(db, 'users', user.uid), newUserData);
           setLoading(false);
-          router.replace({ pathname: '/editProfile', params: { force: '1' } });
+          router.replace('/setupProfile'); // naya user: photo, name, username, password
           return;
         } else if (userSnap.data()?.usernameSet === false) {
           // Username add nahi kiya -> profile mat kholo, Edit Profile par bhejo
           setLoading(false);
-          router.replace({ pathname: '/editProfile', params: { force: '1' } });
+          router.replace('/setupProfile'); // naya user: photo, name, username, password
           return;
         } else {
           videosPromise = loadVideos(user.uid); // header ke saath parallel

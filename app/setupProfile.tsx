@@ -1,19 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
-import { getAuth as getNativeAuth, verifyPhoneNumber, PhoneAuthState } from '@react-native-firebase/auth';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack } from 'expo-router';
-import { useRouter } from '../utils/safeRouter';
-import { EmailAuthProvider, PhoneAuthProvider, linkWithCredential } from '@react-native-firebase/auth';
-import { doc, getDoc, setDoc } from '@react-native-firebase/firestore';
+import { signOut } from '@react-native-firebase/auth';
+import { collection, doc, getDoc, getDocs, limit, query, setDoc, where } from '@react-native-firebase/firestore';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  BackHandler,
   Image,
   KeyboardAvoidingView,
   Platform,
-  
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -23,58 +19,36 @@ import {
   View,
 } from 'react-native';
 import SafeAreaView from '../components/SafeView';
-import { scopedBackHandler } from '../utils/scopedBack';
+import { YELLOW } from '../components/auth/AuthUI';
 import { uploadDpToR2 } from '../utils/api';
-import { NAME_MAX, sanitizeName, validateName } from '../utils/profileHelpers';
+import { setLoginPassword } from '../utils/authFlow';
+import { NAME_MAX, USERNAME_MAX, sanitizeName, sanitizeUsername, validateName, validateUsername } from '../utils/profileHelpers';
+import { useRouter } from '../utils/safeRouter';
+import { scopedBackHandler } from '../utils/scopedBack';
 import { auth, db } from './firebaseConfig';
 
-const YELLOW = '#FFEB00';
+type Avail = 'idle' | 'checking' | 'ok' | 'taken' | 'invalid';
 
-const linkError = (code?: string, fallback?: string) => {
-  switch (code) {
-    case 'auth/email-already-in-use':
-    case 'auth/credential-already-in-use':
-      return 'This email/number is already linked to another account.';
-    case 'auth/provider-already-linked':
-      return 'This is already linked.';
-    case 'auth/invalid-email':
-      return 'Invalid email.';
-    case 'auth/weak-password':
-      return 'Password must be at least 6 characters.';
-    case 'auth/invalid-verification-code':
-    case 'auth/code-expired':
-      return 'The OTP is wrong or has expired.';
-    case 'auth/invalid-phone-number':
-      return 'Invalid phone number.';
-    case 'auth/requires-recent-login':
-      return 'Please log in again and try.';
-    default:
-      return fallback || 'Something went wrong. Please try again.';
-  }
-};
-
-// Login ke baad pehli baar: name + photo (dono optional, Skip kar sakte ho) -> profile.
-// Yahin email / phone jodne se dono me se kisi se bhi login karo, SAME profile khulegi.
+// Naya account ke baad (Google / Phone / Email / Username sab): photo, name, username, password
+// Username zaroori. Password: phone wale account me zaroori (warna sirf OTP se login), baaki me optional.
 export default function SetupProfileScreen() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [name, setName] = useState('');
   const [photo, setPhoto] = useState('');
+  const [name, setName] = useState('');
   const [username, setUsername] = useState('');
-
-  // account linking
-  const [hasEmail, setHasEmail] = useState(false);
-  const [hasPhone, setHasPhone] = useState(false);
-  const [email, setEmail] = useState('');
+  const [avail, setAvail] = useState<Avail>('idle');
+  const [availMsg, setAvailMsg] = useState('');
   const [password, setPassword] = useState('');
-  const [phone, setPhone] = useState('');
-  const [otp, setOtp] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
-  const [linking, setLinking] = useState(false);
-  const verificationId = useRef<string | null>(null);
+  const [showPass, setShowPass] = useState(false);
+  const [hasPassword, setHasPassword] = useState(true);
+  const [phoneOnly, setPhoneOnly] = useState(false);
+  const checkSeq = useRef(0);
+  const nameRef = useRef<TextInput>(null);
+  const passRef = useRef<TextInput>(null);
 
-  // Back dabane se setup band na ho (Skip button hai)
+  // Back se setup band na ho
   useEffect(() => {
     const sub = scopedBackHandler('/setupProfile', 'hardwareBackPress', () => true);
     return () => sub.remove();
@@ -87,25 +61,57 @@ export default function SetupProfileScreen() {
       router.replace('/login');
       return;
     }
-    setHasEmail(!!user.email);
-    setHasPhone(!!user.phoneNumber);
+    const providers = (user.providerData || []).map((p: any) => p.providerId);
+    setPhoneOnly(providers.length > 0 && providers.every((p: string) => p === 'phone'));
 
     getDoc(doc(db, 'users', user.uid))
       .then((snap) => {
         if (cancelled) return;
         const d: any = snap.exists() ? snap.data() : {};
-        setUsername(d.username || '');
+        setUsername(sanitizeUsername(d.username || '')); // suggestion (badal sakte ho)
         setName(sanitizeName(d.name || user.displayName || ''));
         setPhoto(d.profileImg || user.photoURL || '');
+        setHasPassword(d.passwordSet === true || providers.includes('password'));
         setReady(true);
       })
-      .catch(() => {
-        if (!cancelled) setReady(true);
-      });
+      .catch(() => !cancelled && setReady(true));
     return () => {
       cancelled = true;
     };
   }, []);
+
+  // Username turant check: format + koi aur use to nahi kar raha (400ms ruk ke)
+  useEffect(() => {
+    if (!ready) return;
+    const u = username;
+    if (!u) {
+      setAvail('idle');
+      setAvailMsg('');
+      return;
+    }
+    const err = validateUsername(u);
+    if (err) {
+      setAvail('invalid');
+      setAvailMsg(err);
+      return;
+    }
+    setAvail('checking');
+    setAvailMsg('');
+    const seq = ++checkSeq.current;
+    const t = setTimeout(async () => {
+      try {
+        const snap = await getDocs(query(collection(db, 'users'), where('username', '==', u), limit(2)));
+        if (seq !== checkSeq.current) return;
+        const me = auth.currentUser?.uid;
+        const taken = snap.docs.some((d) => d.id !== me);
+        setAvail(taken ? 'taken' : 'ok');
+        setAvailMsg(taken ? 'This username is already taken.' : 'Username available');
+      } catch (e) {
+        if (seq === checkSeq.current) setAvail('idle');
+      }
+    }, 400);
+    return () => clearTimeout(t);
+  }, [username, ready]);
 
   const pickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -117,285 +123,196 @@ export default function SetupProfileScreen() {
     if (!result.canceled) setPhoto(result.assets[0].uri);
   };
 
-  // ---------- Skip: kuch bhi mat badlo, bas setup done mark karo ----------
-  const handleSkip = async () => {
-    if (saving) return;
-    const user = auth.currentUser;
-    if (!user) return;
-    setSaving(true);
-    try {
-      await setDoc(
-        doc(db, 'users', user.uid),
-        { profileSetupDone: true, ...(name.trim() ? {} : { name: username }) },
-        { merge: true }
-      );
-      router.replace('/profile');
-    } catch (error: any) {
-      Alert.alert('Error', error?.userMessage || 'Could not skip. Please try again.');
-    } finally {
-      setSaving(false);
-    }
-  };
+  const needPassword = !hasPassword && phoneOnly;
 
-  // ---------- Save: name / photo jo bhi diya ----------
-  const handleSave = async () => {
+  const save = async () => {
     if (saving) return;
     const user = auth.currentUser;
     if (!user) return;
+
+    const u = sanitizeUsername(username);
+    const uErr = u ? validateUsername(u) : 'Choose a username.';
+    if (uErr) return Alert.alert('Username', uErr);
+    if (avail === 'taken') return Alert.alert('Username', 'This username is already taken. Try another.');
 
     const cleanName = sanitizeName(name).trim();
-    // name khali ho to chalega (optional); likha ho to valid hona chahiye
     if (cleanName) {
-      const nameError = validateName(cleanName);
-      if (nameError) return Alert.alert('Name Error', nameError);
+      const nErr = validateName(cleanName);
+      if (nErr) return Alert.alert('Name', nErr);
+    }
+
+    if (!hasPassword) {
+      if (needPassword && password.length < 6) {
+        return Alert.alert('Password', 'Create a password (min 6 characters) so you can also log in with your username.');
+      }
+      if (password && password.length < 6) return Alert.alert('Password', 'Password must be at least 6 characters.');
     }
 
     setSaving(true);
     try {
-      const imageUrl =
-        photo && photo.startsWith('file://') ? await uploadDpToR2(photo) : photo;
+      // username pakka free? (photo upload ke saath parallel)
+      const [taken, imageUrl] = await Promise.all([
+        getDocs(query(collection(db, 'users'), where('username', '==', u), limit(2))).then((s) =>
+          s.docs.some((d) => d.id !== user.uid)
+        ),
+        photo && photo.startsWith('file://') ? uploadDpToR2(photo) : Promise.resolve(photo),
+      ]);
+      if (taken) {
+        setAvail('taken');
+        setAvailMsg('This username is already taken.');
+        Alert.alert('Username', 'This username was just taken. Try another.');
+        return;
+      }
+
+      if (!hasPassword && password) await setLoginPassword(password);
 
       await setDoc(
         doc(db, 'users', user.uid),
         {
-          name: cleanName || username,
+          username: u,
+          name: cleanName || u,
           profileImg: imageUrl || '',
+          usernameSet: true,
           profileSetupDone: true,
         },
         { merge: true }
       );
-
       router.replace('/profile');
     } catch (error: any) {
-      Alert.alert('Error', error?.userMessage || 'Could not save the profile.');
+      Alert.alert('Error', error?.userMessage || error?.message || 'Could not save the profile. Please try again.');
     } finally {
       setSaving(false);
     }
   };
 
-  // ---------- Link email (phone se bane account me) ----------
-  const linkEmail = async () => {
-    const user = auth.currentUser;
-    const em = email.trim().toLowerCase();
-    if (!user) return;
-    if (!em || password.length < 6) {
-      return Alert.alert('Email', 'Enter a valid email and a password of at least 6 characters.');
-    }
-    setLinking(true);
-    try {
-      await linkWithCredential(user, EmailAuthProvider.credential(em, password));
-      await setDoc(doc(db, 'users', user.uid), { email: em }, { merge: true });
-      setHasEmail(true);
-      setEmail('');
-      setPassword('');
-      Alert.alert('Done', 'Email linked. Logging in with this email will also open this profile.');
-    } catch (e: any) {
-      Alert.alert('Email Error', linkError(e?.code, e?.message));
-    } finally {
-      setLinking(false);
-    }
-  };
+  const switchAccount = () =>
+    Alert.alert('Use another account?', 'You will be logged out.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Log out',
+        style: 'destructive',
+        onPress: async () => {
+          await signOut(auth).catch(() => {});
+          router.replace('/login');
+        },
+      },
+    ]);
 
-  // ---------- Phone jodo (email / google se bane account me) ----------
-  const sendLinkOtp = async () => {
-    if (phone.length !== 10) {
-      return Alert.alert('Phone Number', 'Enter a valid 10-digit number.');
-    }
-    setLinking(true);
-    try {
-      setOtp('');
-      // NATIVE: verifyPhoneNumber sirf OTP bhejta hai, login NAHI badalta
-      // (signInWithPhoneNumber Android par khud phone-account me login kar deta -> current user badal jata).
-      verificationId.current = await new Promise<string>((resolve, reject) => {
-        let done = false;
-        verifyPhoneNumber(getNativeAuth(), `+91${phone}`).on(
-          'state_changed',
-          (snap: any) => {
-            if (done || !snap || !snap.verificationId) return;
-            if (snap.state === PhoneAuthState.CODE_SENT || snap.state === PhoneAuthState.AUTO_VERIFIED) {
-              done = true;
-              // Android ne SMS khud padh liya ho to OTP box me bhar do
-              if (snap.code) setOtp(String(snap.code));
-              resolve(snap.verificationId);
-            }
-          },
-          (err: any) => { if (!done) { done = true; reject(err); } },
-        );
-      });
-      setOtpSent(true);
-    } catch (e: any) {
-      Alert.alert('OTP Error', linkError(e?.code, e?.message));
-    } finally {
-      setLinking(false);
-    }
-  };
-
-  const verifyLinkOtp = async () => {
-    const user = auth.currentUser;
-    if (!user) return;
-    if (otp.length !== 6 || !verificationId.current) {
-      return Alert.alert('OTP', 'Enter the 6-digit OTP.');
-    }
-    setLinking(true);
-    try {
-      const cred = PhoneAuthProvider.credential(verificationId.current, otp);
-      await linkWithCredential(user, cred);
-      await setDoc(doc(db, 'users', user.uid), { phone: `+91${phone}` }, { merge: true });
-      setHasPhone(true);
-      setOtpSent(false);
-      setPhone('');
-      setOtp('');
-      Alert.alert('Done', 'Number linked. Logging in with this number will also open this profile.');
-    } catch (e: any) {
-      Alert.alert('OTP Error', linkError(e?.code, e?.message));
-    } finally {
-      setLinking(false);
-    }
-  };
+  const availColor = avail === 'ok' ? '#2ecc71' : avail === 'taken' || avail === 'invalid' ? '#ff6b6b' : '#888';
+  const canSave = ready && !saving && !!username && avail !== 'taken' && avail !== 'invalid' && (!needPassword || password.length >= 6);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={s.container}>
       <Stack.Screen options={{ headerShown: false, gestureEnabled: false }} />
       <StatusBar backgroundColor="#111" barStyle="light-content" />
 
-      <View style={styles.header}>
-        <TouchableOpacity onPress={handleSkip} disabled={saving || !ready} hitSlop={12} style={{ width: 60 }}>
-          <Text style={[styles.skip, (saving || !ready) && { opacity: 0.4 }]}>Skip</Text>
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Edit Profile</Text>
-        <TouchableOpacity onPress={handleSave} disabled={saving || !ready} hitSlop={12} style={{ width: 60, alignItems: 'flex-end' }}>
-          {saving ? (
-            <ActivityIndicator size="small" color={YELLOW} />
-          ) : (
-            <Text style={[styles.headerSave, !ready && { opacity: 0.4 }]}>Save</Text>
-          )}
-        </TouchableOpacity>
-      </View>
-
       {!ready ? (
-        <View style={styles.center}>
+        <View style={s.center}>
           <ActivityIndicator size="large" color={YELLOW} />
         </View>
       ) : (
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView
-            contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 36, paddingBottom: 50 }}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-          >
-            <TouchableOpacity activeOpacity={0.85} onPress={pickImage} style={styles.avatarWrap}>
+          <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <Text style={s.h1}>Create your profile</Text>
+            <Text style={s.sub}>Add a photo, your name and a username. You can change these later.</Text>
+
+            <TouchableOpacity activeOpacity={0.85} onPress={pickImage} style={s.avatarWrap}>
               {photo ? (
-                <Image source={{ uri: photo }} style={styles.avatar} />
+                <Image source={{ uri: photo }} style={s.avatar} />
               ) : (
-                <View style={[styles.avatar, styles.avatarEmpty]}>
-                  <Ionicons name="person" size={54} color="#555" />
+                <View style={[s.avatar, s.avatarEmpty]}>
+                  <Ionicons name="person" size={58} color="#555" />
                 </View>
               )}
-              <View style={styles.camBadge}>
+              <View style={s.camBadge}>
                 <Ionicons name="camera" size={18} color="#000" />
               </View>
             </TouchableOpacity>
             <TouchableOpacity onPress={pickImage}>
-              <Text style={styles.photoLink}>{photo ? 'Photo badlo' : 'Add photo'}</Text>
+              <Text style={s.photoLink}>{photo ? 'Change photo' : 'Add profile photo'}</Text>
             </TouchableOpacity>
 
-            <View style={{ marginTop: 28 }}>
-              <Text style={styles.label}>Name</Text>
+            {/* USERNAME */}
+            <Text style={s.label}>Username</Text>
+            <View style={[s.inputRow, avail === 'ok' && { borderColor: '#2ecc71' }, (avail === 'taken' || avail === 'invalid') && { borderColor: '#ff6b6b' }]}>
+              <Text style={s.at}>@</Text>
               <TextInput
-                style={styles.input}
+                style={s.input}
+                value={username}
+                onChangeText={(t) => setUsername(sanitizeUsername(t))}
+                maxLength={USERNAME_MAX}
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder="username"
+                placeholderTextColor="#666"
+                returnKeyType="next"
+                onSubmitEditing={() => nameRef.current?.focus()}
+              />
+              {avail === 'checking' ? (
+                <ActivityIndicator size="small" color="#888" />
+              ) : avail === 'ok' ? (
+                <Ionicons name="checkmark-circle" size={22} color="#2ecc71" />
+              ) : avail === 'taken' || avail === 'invalid' ? (
+                <Ionicons name="close-circle" size={22} color="#ff6b6b" />
+              ) : null}
+            </View>
+            <Text style={[s.helper, { color: availColor }]}>
+              {availMsg || 'Letters, numbers, dot (.) and underscore (_)'}
+            </Text>
+
+            {/* NAME */}
+            <Text style={s.label}>Name</Text>
+            <View style={s.inputRow}>
+              <TextInput
+                ref={nameRef}
+                style={s.input}
                 value={name}
                 onChangeText={(t) => setName(sanitizeName(t))}
                 maxLength={NAME_MAX}
                 autoCorrect={false}
-                placeholder="Your name (optional)"
-                placeholderTextColor="#555"
+                placeholder="Your name"
+                placeholderTextColor="#666"
+                returnKeyType={hasPassword ? 'done' : 'next'}
+                onSubmitEditing={() => (hasPassword ? save() : passRef.current?.focus())}
               />
-              <Text style={styles.helper}>{name.length}/{NAME_MAX}</Text>
+              <Text style={s.count}>{name.length}/{NAME_MAX}</Text>
             </View>
 
-            <TouchableOpacity style={styles.saveBtn} onPress={handleSave} disabled={saving} activeOpacity={0.85}>
-              {saving ? <ActivityIndicator color="#000" /> : <Text style={styles.saveText}>Save</Text>}
-            </TouchableOpacity>
-
-            <TouchableOpacity onPress={handleSkip} disabled={saving} style={{ marginTop: 16 }}>
-              <Text style={styles.skipLink}>Not now, later</Text>
-            </TouchableOpacity>
-
-            {/* ---------- Account link: email + phone dono se same profile ---------- */}
-            {(!hasEmail || !hasPhone) && (
-              <View style={styles.linkBox}>
-                <Text style={styles.linkTitle}>Log in with both (optional)</Text>
-                <Text style={styles.helper}>
-                  Link an email or number, then logging in with either will open this profile.
-                </Text>
-
-                {!hasEmail && (
-                  <View style={{ marginTop: 14 }}>
-                    <TextInput
-                      style={styles.smallInput}
-                      value={email}
-                      onChangeText={setEmail}
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      placeholder="Email"
-                      placeholderTextColor="#555"
-                    />
-                    <TextInput
-                      style={[styles.smallInput, { marginTop: 10 }]}
-                      value={password}
-                      onChangeText={setPassword}
-                      secureTextEntry
-                      autoCapitalize="none"
-                      placeholder="Password (min 6)"
-                      placeholderTextColor="#555"
-                    />
-                    <TouchableOpacity style={styles.linkBtn} onPress={linkEmail} disabled={linking}>
-                      {linking ? <ActivityIndicator size="small" color="#000" /> : <Text style={styles.linkBtnText}>Link email</Text>}
-                    </TouchableOpacity>
-                  </View>
-                )}
-
-                {!hasPhone && (
-                  <View style={{ marginTop: 18 }}>
-                    {!otpSent ? (
-                      <>
-                        <TextInput
-                          style={styles.smallInput}
-                          value={phone}
-                          onChangeText={(t) => setPhone(t.replace(/[^0-9]/g, '').slice(0, 10))}
-                          keyboardType="number-pad"
-                          maxLength={10}
-                          placeholder="Phone number (+91)"
-                          placeholderTextColor="#555"
-                        />
-                        <TouchableOpacity style={styles.linkBtn} onPress={sendLinkOtp} disabled={linking}>
-                          {linking ? <ActivityIndicator size="small" color="#000" /> : <Text style={styles.linkBtnText}>Send OTP</Text>}
-                        </TouchableOpacity>
-                      </>
-                    ) : (
-                      <>
-                        <TextInput
-                          style={[styles.smallInput, { textAlign: 'center', letterSpacing: 6 }]}
-                          value={otp}
-                          onChangeText={(t) => setOtp(t.replace(/[^0-9]/g, '').slice(0, 6))}
-                          keyboardType="number-pad"
-                          maxLength={6}
-                          placeholder="------"
-                          placeholderTextColor="#555"
-                        />
-                        <TouchableOpacity style={styles.linkBtn} onPress={verifyLinkOtp} disabled={linking}>
-                          {linking ? <ActivityIndicator size="small" color="#000" /> : <Text style={styles.linkBtnText}>Verify & Link</Text>}
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={() => { setOtpSent(false); setOtp(''); }} style={{ marginTop: 10 }}>
-                          <Text style={styles.skipLink}>Number badlo</Text>
-                        </TouchableOpacity>
-                      </>
-                    )}
-                  </View>
-                )}
-              </View>
+            {/* PASSWORD (jinke paas abhi nahi) */}
+            {!hasPassword && (
+              <>
+                <Text style={s.label}>Password {needPassword ? '' : '(optional)'}</Text>
+                <View style={s.inputRow}>
+                  <TextInput
+                    ref={passRef}
+                    style={s.input}
+                    value={password}
+                    onChangeText={setPassword}
+                    secureTextEntry={!showPass}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    placeholder="Create password (min 6)"
+                    placeholderTextColor="#666"
+                    returnKeyType="done"
+                    onSubmitEditing={save}
+                    textContentType="newPassword"
+                    autoComplete="password-new"
+                  />
+                  <TouchableOpacity onPress={() => setShowPass((x) => !x)} hitSlop={12}>
+                    <Ionicons name={showPass ? 'eye-off-outline' : 'eye-outline'} size={22} color="#888" />
+                  </TouchableOpacity>
+                </View>
+                <Text style={s.helper}>With this password you can log in using your username — no OTP needed.</Text>
+              </>
             )}
+
+            <TouchableOpacity style={[s.saveBtn, !canSave && { opacity: 0.5 }]} onPress={save} disabled={!canSave} activeOpacity={0.85}>
+              {saving ? <ActivityIndicator color="#000" /> : <Text style={s.saveText}>Done</Text>}
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={switchAccount} style={{ marginTop: 22 }} hitSlop={10}>
+              <Text style={s.switchText}>Use another account</Text>
+            </TouchableOpacity>
           </ScrollView>
         </KeyboardAvoidingView>
       )}
@@ -403,23 +320,17 @@ export default function SetupProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#111' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 8 : 10,
-    paddingBottom: 12,
-    paddingHorizontal: 15,
-    borderBottomWidth: 0.5,
-    borderColor: '#222',
+  scroll: {
+    paddingHorizontal: 24,
+    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 24 : 30,
+    paddingBottom: 50,
   },
-  headerTitle: { fontSize: 18, fontWeight: 'bold', color: '#fff' },
-  headerSave: { color: YELLOW, fontSize: 16, fontWeight: 'bold' },
-  skip: { color: '#aaa', fontSize: 16, fontWeight: '600' },
-  avatarWrap: { alignSelf: 'center' },
+  h1: { color: '#fff', fontSize: 26, fontWeight: '800', textAlign: 'center' },
+  sub: { color: '#999', fontSize: 14, textAlign: 'center', marginTop: 8, lineHeight: 20 },
+  avatarWrap: { alignSelf: 'center', marginTop: 26 },
   avatar: { width: 120, height: 120, borderRadius: 60, backgroundColor: '#222' },
   avatarEmpty: { alignItems: 'center', justifyContent: 'center' },
   camBadge: {
@@ -435,16 +346,23 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: '#111',
   },
-  photoLink: { color: '#0095f6', textAlign: 'center', fontWeight: 'bold', marginTop: 12 },
-  label: { fontSize: 12, color: '#888', marginBottom: 5, fontWeight: '500' },
-  input: { borderBottomWidth: 1, borderColor: '#333', paddingVertical: 6, fontSize: 18, color: '#fff' },
-  helper: { fontSize: 11, color: '#666', marginTop: 5 },
-  saveBtn: { backgroundColor: YELLOW, borderRadius: 12, height: 56, alignItems: 'center', justifyContent: 'center', marginTop: 36 },
-  saveText: { color: '#000', fontSize: 17, fontWeight: '800' },
-  skipLink: { color: '#aaa', textAlign: 'center', fontSize: 14, fontWeight: '600' },
-  linkBox: { marginTop: 40, paddingTop: 22, borderTopWidth: 0.5, borderTopColor: '#222' },
-  linkTitle: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  smallInput: { borderWidth: 1, borderColor: '#333', borderRadius: 10, paddingHorizontal: 14, height: 46, fontSize: 15, color: '#fff' },
-  linkBtn: { backgroundColor: YELLOW, borderRadius: 10, height: 44, alignItems: 'center', justifyContent: 'center', marginTop: 10 },
-  linkBtnText: { color: '#000', fontSize: 14, fontWeight: '800' },
+  photoLink: { color: YELLOW, textAlign: 'center', fontWeight: '700', marginTop: 12, fontSize: 15 },
+  label: { fontSize: 13, color: '#aaa', marginTop: 22, marginBottom: 8, fontWeight: '600' },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.2,
+    borderColor: '#3a3a3a',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    height: 54,
+    backgroundColor: '#1a1a1a',
+  },
+  at: { color: '#888', fontSize: 18, marginRight: 4, fontWeight: '700' },
+  input: { flex: 1, color: '#fff', fontSize: 17, paddingVertical: 0 },
+  count: { color: '#666', fontSize: 12 },
+  helper: { fontSize: 12, color: '#777', marginTop: 6 },
+  saveBtn: { backgroundColor: YELLOW, borderRadius: 14, height: 56, alignItems: 'center', justifyContent: 'center', marginTop: 32 },
+  saveText: { color: '#000', fontSize: 18, fontWeight: '800' },
+  switchText: { color: '#999', textAlign: 'center', fontSize: 14, fontWeight: '600' },
 });

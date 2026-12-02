@@ -410,6 +410,19 @@ export default function EditProfileScreen() {
               </View>
             </TouchableOpacity>
 
+            {/* Password: username + password se login (Instagram jaisa) */}
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => router.push('/setPassword')}
+              style={[styles.inputBox, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}
+            >
+              <Text style={styles.label}>Password</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={{ color: '#888', marginRight: 4 }}>Set / Change</Text>
+                <Ionicons name="chevron-forward" size={18} color="#888" />
+              </View>
+            </TouchableOpacity>
+
             {/* Email (read-only) */}
             <View style={[styles.inputBox, { borderTopWidth: 0.5, borderTopColor: '#222', paddingTop: 15 }]}>
               <Text style={styles.label}>Linked Account Email</Text>

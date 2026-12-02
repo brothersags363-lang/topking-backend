@@ -8,7 +8,7 @@
 // =====================================================================
 import { getAuth } from '@react-native-firebase/auth';
 
-export const GUEST_ALLOWED = ['/', '/index', '/login', '/guidelines', '/language'];
+export const GUEST_ALLOWED = ['/', '/index', '/login', '/loginPhone', '/loginUsername', '/signup', '/guidelines', '/language'];
 
 export const isLoggedIn = () => {
   try {

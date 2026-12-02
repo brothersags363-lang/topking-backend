@@ -3805,6 +3805,9 @@ try {
   }
 }
 
+// Login: phone OTP limit (1 device = 2 OTP/din), username + password login, password banana (authRoutes.js)
+require("./authRoutes")({ app, db, admin, verifyUser, deviceHash, isDeviceBanned });
+
 // Creator category verification (white tick ke baad category -> admin review -> badge + Blue tick)
 require("./creatorCategory")({ app, db, admin, verifyUser, generalLimiter, requireAdminDoc, isValidUid });
 
