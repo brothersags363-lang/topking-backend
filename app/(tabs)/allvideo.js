@@ -57,11 +57,13 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
 } from '@react-native-firebase/firestore';
+import { getLikedHint, loadLikedIds, setLikedId, syncLikedIdsFromServer } from '../../utils/likedVideosCache';
 import { queueView } from '../../utils/viewQueue';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -693,6 +695,7 @@ const CommentItem = React.memo(
     onToggleReplies,
     onDeleteComment,
     onDeleteReply,
+    onReply,
   }) => (
     <View style={styles.commentRow}>
       <TouchableOpacity onPress={() => onProfile(item.userId)}>
@@ -726,7 +729,9 @@ const CommentItem = React.memo(
           </Text>
         </TouchableOpacity>
 
-        <Text style={styles.commentMeta}>Reply</Text>
+        <TouchableOpacity onPress={() => onReply && onReply(item)} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
+          <Text style={styles.commentMeta}>Reply</Text>
+        </TouchableOpacity>
 
         {expanded &&
           replies?.map((reply) => (
@@ -775,6 +780,58 @@ const CommentItem = React.memo(
     </View>
   )
 );
+
+// ======================================================
+// COMMENT INPUT — alag chhota component (SMOOTH TYPING)
+// Pehle text poori video screen ke state me tha => har akshar par poori screen
+// re-render => kuch phones me "oo", "ll" jaise double akshar gir jaate the aur typing atakti thi.
+// Ab input UNCONTROLLED hai: text sirf ref me, screen re-render nahi hoti.
+// ======================================================
+const CommentInputBar = React.memo(function CommentInputBar({ inputRef, photo, placeholder, keyboardHeight, onSend, onBlurEmpty }) {
+  const textRef = useRef('');
+  const [hasText, setHasText] = useState(false);
+
+  const onChange = useCallback((t) => {
+    textRef.current = t;
+    const has = t.trim().length > 0;
+    setHasText((h) => (h === has ? h : has)); // sirf khaali <-> bhara badle tab render
+  }, []);
+
+  const send = useCallback(() => {
+    const t = textRef.current.trim();
+    if (!t) return;
+    if (onSend(t) !== false) {
+      textRef.current = '';
+      setHasText(false);
+      inputRef.current?.clear();
+      Keyboard.dismiss();
+    }
+  }, [onSend, inputRef]);
+
+  return (
+    <Animated.View
+      style={[styles.commentInputBar, { transform: [{ translateY: Animated.multiply(keyboardHeight, -1) }] }]}
+    >
+      <Image source={{ uri: photo }} style={styles.commentInputAvatar} />
+      <TextInput
+        ref={inputRef}
+        defaultValue=""
+        onChangeText={onChange}
+        placeholder={placeholder}
+        placeholderTextColor="#999"
+        style={styles.commentInputField}
+        maxLength={500}
+        returnKeyType="send"
+        onSubmitEditing={send}
+        blurOnSubmit={false}
+        onBlur={() => { if (!textRef.current.trim() && onBlurEmpty) onBlurEmpty(); }}
+      />
+      <TouchableOpacity onPress={send} disabled={!hasText} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+        <Ionicons name="send" size={24} color={hasText ? '#FFD700' : '#6b6b6b'} />
+      </TouchableOpacity>
+    </Animated.View>
+  );
+});
 
 // ======================================================
 // SCREEN
@@ -827,16 +884,23 @@ export default function App() {
   const [screenFocused, setScreenFocused] = useState(true);
   const [pausedVideoId, setPausedVideoId] = useState(null);
   const [heartVideoId, setHeartVideoId] = useState(null);
-  const [localLikes, setLocalLikes] = useState({});
+  // Pehle se liked video -> RED heart pehle frame se (phone me yaad list se)
+  const [localLikes, setLocalLikes] = useState(() => {
+    const me = auth.currentUser?.uid;
+    const out = {};
+    if (me) allVideos.forEach((v) => { if (v && v.id && getLikedHint(me, v.id)) out[v.id] = true; });
+    return out;
+  });
 
   const [showComments, setShowComments] = useState(false);
   const [selectedVideoId, setSelectedVideoId] = useState(null);
   const [selectedVideoData, setSelectedVideoData] = useState(null);
-  const [commentText, setCommentText] = useState('');
+  // Turant dikhne wale comments/replies (server confirm hone tak). Snapshot me aate hi hat jaate hain.
+  const [pendingComments, setPendingComments] = useState([]);
+  const [pendingReplies, setPendingReplies] = useState({});
   const [comments, setComments] = useState([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [replyCommentId, setReplyCommentId] = useState(null);
-  const [replyText, setReplyText] = useState('');
   const [replies, setReplies] = useState({});
   const [showReplies, setShowReplies] = useState({});
 
@@ -871,6 +935,8 @@ export default function App() {
   currentUserRef.current = currentUserData;
 
   const likeFetching = useRef(new Set());
+  const likeChecked = useRef(new Set()); // server se status confirm ho chuka
+  const likeTouched = useRef(new Set()); // user ne khud like/unlike dabaya (server status overwrite na kare)
   const starSending = useRef(false);
 
   const lastTap = useRef(null);
@@ -1041,7 +1107,7 @@ export default function App() {
       .map((v) => v.id)
       .filter(
         (id) =>
-          !(id in localLikesRef.current) && !likeFetching.current.has(id)
+          id && !likeChecked.current.has(id) && !likeTouched.current.has(id) && !likeFetching.current.has(id)
       );
 
     if (ids.length === 0) return;
@@ -1057,16 +1123,44 @@ export default function App() {
     ).then((entries) => {
       ids.forEach((id) => likeFetching.current.delete(id));
 
+      const good = entries.filter((e) => e && !likeTouched.current.has(e[0]));
+      entries.forEach((e) => e && likeChecked.current.add(e[0]));
+      if (!good.length) return;
+      good.forEach(([id, liked]) => setLikedId(uid, id, liked));
+      // user ne beech me dabaya ho to uska value rakho
+      const changed = good.filter(([id, liked]) => localLikesRef.current[id] !== liked);
+      if (!changed.length) return;
+      changed.forEach(([id, liked]) => { localLikesRef.current = { ...localLikesRef.current, [id]: liked }; });
       setLocalLikes((prev) => {
         const next = { ...prev };
-        entries.forEach((entry) => {
-          // optimistic value ko overwrite mat karo
-          if (entry && !(entry[0] in prev)) next[entry[0]] = entry[1];
-        });
+        changed.forEach(([id, liked]) => { if (!likeTouched.current.has(id)) next[id] = liked; });
         return next;
       });
     });
   }, [uid, activeVideo, videoData]);
+
+  // Phone me yaad liked list (+ server ki userLikes list) -> red heart turant
+  useEffect(() => {
+    if (!uid) return;
+    let dead = false;
+    const apply = (ids) => {
+      if (dead) return;
+      const want = new Set(ids);
+      const add = (allVideosRef.current || [])
+        .map((v) => v && v.id)
+        .filter((id) => id && want.has(id) && !(id in localLikesRef.current));
+      if (!add.length) return;
+      add.forEach((id) => { localLikesRef.current = { ...localLikesRef.current, [id]: true }; });
+      setLocalLikes((prev) => {
+        const next = { ...prev };
+        add.forEach((id) => { if (!(id in next)) next[id] = true; });
+        return next;
+      });
+    };
+    loadLikedIds(uid).then((set) => apply(Array.from(set)));
+    syncLikedIdsFromServer(uid).then(apply);
+    return () => { dead = true; };
+  }, [uid]);
 
   // ---------------- THUMBNAIL PREFETCH ----------------
   // Aane wale videos ke posters pehle se cache me => swipe pe poster instant.
@@ -1119,8 +1213,11 @@ export default function App() {
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
-        setComments(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+        const list = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+        setComments(list);
         setCommentsLoading(false);
+        const ids = new Set(list.map((c) => c.id));
+        setPendingComments((p) => (p.length && p.some((x) => ids.has(x.id)) ? p.filter((x) => !ids.has(x.id)) : p));
       },
       (e) => {
         __DEV__ && console.log('COMMENTS ERROR =', e);
@@ -1168,6 +1265,12 @@ export default function App() {
         (snap) => {
           const arr = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
           setReplies((prev) => ({ ...prev, [id]: arr }));
+          const ids = new Set(arr.map((r) => r.id));
+          setPendingReplies((prev) =>
+            prev[id] && prev[id].some((x) => ids.has(x.id))
+              ? { ...prev, [id]: prev[id].filter((x) => !ids.has(x.id)) }
+              : prev
+          );
         },
         (e) => __DEV__ && console.log('REPLIES ERROR =', e)
       );
@@ -1234,20 +1337,32 @@ export default function App() {
     };
   }, [commentUserKey, showComments, liveUsers]);
 
-  const liveComments = useMemo(
-    () => comments.map((c) => withLiveIdentity(c, liveUsers, 'profilePic')),
-    [comments, liveUsers]
+  const liveComments = useMemo(() => {
+    let list = comments;
+    if (pendingComments.length) {
+      const ids = new Set(comments.map((c) => c.id));
+      const extra = pendingComments.filter((c) => !ids.has(c.id));
+      if (extra.length) list = [...extra, ...comments];
+    }
+    return list.map((c) => withLiveIdentity(c, liveUsers, 'profilePic'));
+  }, [comments, pendingComments, liveUsers]
   );
 
   const liveReplies = useMemo(() => {
     const out = {};
-    Object.keys(replies).forEach((k) => {
-      out[k] = (replies[k] || []).map((r) =>
-        withLiveIdentity(r, liveUsers, 'profilePic')
-      );
+    const keys = new Set([...Object.keys(replies), ...Object.keys(pendingReplies)]);
+    keys.forEach((k) => {
+      let arr = replies[k] || [];
+      const pend = pendingReplies[k];
+      if (pend && pend.length) {
+        const ids = new Set(arr.map((r) => r.id));
+        const extra = pend.filter((r) => !ids.has(r.id));
+        if (extra.length) arr = [...arr, ...extra]; // replies purane -> naye (asc)
+      }
+      out[k] = arr.map((r) => withLiveIdentity(r, liveUsers, 'profilePic'));
     });
     return out;
-  }, [replies, liveUsers]);
+  }, [replies, pendingReplies, liveUsers]);
 
   // ---------------- TIMERS CLEANUP ----------------
   useEffect(() => {
@@ -1266,23 +1381,53 @@ export default function App() {
   //  - userLikes/{uid}/likedVideos nahi banta tha -> feed + profile "Likes" tab me like dikhta hi nahi tha
   // Ab: like doc + count + userLikes + notification, ek video ke taps line se (queue) chalte hain.
   const likeQueueRef = useRef({});
+  const likeResolving = useRef(new Set());
+
+  const bumpLikes = useCallback((videoId, delta) => {
+    setAllVideos((prev) =>
+      prev.map((item) =>
+        item.id === videoId ? { ...item, likes: Math.max(0, (Number(item.likes) || 0) + delta) } : item
+      )
+    );
+  }, []);
+
+  const setLikedState = useCallback((videoId, liked) => {
+    localLikesRef.current = { ...localLikesRef.current, [videoId]: liked };
+    setLocalLikes((prev) => (prev[videoId] === liked ? prev : { ...prev, [videoId]: liked }));
+  }, []);
+
   const handleLike = useCallback((videoId) => {
     const user = auth.currentUser;
     if (!user || !videoId) return;
 
+    // Status abhi pata nahi -> pehle server se poochho, phir toggle.
+    // (Pehle yahan "not liked" maan liya jata tha => pehle se liked video par +1 ho jata tha)
+    if (!(videoId in localLikesRef.current)) {
+      if (likeResolving.current.has(videoId)) return; // jaldi-jaldi taps
+      likeResolving.current.add(videoId);
+      getDoc(doc(db, 'all_videos', videoId, 'likes', user.uid))
+        .then((sn) => {
+          likeChecked.current.add(videoId);
+          if (!(videoId in localLikesRef.current)) setLikedState(videoId, sn.exists());
+        })
+        .catch(() => {
+          if (!(videoId in localLikesRef.current)) setLikedState(videoId, getLikedHint(user.uid, videoId));
+        })
+        .finally(() => {
+          likeResolving.current.delete(videoId);
+          handleLike(videoId);
+        });
+      return;
+    }
+
     const liked = !!localLikesRef.current[videoId];
     const nextLiked = !liked;
+    likeTouched.current.add(videoId);
 
-    // UI turant (optimistic)
-    localLikesRef.current = { ...localLikesRef.current, [videoId]: nextLiked };
-    setLocalLikes((prev) => ({ ...prev, [videoId]: nextLiked }));
-    setAllVideos((prev) =>
-      prev.map((item) =>
-        item.id === videoId
-          ? { ...item, likes: Math.max(0, (item.likes || 0) + (nextLiked ? 1 : -1)) }
-          : item
-      )
-    );
+    // UI turant (optimistic): liked tha -> ghatega, nahi tha -> badhega
+    setLikedState(videoId, nextLiked);
+    bumpLikes(videoId, nextLiked ? 1 : -1);
+    setLikedId(user.uid, videoId, nextLiked);
 
     const likeRef = doc(db, 'all_videos', videoId, 'likes', user.uid);
     const videoRef = doc(db, 'all_videos', videoId);
@@ -1292,10 +1437,32 @@ export default function App() {
     const prevOp = likeQueueRef.current[videoId] || Promise.resolve();
     const op = prevOp
       .catch(() => {})
-      .then(async () => {
+      .then(() =>
+        // TRANSACTION: like doc pehle se hai to dobara +1 nahi, nahi hai to -1 nahi.
+        // => ek user ka like kabhi 2 baar nahi ginta, count kabhi galat nahi.
+        runTransaction(db, async (tx) => {
+          const sn = await tx.get(likeRef);
+          const exists = sn.exists();
+          if (exists === nextLiked) return false; // server pe pehle se yahi haal
+          if (nextLiked) {
+            tx.set(likeRef, { userId: user.uid, createdAt: serverTimestamp() });
+            tx.update(videoRef, { likes: increment(1), engagementScore: increment(5) });
+          } else {
+            tx.delete(likeRef);
+            tx.update(videoRef, { likes: increment(-1), engagementScore: increment(-5) });
+          }
+          return true;
+        })
+      )
+      .then((changed) => {
+        if (!changed) {
+          // server pe pehle se wahi tha -> count ka optimistic +1/-1 wapas (state sahi hai)
+          bumpLikes(videoId, nextLiked ? -1 : 1);
+          if (nextLiked) setDoc(userLikeRef, { videoId, ownerId: meta.userId || '', createdAt: serverTimestamp() }, { merge: true }).catch(() => {});
+          else deleteDoc(userLikeRef).catch(() => {});
+          return;
+        }
         if (nextLiked) {
-          await setDoc(likeRef, { userId: user.uid, createdAt: serverTimestamp() });
-          await updateDoc(videoRef, { likes: increment(1), engagementScore: increment(5) });
           // baaki sab peeche (UI ko wait nahi)
           setDoc(userLikeRef, { videoId, ownerId: meta.userId || '', createdAt: serverTimestamp() }).catch(() => {});
           getDoc(videoRef)
@@ -1320,23 +1487,15 @@ export default function App() {
             })
             .catch(() => {});
         } else {
-          await deleteDoc(likeRef);
-          await updateDoc(videoRef, { likes: increment(-1), engagementScore: increment(-5) });
           deleteDoc(userLikeRef).catch(() => {});
         }
       })
       .catch((e) => {
-        // sach me fail -> UI wapas (warna galat count dikhta)
+        // sach me fail (jaise internet nahi) -> UI wapas
         __DEV__ && console.log('LIKE ERROR =', e?.code, e?.message);
-        localLikesRef.current = { ...localLikesRef.current, [videoId]: liked };
-        setLocalLikes((prev) => ({ ...prev, [videoId]: liked }));
-        setAllVideos((prev) =>
-          prev.map((item) =>
-            item.id === videoId
-              ? { ...item, likes: Math.max(0, (item.likes || 0) + (nextLiked ? -1 : 1)) }
-              : item
-          )
-        );
+        setLikedState(videoId, liked);
+        bumpLikes(videoId, nextLiked ? -1 : 1);
+        setLikedId(user.uid, videoId, liked);
       })
       .finally(() => {
         if (likeQueueRef.current[videoId] === op) delete likeQueueRef.current[videoId];
@@ -1546,6 +1705,9 @@ export default function App() {
     if (!chk.ok) { Alert.alert('Comments Off', chk.message); return; }
     // Purana data hata do, loader dikhao
     setComments([]);
+    setReplyCommentId(null);
+    setPendingComments([]);
+    setPendingReplies({});
     setReplies({});
     setShowReplies({});
     setCommentsLoading(true);
@@ -1555,10 +1717,8 @@ export default function App() {
     setShowComments(true);
   }, []);
 
-  const openShare = useCallback(async (item) => {
-    // Owner ne share lock kiya ho to share popup nahi khulega
-    const chk = await checkVideoAction(item.userId, 'share');
-    if (!chk.ok) { Alert.alert('Share Off', chk.message); return; }
+  const openShare = useCallback((item) => {
+    // Share lock hata diya -> popup turant
     setSelectedShareVideo(item);
     setShowSharePopup(true);
   }, []);
@@ -1693,84 +1853,96 @@ export default function App() {
     }
   };
 
-  const postComment = async () => {
-    const user = auth.currentUser;
+  // Apni identity (comment/reply doc me copy)
+  const myIdentity = useCallback(
+    (uid2) => ({
+      username: currentUserData.name,
+      profilePic: currentUserData.photo,
+      userId: uid2,
+      verified: currentUserData.verified || false,
+      verifiedColor: currentUserData.verifiedColor || 'white',
+      faceVerified: isFaceVerified(currentUserData),
+    }),
+    [currentUserData]
+  );
 
-    if (!user) {
-      Alert.alert('Login Required');
-      return;
-    }
+  // TURANT comment: list me usi pal dikhta hai, Firestore me save background me.
+  // Return true = input saaf karo.
+  const postComment = useCallback(
+    (raw) => {
+      const user = auth.currentUser;
+      if (!user) {
+        Alert.alert('Login Required');
+        return false;
+      }
+      const text = String(raw || '').trim();
+      if (!text || !selectedVideoId) return false;
+      if (blockIfProfane(text)) return false;
 
-    if (!commentText.trim()) return;
+      const videoId = selectedVideoId;
+      const ref = doc(collection(db, 'all_videos', videoId, 'comments')); // id pehle se pata
+      const data = { text, ...myIdentity(user.uid), createdAt: serverTimestamp() };
 
-    const text = commentText.trim();
-
-    if (blockIfProfane(text)) return;
-    setCommentText('');
-    Keyboard.dismiss();
-
-    try {
-      await Promise.all([
-        addDoc(collection(db, 'all_videos', selectedVideoId, 'comments'), {
-          text,
-          username: currentUserData.name,
-          profilePic: currentUserData.photo,
-          userId: user.uid,
-          verified: currentUserData.verified || false,
-          verifiedColor: currentUserData.verifiedColor || 'white',
-          faceVerified: isFaceVerified(currentUserData),
-          createdAt: serverTimestamp(),
-        }),
-        updateDoc(doc(db, 'all_videos', selectedVideoId), {
-          commentsCount: increment(1),
-        }),
-      ]);
-    } catch (e) {
-      __DEV__ && console.log(e);
-    }
-  };
-
-  const postReply = async () => {
-    const user = auth.currentUser;
-
-    if (!user) return;
-    if (!replyText.trim()) return;
-
-    const text = replyText.trim();
-
-    if (blockIfProfane(text)) return;
-    const targetCommentId = replyCommentId;
-
-    setReplyText('');
-    setReplyCommentId(null);
-    Keyboard.dismiss();
-    replyInputRef.current?.blur();
-
-    try {
-      await addDoc(
-        collection(
-          db,
-          'all_videos',
-          selectedVideoId,
-          'comments',
-          targetCommentId,
-          'replies'
-        ),
-        {
-          text,
-          username: currentUserData.name,
-          profilePic: currentUserData.photo,
-          userId: user.uid,
-          verified: currentUserData.verified || false,
-          verifiedColor: currentUserData.verifiedColor || 'white',
-          faceVerified: isFaceVerified(currentUserData),
-          createdAt: serverTimestamp(),
-        }
+      setPendingComments((p) => [{ ...data, id: ref.id, createdAt: null, likesCount: 0, _pending: true }, ...p]);
+      setAllVideos((prev) =>
+        prev.map((v) => (v.id === videoId ? { ...v, commentsCount: (Number(v.commentsCount) || 0) + 1 } : v))
       );
-    } catch (e) {
-      __DEV__ && console.log(e);
-    }
-  };
+
+      Promise.all([
+        setDoc(ref, data),
+        updateDoc(doc(db, 'all_videos', videoId), { commentsCount: increment(1) }),
+      ]).catch((e) => {
+        __DEV__ && console.log('COMMENT POST ERROR', e);
+        setPendingComments((p) => p.filter((x) => x.id !== ref.id));
+        setAllVideos((prev) =>
+          prev.map((v) => (v.id === videoId ? { ...v, commentsCount: Math.max(0, (Number(v.commentsCount) || 1) - 1) } : v))
+        );
+        Alert.alert('Comment', 'Comment post nahi hua. Internet check karke dobara try karo.');
+      });
+      return true;
+    },
+    [selectedVideoId, myIdentity]
+  );
+
+  const postReply = useCallback(
+    (raw) => {
+      const user = auth.currentUser;
+      if (!user) return false;
+      const text = String(raw || '').trim();
+      const targetCommentId = replyCommentId;
+      if (!text || !selectedVideoId || !targetCommentId) return false;
+      if (blockIfProfane(text)) return false;
+
+      const ref = doc(collection(db, 'all_videos', selectedVideoId, 'comments', targetCommentId, 'replies'));
+      const data = { text, ...myIdentity(user.uid), createdAt: serverTimestamp() };
+
+      setPendingReplies((p) => ({
+        ...p,
+        [targetCommentId]: [...(p[targetCommentId] || []), { ...data, id: ref.id, createdAt: null, _pending: true }],
+      }));
+      // reply turant dikhe -> us comment ke replies khol do
+      setShowReplies((p) => (p[targetCommentId] ? p : { ...p, [targetCommentId]: true }));
+      setReplyCommentId(null);
+
+      setDoc(ref, data).catch((e) => {
+        __DEV__ && console.log('REPLY POST ERROR', e);
+        setPendingReplies((p) => ({
+          ...p,
+          [targetCommentId]: (p[targetCommentId] || []).filter((x) => x.id !== ref.id),
+        }));
+        Alert.alert('Reply', 'Reply post nahi hua. Internet check karke dobara try karo.');
+      });
+      return true;
+    },
+    [selectedVideoId, replyCommentId, myIdentity]
+  );
+
+  const cancelReply = useCallback(() => setReplyCommentId(null), []);
+
+  const sendInput = useCallback(
+    (text) => (replyCommentId ? postReply(text) : postComment(text)),
+    [replyCommentId, postReply, postComment]
+  );
 
   const deleteComment = useCallback(
     (commentId) => {
@@ -1825,6 +1997,13 @@ export default function App() {
     },
     [selectedVideoId]
   );
+
+  // "Reply" dabao -> input reply mode me + keyboard khule. Pending (abhi save ho raha) comment par nahi.
+  const startReply = useCallback((item) => {
+    if (!item || item._pending) return;
+    setReplyCommentId(item.id);
+    setTimeout(() => replyInputRef.current?.focus(), 50);
+  }, []);
 
   const toggleReplies = useCallback((commentId) => {
     setShowReplies((prev) => ({ ...prev, [commentId]: !prev[commentId] }));
@@ -1974,13 +2153,12 @@ export default function App() {
         onToggleReplies={toggleReplies}
         onDeleteComment={deleteComment}
         onDeleteReply={deleteReply}
+        onReply={startReply}
       />
     ),
-    [liveReplies, showReplies, uid, selectedVideoId, openCommentProfile, toggleReplies, deleteComment, deleteReply]
+    [liveReplies, showReplies, uid, selectedVideoId, openCommentProfile, toggleReplies, deleteComment, deleteReply, startReply]
   );
 
-  const inputValue = replyCommentId ? replyText : commentText;
-  const onInputChange = replyCommentId ? setReplyText : setCommentText;
 
   return (
     <View style={styles.container}>
@@ -2084,42 +2262,14 @@ export default function App() {
             />
           )}
 
-          <Animated.View
-            style={[
-              styles.commentInputBar,
-              {
-                transform: [
-                  { translateY: Animated.multiply(keyboardHeight, -1) },
-                ],
-              },
-            ]}
-          >
-            <Image
-              source={{ uri: currentUserData.photo }}
-              style={styles.commentInputAvatar}
-            />
-
-            <TextInput
-              ref={replyInputRef}
-              value={inputValue}
-              onChangeText={onInputChange}
-              placeholder={replyCommentId ? 'Write reply...' : 'Comment...'}
-              placeholderTextColor="#999"
-              style={styles.commentInputField}
-            />
-
-            <TouchableOpacity
-              onPress={() => {
-                if (replyCommentId) {
-                  postReply();
-                } else {
-                  postComment();
-                }
-              }}
-            >
-              <Ionicons name="send" size={24} color="#FFD700" />
-            </TouchableOpacity>
-          </Animated.View>
+          <CommentInputBar
+            inputRef={replyInputRef}
+            photo={currentUserData.photo}
+            placeholder={replyCommentId ? 'Write reply...' : 'Comment...'}
+            keyboardHeight={keyboardHeight}
+            onSend={sendInput}
+            onBlurEmpty={cancelReply}
+          />
         </View>
       )}
 

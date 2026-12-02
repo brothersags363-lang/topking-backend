@@ -1,3 +1,5 @@
+import { guardNotOfficial } from "../utils/officialGuard";
+import useIsOfficial from "./useIsOfficial";
 import LevelBadge from '../components/LevelBadge';
 import TCoin from '../components/TCoin';
 import { LiveChatItem } from '../components/live/ChatLine';
@@ -717,6 +719,7 @@ function MultiGuestRoom() {
   const [followBusy, setFollowBusy] = useState(false);
   const peakViewersRef = useRef(0);
   const kickedHandledRef = useRef(false);
+  const meOfficial = useIsOfficial(); // official ko koi kick nahi kar sakta
   const prevSeatKeyRef = useRef(null);
 
   // ---------- seat requests ----------
@@ -1553,6 +1556,7 @@ function MultiGuestRoom() {
   // kicked by host / mod
   useEffect(() => {
     if (isHost || !myUid || kickedHandledRef.current) return;
+    if (meOfficial !== false) return; // official ko kick ka asar nahi (null = abhi check ho raha)
     if (room?.kicked?.[myUid]) {
       kickedHandledRef.current = true;
       leftRef.current = true;
@@ -1561,7 +1565,7 @@ function MultiGuestRoom() {
       goBack();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room?.kicked, myUid]);
+  }, [room?.kicked, myUid, meOfficial]);
 
   const canModerate = (t) => isMod && !!t?.uid && t.uid !== myUid && t.uid !== hostId && (isHost || !mods[t.uid]);
 
@@ -1579,6 +1583,7 @@ function MultiGuestRoom() {
         text: 'Remove', style: 'destructive',
         onPress: async () => {
           if (!db || !roomId) return;
+          if (!(await guardNotOfficial(t.uid, 'kick'))) return; // official ko koi remove nahi kar sakta
           try {
             const sd = roomRef.current?.seatsData || {};
             const key = SEAT_KEYS.find((k) => sd[k]?.userId === t.uid);

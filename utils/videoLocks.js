@@ -1,7 +1,6 @@
-// Video Comment / Share Lock
-// users/{uid}.commentsLocked / shareLocked = true  ->  us user ke VIDEOS par
-// koi (khud owner ke alawa) comment ya share nahi kar sakta.
-// Setting: Settings > "Comments Lock" / "Share Lock".
+// Video Comment Lock
+// users/{uid}.commentsLocked = true  ->  us user ke VIDEOS par koi (owner ke alawa) comment nahi kar sakta.
+// Setting: Settings > "Lock Comments".  (Share lock HATA diya — share hamesha khula.)
 // Ek owner ka ek hi read (60 sec cache) - feed scroll par extra load nahi.
 import { doc, getDoc } from "@react-native-firebase/firestore";
 import { db, auth } from "../app/firebaseConfig";
@@ -53,6 +52,7 @@ export function patchMyVideoLocks(patch) {
 export async function checkVideoAction(ownerUid, kind) {
   const me = auth.currentUser && auth.currentUser.uid;
   if (!ownerUid || ownerUid === me) return { ok: true }; // owner hamesha kar sakta hai
+  if (kind === "share") return { ok: true }; // SHARE LOCK hata diya: share hamesha khula (sirf comment lock hota hai)
   const key = kind === "share" ? "shareLocked" : "commentsLocked";
   const hit = peekVideoLocks(ownerUid);
   const l = hit && Date.now() - hit.t < TTL ? hit : await getVideoLocks(ownerUid);

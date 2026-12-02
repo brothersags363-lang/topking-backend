@@ -1,3 +1,4 @@
+import { guardNotOfficial } from "../utils/officialGuard";
 import { setVideoListCache } from "../utils/videoListCache";
 import LevelBadge from '../components/LevelBadge';
 import { notifyNewFollower } from "../utils/pushNotify";
@@ -1010,6 +1011,13 @@ export default function UserProfile() {
 
             if (!myId) {
               router.push("/login");
+              return;
+            }
+
+            // official ko koi block nahi kar sakta
+            if (latest.current.userData?.isOfficial === true || !(await guardNotOfficial(userId, "block"))) {
+              if (latest.current.userData?.isOfficial === true) Alert.alert("Official", "Official accounts can't be blocked.");
+              setMenuVisible(false);
               return;
             }
 

@@ -318,15 +318,6 @@ export default function Settings() {
             onValueChange={(v) => changeLock("commentsLocked", v)}
           />
 
-          <ToggleRow
-            icon="arrow-redo-outline"
-            label="Lock Share"
-            sub="No one will be able to share your videos"
-            value={shareLocked}
-            disabled={lockBusy}
-            onValueChange={(v) => changeLock("shareLocked", v)}
-          />
-
           <Row
             icon="ban-outline"
             iconColor="#ff4444"

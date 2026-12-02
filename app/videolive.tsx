@@ -1,3 +1,5 @@
+import { guardNotOfficial } from '../utils/officialGuard';
+import useIsOfficial from './useIsOfficial';
 // @ts-nocheck
 // @ts-nocheck
 // VideoLive.tsx
@@ -284,6 +286,7 @@ function VideoLive() {
   const lastChatAtRef = useRef(0);
   const peakViewersRef = useRef(0);
   const kickedHandledRef = useRef(false);
+  const meOfficial = useIsOfficial(); // official ko koi kick nahi kar sakta
   const [reportTarget, setReportTarget] = useState<any>(null);
   // ---------- comment reply / delete + Manage (mute / kick) ----------
   const [chatMenu, setChatMenu] = useState<any>(null); // long-press / tap on a comment
@@ -3281,6 +3284,7 @@ function VideoLive() {
   // Pehle se purani (block nahi) kick entry ho to dobara aane par rok nahi; nayi kick ya blocked = bahar.
   useEffect(() => {
     if (isHost || !currentUid || !roomData || kickedHandledRef.current) return;
+    if (meOfficial !== false) return; // official par kick ka asar nahi (null = abhi check ho raha)
     const k: any = roomData?.kicked?.[currentUid];
     const sig = k ? (k === true ? "legacy" : String(k.id || k.at || "x")) : "";
     const blocked = !!k && (k === true || !!k.blocked);
@@ -3294,11 +3298,12 @@ function VideoLive() {
       Alert.alert("Removed", "You were removed from this live.");
       router.back();
     }
-  }, [roomData?.kicked, currentUid, !!roomData]);
+  }, [roomData?.kicked, currentUid, !!roomData, meOfficial]);
 
   // host ki Blocked List me ho to live me aa hi nahi sakta
   useEffect(() => {
     if (isHost || !db || !hostId || !currentUid) return;
+    if (meOfficial !== false) return; // official ko host block list nahi rok sakti
     let alive = true;
     getDoc(doc(db, "users", hostId, "liveBlocked", currentUid))
       .then((sn) => {
@@ -3312,7 +3317,7 @@ function VideoLive() {
     return () => {
       alive = false;
     };
-  }, [hostId, currentUid, isHost]);
+  }, [hostId, currentUid, isHost, meOfficial]);
 
   // profile card band hote hi Manage / Kick popup bhi band
   useEffect(() => {
@@ -3340,6 +3345,7 @@ function VideoLive() {
   // warna sirf abhi nikalta hai (wapas aa sakta hai).
   const kickUser = async (t: any, block = false) => {
     if (!db || !roomId || !t?.uid) return;
+    if (!(await guardNotOfficial(t.uid, 'kick'))) return; // official ko koi kick / block nahi kar sakta
     try {
       await updateDoc(doc(db, "rooms", roomId), {
         [`kicked.${t.uid}`]: { id: `${Date.now()}_${Math.floor(Math.random() * 1e6)}`, at: Date.now(), blocked: !!block },

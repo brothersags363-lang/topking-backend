@@ -1,3 +1,4 @@
+import { guardNotOfficial } from "../../utils/officialGuard";
 // components/live/LiveBlockReport.js
 // Live room ke andar kisi bhi user (host / viewer / speaker) ko
 //   • Block   -> blockedUsers/{myId}_{uid}  (userProfile.js jaisa hi schema)
@@ -83,6 +84,7 @@ export async function blockUserFromLive(target) {
   const myId = auth?.currentUser?.uid;
   const t = pick(target);
   if (!myId || !t.uid || t.uid === myId) return false;
+  if (!(await guardNotOfficial(t.uid, "block"))) return false; // official ko block nahi kar sakte
   await setDoc(doc(db, "blockedUsers", `${myId}_${t.uid}`), {
     blockerId: myId,
     blockedUserId: t.uid,

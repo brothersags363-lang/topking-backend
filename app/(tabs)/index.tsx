@@ -12,7 +12,24 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View, FlatList, Platform, StatusBar, ToastAndroid, ActivityIndicator, RefreshControl, Share, Alert, BackHandler, Keyboard, Animated, Easing, AppState, PanResponder, PixelRatio, unstable_batchedUpdates } from 'react-native';
 import { scopedBackHandler } from '../../utils/scopedBack';
 import StarToastView from '../../utils/StarToastView';
-import { collection, query, orderBy, onSnapshot, doc, updateDoc, increment, getDoc, setDoc, deleteDoc, serverTimestamp, limit, addDoc, getDocs, startAfter, where, documentId, writeBatch } from '@react-native-firebase/firestore';
+import { collection, query, orderBy, onSnapshot, doc, updateDoc, increment, getDoc, setDoc, deleteDoc, serverTimestamp, limit, addDoc, getDocs, startAfter, where, documentId, writeBatch, runTransaction } from '@react-native-firebase/firestore';
+import { setLikedId } from '../../utils/likedVideosCache';
+// LIKE TRANSACTION: like doc pehle se hai to dobara +1 nahi, nahi hai to -1 nahi.
+// => ek user ka like kabhi 2 baar nahi ginta. Return true = sach me badla.
+const likeTx = (likeRef: any, videoRef: any, want: boolean, uid: string) =>
+  runTransaction(db, async (tx: any) => {
+    const sn = await tx.get(likeRef);
+    const exists = typeof sn.exists === 'function' ? sn.exists() : !!sn.exists;
+    if (exists === want) return false;
+    if (want) {
+      tx.set(likeRef, { userId: uid, createdAt: serverTimestamp() });
+      tx.update(videoRef, { likes: increment(1), engagementScore: increment(5) });
+    } else {
+      tx.delete(likeRef);
+      tx.update(videoRef, { likes: increment(-1), engagementScore: increment(-5) });
+    }
+    return true;
+  });
 import { Image as ExpoImage } from 'expo-image';
 import { usePathname, useFocusEffect } from 'expo-router';
 import { useRouter } from '../../utils/safeRouter';
@@ -222,6 +239,7 @@ useEffect(() => {
         likesSnapshot.forEach((likeDoc) => {
 
           nearbyLikes[likeDoc.id] = true;
+          setLikedId(user.uid, likeDoc.id, true); // video kholne par (allvideo) bhi red heart turant
 
         });
 
@@ -1697,6 +1715,7 @@ useEffect(() => {
   // Slow network me bhi next tap latest local state use karega.
   // =====================================================
   pendingLikeRef.current[videoId] = true;
+  setLikedId(userId, videoId, nextLiked); // allvideo me bhi same haal turant
 
   // BATCH: like + count ek hi render me (pehle 2 baar poori screen re-render hoti thi)
   unstable_batchedUpdates(() => {
@@ -1738,17 +1757,24 @@ useEffect(() => {
         videoId
       );
 
-      if (nextLiked) {
-        // ===== LIKE =====
-        await setDoc(likeRef, {
-          userId: userId,
-          createdAt: serverTimestamp()
+      const changed = await likeTx(likeRef, videoRef, nextLiked, userId);
+      if (!changed) {
+        // Server pe pehle se yahi haal tha (jaise pehle se liked) -> optimistic +1/-1 wapas
+        setVideos(prev => {
+          const i = prev.findIndex(v => v.id === videoId);
+          if (i < 0) return prev;
+          const next = prev.slice();
+          next[i] = { ...prev[i], likes: Math.max(0, (prev[i].likes || 0) + (nextLiked ? -1 : 1)) };
+          return next;
         });
+        const ulRef = doc(db, "userLikes", userId, "likedVideos", videoId);
+        if (nextLiked) await setDoc(ulRef, { videoId, createdAt: serverTimestamp() }, { merge: true }).catch(() => {});
+        else await deleteDoc(ulRef).catch(() => {});
+        return;
+      }
 
-        await updateDoc(videoRef, {
-          likes: increment(1),
-          engagementScore: increment(5)
-        });
+      if (nextLiked) {
+        // ===== LIKE ===== (like doc + count transaction me ho chuke)
 
         const videoSnap = await getDoc(videoRef);
 
@@ -1798,13 +1824,7 @@ useEffect(() => {
         }
 
       } else {
-        // ===== UNLIKE =====
-        await deleteDoc(likeRef);
-
-        await updateDoc(videoRef, {
-          likes: increment(-1),
-          engagementScore: increment(-5)
-        });
+        // ===== UNLIKE ===== (like doc + count transaction me ho chuke)
 
         const userLikeRef = doc(
           db,
@@ -2286,14 +2306,6 @@ const onOpenShare = useCallback((item) => {
     setSelectedShareVideo(item);
     setShowSharePopup(true);
   });
-  Promise.resolve(checkVideoAction(item.userId, "share"))
-    .then((chk) => {
-      if (chk && !chk.ok) {
-        setShowSharePopup(false);
-        Alert.alert("Share Off", chk.message);
-      }
-    })
-    .catch(() => {});
 }, []);
 
 // ======================================================

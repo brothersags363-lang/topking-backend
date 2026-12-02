@@ -1,6 +1,8 @@
+import { guardNotOfficial, isOfficialUid } from "../utils/officialGuard";
 import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import { withDeferredMount } from '../components/DeferredScreen';
 import TCoin from '../components/TCoin';
+import TKCoin from '../components/TKCoin';
 import LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
 import { withSingleLive, useSingleLiveHost } from '../utils/singleLive';
 import LevelBadge from '../components/LevelBadge';
@@ -451,6 +453,11 @@ useFocusEffect(
 useLiveBanGuard(currentUserRole === 'host', handleRoomEnded);
 
 const [joined,setJoined]=useState(false);
+// OFFICIAL GHOST: locked room me official chupke se (na naam, na photo, na audience list, na joined msg)
+const [ghost, setGhost] = useState(false);
+const ghostRef = useRef(false);
+const officialSelfRef = useRef(false); // main official hoon -> mujhe koi kick nahi kar sakta
+const kickOutRef = useRef(false);
 
 const remoteUsersRef = useRef([]);
 
@@ -631,6 +638,7 @@ const kickUser = useCallback(async (user) => {
   // ADMIN = host jaisi power: host ko koi kick nahi kar sakta, baaki sabko host/admin kick kar sakte hain
   if (user.uid === roomData?.hostId) return;
   if (user.uid === currentUid) return;
+  if (!(await guardNotOfficial(user.uid, 'kick'))) return; // official ko koi kick nahi kar sakta
   try {
     const updates = {
       ['admins.' + user.uid]: deleteField(),
@@ -787,6 +795,7 @@ const handleBlockFromRoom = useCallback((u) => {
       style: 'destructive',
       onPress: async () => {
         if (blockBusyRef.current) return;
+        if (!(await guardNotOfficial(uid, 'block'))) return; // official ko block nahi
         blockBusyRef.current = true;
         setProfileVisible(false);
         setSpeakerModalVisible(false);
@@ -1254,7 +1263,7 @@ useEffect(() => {
     setCurrentAvatar((p) => (p === img ? p : img));
 
     const cur = audiencePayloadRef.current;
-    if (!cur || !isJoinedRef.current) return;   // abhi join nahi hua: joinRoom taza data hi likhega
+    if (!cur || !isJoinedRef.current || ghostRef.current) return;   // abhi join nahi hua: joinRoom taza data hi likhega
     if (cur.name === rname && cur.username === uname && cur.img === img) return;
 
     audiencePayloadRef.current = { ...cur, name: rname, username: uname, img };
@@ -1499,6 +1508,7 @@ const fetchProfilePreview = async (targetUserId) => {
 };
 
 const handlePreviewFollow = async (targetSpeaker) => {
+  if (ghostRef.current) return;
 
   const targetUserId = targetSpeaker?.userId;
 
@@ -1892,9 +1902,15 @@ setCurrentAvatar((p) => (p === jImg ? p : jImg));
 
 const data = roomSnap.data();
 
+// OFFICIAL: locked room me bhi ghus sakta hai -> GHOST (kisi ko kuch nahi dikhta, bas dekh/sun sakta hai)
+const iAmOfficial = userData?.isOfficial === true;
+officialSelfRef.current = iAmOfficial;
+const ghostJoin = iAmOfficial && !!data?.roomLocked && data?.hostId !== currentUid;
+
 if (
   data?.roomLocked &&
-  data?.hostId !== currentUid
+  data?.hostId !== currentUid &&
+  !iAmOfficial
 ) {
   alert("Room Locked");
   navigateBack();
@@ -1902,7 +1918,7 @@ if (
 }
 
 // USERNAME GATE: username ke bina (host ke alawa) room me entry nahi
-if (data?.hostId !== currentUid && roomId !== currentUid && !userHasUsername(userData)) {
+if (!ghostJoin && data?.hostId !== currentUid && roomId !== currentUid && !userHasUsername(userData)) {
   alert("Set your username in Edit Profile before joining a live.");
   navigateBack();
   return;
@@ -1910,7 +1926,8 @@ if (data?.hostId !== currentUid && roomId !== currentUid && !userHasUsername(use
 
 if (
   data?.kicked?.[currentUid] &&
-  data?.hostId !== currentUid
+  data?.hostId !== currentUid &&
+  !iAmOfficial
 ) {
   releaseAgora();
   try { stopLive(); } catch (_) {}
@@ -1918,6 +1935,14 @@ if (
   navigateBack();
   return;
 }
+
+        // GHOST: yahin ruk jao -> audience doc / "joined" msg / seat kuch nahi likha jata.
+        // Room snapshot + chat listener + Agora (audience) chalte rahenge => sab dikhta/sunta hai.
+        if (ghostJoin) {
+          ghostRef.current = true;
+          setGhost(true);
+          return;
+        }
 
         const updates = {};
 
@@ -2075,11 +2100,19 @@ log("Audience Added =", audiencePayload);
             : "";
         }
 
-        if (currentUid && data?.hostId !== currentUid && data?.kicked?.[currentUid]) {
-          releaseAgora();
-          try { stopLive(); } catch (_) {}
-          alert("The host removed you from this room");
-          navigateBack();
+        if (currentUid && data?.hostId !== currentUid && data?.kicked?.[currentUid] && !officialSelfRef.current) {
+          // join se pehle snapshot aa sakta hai -> pehle (cached) check: main official to nahi?
+          if (!kickOutRef.current) {
+            kickOutRef.current = true;
+            isOfficialUid(currentUid).then((off) => {
+              if (off) { officialSelfRef.current = true; kickOutRef.current = false; return; }
+              if (exitingRef.current) return;
+              releaseAgora();
+              try { stopLive(); } catch (_) {}
+              alert("The host removed you from this room");
+              navigateBack();
+            });
+          }
           return;
         }
 
@@ -2903,6 +2936,7 @@ useEffect(() => {
   let lastBeatAt = 0;
   const beat = () => {
     if (exitingRef.current || roomEndedRef.current || !audiencePayloadRef.current) return;
+    if (ghostRef.current) return; // ghost: audience doc kabhi nahi
     if (roomDataRef.current?.kicked?.[currentUid]) return;
     if (roomDataRef.current?.hostId === currentUid) return;
     // app baar-baar foreground hone par bhi 3 min se pehle dobara write nahi
@@ -3348,6 +3382,7 @@ initAgoraRef.current = initAgora;
 
 
   const handleSendChat = async (text) => {
+    if (ghostRef.current) return; // ghost chat nahi likhta (pehchana jayega)
     const messageText = (text || '').trim().slice(0, 200);
     if (!messageText) return;
     if (blockIfProfane(messageText)) return;
@@ -3385,6 +3420,7 @@ handleSendChatRef.current = handleSendChat;
 const stableSendChat = useCallback((t) => { handleSendChatRef.current && handleSendChatRef.current(t); }, []);
 
 const sendQuickChat = async (text) => {
+  if (ghostRef.current) return;
   if (!db || !roomId || !text) return;
   if (roomData?.chatLocked && !canManage) return;
   try {
@@ -4304,6 +4340,7 @@ const toastEl = toastMsg ? (
 
 
 const handleSeatPress = (key) => {
+  if (ghostRef.current) return; // ghost seat par nahi baith sakta
   const seat = roomData?.seatsData?.[key] || {};
 
   if (seat.userId && seat.userId === currentUid) {
@@ -4424,7 +4461,7 @@ return (
             {roomData?.seatsData?.seat_1?.userName || "Live Room"}
           </Text>
           <View style={styles.coinRow}>
-            <TCoin size={12} />
+            <TKCoin size={15} />
             <Text allowFontScaling={false} style={styles.coinTxt}>
               {fmtCount((roomData?.seatsData?.seat_1?.userId && roomData?.seatStars?.[roomData.seatsData.seat_1.userId]) || 0)}
             </Text>
@@ -4642,6 +4679,14 @@ return (
       </TouchableOpacity>
       )}
 
+{ghost ? (
+  <View pointerEvents="none" style={{ position: 'absolute', left: 12, right: 12, bottom: 18, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.72)', borderWidth: 1, borderColor: 'rgba(255,215,0,0.6)', flexDirection: 'row', alignItems: 'center', zIndex: 60, elevation: 60 }}>
+    <Ionicons name="eye-off" size={18} color="#FFD700" />
+    <Text allowFontScaling={false} style={{ color: '#fff', fontSize: 12.5, fontWeight: '700', marginLeft: 8, flex: 1 }}>
+      Official hidden view — no one can see you here. You can only watch & listen.
+    </Text>
+  </View>
+) : (
  <ReAnimated.View
   style={[
     styles.bottomNav,
@@ -4713,6 +4758,7 @@ return (
 </TouchableOpacity>
 )}
     </ReAnimated.View>
+)}
 
     {/* ================= EXIT MODAL ================= */}
     <SafeModal
