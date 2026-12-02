@@ -296,6 +296,12 @@ function VideoLive() {
   const [lockDraft, setLockDraft] = useState(false);
   const [summary, setSummary] = useState<any>(null);
   const [netQuality, setNetQuality] = useState(0); // 0 unknown, 1-2 good, 3 ok, 4-6 bad
+  // YOUTUBE JAISA AUTO QUALITY (viewer): net kamzor -> turant halki stream (atakna / tharthrana band),
+  // net lagatar theek -> wapas HD. Baar-baar upar-neeche nahi (hysteresis).
+  const [autoLow, setAutoLow] = useState(false);
+  const abrRef = useRef<any>({ uid: 0, low: false, bad: 0, good: 0, lastSwitch: 0 });
+  const abrStepRef = useRef<any>(null);
+  const hostRemoteUidRef = useRef<any>(null);
   const [giftPageIdx, setGiftPageIdx] = useState(0);
   const [giftSelId, setGiftSelId] = useState<any>(null); // selected gift in sheet (Tiki style)
   const [giftQty, setGiftQty] = useState(1); // 1 / 9 / 99 / 199 / 999
@@ -2111,6 +2117,12 @@ function VideoLive() {
             }
             setRemoteUsers((prev) => (prev.includes(uid) ? prev : [...prev, uid]));
           },
+          // har ~2s: host ki video kaisi aa rahi hai (freeze / packet loss / fps) -> auto quality
+          onRemoteVideoStats: (connection: any, stats: any) => {
+            if (!mounted || isHost) return;
+            if (connection?.channelId && connection.channelId !== roomId) return; // PK opponent (wo pehle se low)
+            try { abrStepRef.current?.(stats); } catch (_) {}
+          },
           onRemoteVideoStateChanged: (connection: any, uid: number, state: number) => {
             if (!mounted) return;
             if (connection?.channelId && connection.channelId !== roomId) {
@@ -2268,6 +2280,53 @@ function VideoLive() {
   // TOOLS: mic / video / flip / filter / sound
   // ============================================================
 
+  // VIEWER AUTO QUALITY (YouTube jaisa):
+  //   ~4 sec lagatar kharab (freeze >= 6% / loss >= 10% / fps < 9)  -> LOW stream (288x512, chalti rahe)
+  //   ~12 sec lagatar achha (freeze <= 1% / loss <= 3% / fps >= 13) + pichhle switch ko 20s -> wapas HD
+  abrStepRef.current = (stats: any) => {
+    const engine: any = agoraEngineRef.current;
+    const uid = Number(stats?.uid) || 0;
+    if (!engine || !uid || uid !== hostRemoteUidRef.current) return;
+    const a = abrRef.current;
+    if (a.uid !== uid) {
+      abrRef.current = { uid, low: false, bad: 0, good: 0, lastSwitch: 0 };
+      return;
+    }
+    const frozen = Number(stats.frozenRate) || 0;
+    const loss = Number(stats.packetLossRate) || 0;
+    const fps = Number(stats.rendererOutputFrameRate ?? stats.decoderOutputFrameRate) || 0;
+    const now = Date.now();
+    // Agora ke apne fallback ne stream badli ho to hum bhi wahi maanein
+    if (stats.rxStreamType != null) {
+      const rxLow = Number(stats.rxStreamType) === 1;
+      if (rxLow !== a.low) {
+        a.low = rxLow;
+        a.bad = 0;
+        a.good = 0;
+        setAutoLow(rxLow);
+      }
+    }
+    const bad = frozen >= 6 || loss >= 10 || (fps > 0 && fps < 9);
+    const good = frozen <= 1 && loss <= 3 && fps >= 13;
+    try {
+      if (!a.low) {
+        a.bad = bad ? a.bad + 1 : 0;
+        if (a.bad >= 2 && now - a.lastSwitch > 3000) { // neeche aana TURANT (YouTube jaisa)
+          engine.setRemoteVideoStreamType(uid, 1);
+          Object.assign(a, { low: true, bad: 0, good: 0, lastSwitch: now });
+          setAutoLow(true);
+        }
+      } else {
+        a.good = good ? a.good + 1 : 0;
+        if (a.good >= 6 && now - a.lastSwitch > 20000) {
+          engine.setRemoteVideoStreamType(uid, 0);
+          Object.assign(a, { low: false, bad: 0, good: 0, lastSwitch: now });
+          setAutoLow(false);
+        }
+      }
+    } catch (_) {}
+  };
+
   // Host: network kharab ho to automatically halka stream (kam encode = kam heat, no freeze),
   // network theek ho to wapas normal. 20s se pehle dubara switch nahi hota (flapping nahi).
   const netQualityRef = useRef(0);
@@ -2281,8 +2340,11 @@ function VideoLive() {
       const engine = agoraEngineRef.current;
       const q = netQualityRef.current;
       if (!engine || !q) return;
-      if (Date.now() - lastProfileSwitchRef.current < 20000) return;
+      // neeche (halka) TURANT — host ka net gira to sab viewers ki video atakti hai;
+      // upar (HD) dheere — 30s achha rahe tab (baar-baar badalna = jhatke)
+      const gap = Date.now() - lastProfileSwitchRef.current;
       if (pkProfileOnRef.current) return; // PK me PK profile chal rahi hai
+      if (!lowProfileRef.current ? gap < 6000 : gap < 30000) return;
       try {
         if (!lowProfileRef.current && q >= 4) {
           engine.setVideoEncoderConfiguration(VIDEO_PROFILE_LOW);
@@ -4113,6 +4175,7 @@ function VideoLive() {
 
   const showLocalVideo = isHost && localReady;
   const showRemoteVideo = !isHost && hostRemoteUid != null;
+  hostRemoteUidRef.current = hostRemoteUid;
 
   const pkPanelW = width / 2;
   const pkPanelH = pkPanelHFixed; // Tiki ratio 1.547
@@ -4361,7 +4424,7 @@ function VideoLive() {
       <TopHeader currentUid={currentUid} followBusy={followBusy} headerFive={headerFive} hostId={hostId} hostImg={hostImg} hostLevel={hostLevel} hostMicMuted={hostMicMuted} hostName={hostName} hostStars={hostStars} hostVerified={hostVerified} hostVerifiedColor={hostVerifiedColor} isFollowing={isFollowing} isHost={isHost} netQuality={netQuality} openHostCard={openHostCard} roomStartTime={roomStartTime} safeTop={safeTop} setExitModalVisible={setExitModalVisible} setProfileCard={setProfileCard} setViewerListVisible={setViewerListVisible} showPk={showPk} toggleFollowHost={toggleFollowHost} viewerCount={viewerCount} />
 
       {/* title / pinned message / weak network */}
-      {!showPk && (!!roomTitle || !!pinnedText || netQuality >= 4) && (
+      {!showPk && (!!roomTitle || !!pinnedText || netQuality >= 4 || (autoLow && !isHost)) && (
         <View pointerEvents="none" style={styles.infoWrap}>
           {!!roomTitle && (
             <View style={styles.titlePill}>
@@ -4378,11 +4441,15 @@ function VideoLive() {
               </Text>
             </View>
           )}
-          {netQuality >= 4 && (
+          {netQuality >= 4 ? (
             <View style={styles.netPill}>
               <Text style={styles.netTxt}>⚠ {isHost ? "Your network is weak" : "Weak connection"}</Text>
             </View>
-          )}
+          ) : autoLow && !isHost ? (
+            <View style={styles.netPill}>
+              <Text style={styles.netTxt}>Auto quality: Low (smooth on weak network)</Text>
+            </View>
+          ) : null}
         </View>
       )}
 

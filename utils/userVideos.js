@@ -174,11 +174,16 @@ const PIN_SHOW = 3;
 // Uske baad scroll par `pageSize` ke page (thumbnails pehle se prefetch).
 export function createVideoPager(uid, pageSize = 12, firstSize = pageSize) {
   let last = null;
-  let done = false;
-  let busy = false;
+  let orderedDone = false;
   let fallback = false;
   let items = [];
   let ids = new Set();
+  let firstP = null;   // pehla page chal raha ho to next() uska intezaar kare
+  let busyP = null;    // ek saath do next() -> dono ko wahi result (null nahi)
+  let total = null;    // asli kul videos (server count) -> setTotal()
+  // FIX "sirf 9 video": jin purani videos me createdAt nahi, wo orderBy query me aati hi nahi thi.
+  // Ordered list khatam + kul ginti se kam mili -> bina orderBy wali query se baaki dhoondho (aakhir me).
+  let rest = null;     // { last, done }
 
   let pinIds = new Set(); // sirf yahi (max 3) "Pinned" dikhenge, baaki pinned normal video jaise
   const merge = (arr) => {
@@ -189,45 +194,125 @@ export function createVideoPager(uid, pageSize = 12, firstSize = pageSize) {
       }
     });
   };
+  const needRest = () => orderedDone && total != null && items.length < total;
+  const isDone = () => orderedDone && (!needRest() || (rest && rest.done));
+
+  const pageOnce = async () => {
+    if (!orderedDone) {
+      const page = await fetchUserVideosPage(uid, { after: last, size: pageSize, fallback });
+      prefetchThumbs(page.list);
+      merge(page.list);
+      last = page.last;
+      orderedDone = page.done || !page.last;
+      fallback = page.fallback;
+      return;
+    }
+    if (!needRest()) return;
+    if (!rest) rest = { last: null, done: false };
+    if (rest.done) return;
+    const col = collection(db, 'all_videos');
+    const snap = await getDocs(
+      query(col, where('userId', '==', uid), ...(rest.last ? [startAfter(rest.last)] : []), limit(30))
+    );
+    const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    prefetchThumbs(list);
+    merge(list);
+    rest.last = snap.docs.length ? snap.docs[snap.docs.length - 1] : rest.last;
+    rest.done = snap.docs.length < 30 || items.length >= total;
+  };
 
   return {
     get done() {
-      return done;
+      return isDone();
     },
-    async first() {
+    // server ka kul count (profile ko pata chalte hi bata do)
+    setTotal(n) {
+      const v = Number(n);
+      if (Number.isFinite(v) && v >= 0) total = v;
+    },
+    first() {
       last = null;
-      done = false;
+      orderedDone = false;
       fallback = false;
+      rest = null;
       items = [];
       ids = new Set();
-      const [page, pins] = await Promise.all([
-        fetchUserVideosPage(uid, { size: firstSize }),
-        fetchPinnedVideos(uid),
-      ]);
-      prefetchThumbs(pins);
-      prefetchThumbs(page.list);
-      pinIds = new Set(pins.map((v) => v.id));
-      merge(pins);
-      merge(page.list);
-      last = page.last;
-      done = page.done;
-      fallback = page.fallback;
-      return items.slice();
-    },
-    async next() {
-      if (done || busy || !last) return null;
-      busy = true;
-      try {
-        const page = await fetchUserVideosPage(uid, { after: last, size: pageSize, fallback });
+      firstP = (async () => {
+        const [page, pins] = await Promise.all([
+          fetchUserVideosPage(uid, { size: firstSize }),
+          fetchPinnedVideos(uid),
+        ]);
+        prefetchThumbs(pins);
         prefetchThumbs(page.list);
-        const before = items.length;
+        pinIds = new Set(pins.map((v) => v.id));
+        merge(pins);
         merge(page.list);
         last = page.last;
-        done = page.done;
+        orderedDone = page.done || !page.last;
+        fallback = page.fallback;
+        return items.slice();
+      })();
+      const p = firstP;
+      p.finally(() => { if (firstP === p) firstP = null; }).catch(() => {});
+      return p;
+    },
+    // agla page. null = kuch naya nahi (sab aa chuki). Khaali page par atakta nahi (4 tak aage dekhta hai).
+    async next() {
+      if (firstP) {
+        try { await firstP; } catch (e) {}
+      }
+      if (busyP) return busyP;
+      if (isDone()) return null;
+      busyP = (async () => {
+        const before = items.length;
+        for (let i = 0; i < 4 && !isDone(); i++) {
+          await pageOnce();
+          if (items.length > before) break;
+        }
         return items.length > before ? items.slice() : null;
+      })();
+      try {
+        return await busyP;
       } finally {
-        busy = false;
+        busyP = null;
       }
     },
   };
+}
+
+// ---------------------------------------------------------------------
+// INSTAGRAM JAISA: profile khulte hi pichhli baar wali (cached) grid dikhti hai. Taaza pehla page
+// aane par grid CHHOTI nahi hoti: jo cached videos abhi taaza list tak nahi pahunchi (unse purani),
+// wo neeche bani rehti hain. Pager aage badhta hai to wo taaza se badal jaati hain;
+// jo delete ho chuki wo apne aap hat jaati hain (frontier unke paar jaate hi). Sab aa gaya (done) => sirf taaza.
+// ---------------------------------------------------------------------
+const tsOf = (v) => {
+  const c = v && v.createdAt;
+  if (!c) return 0;
+  if (typeof c === 'number') return c;
+  if (typeof c.toMillis === 'function') return c.toMillis();
+  if (c.seconds != null) return Number(c.seconds) * 1000;
+  if (c._seconds != null) return Number(c._seconds) * 1000;
+  const n = Date.parse(c);
+  return Number.isFinite(n) ? n : 0;
+};
+
+export function blendWithCached(fresh, cached, done) {
+  const list = Array.isArray(fresh) ? fresh : [];
+  if (done || !Array.isArray(cached) || !cached.length) return list;
+  const ids = new Set(list.map((v) => v && v.id));
+  let frontier = Infinity;
+  list.forEach((v) => {
+    if (v && !v.pinned) {
+      const t = tsOf(v);
+      if (t && t < frontier) frontier = t;
+    }
+  });
+  if (frontier === Infinity) return list;
+  const extra = cached.filter((v) => {
+    if (!v || !v.id || ids.has(v.id) || v.pinned) return false;
+    const t = tsOf(v);
+    return !!t && t < frontier;
+  });
+  return extra.length ? list.concat(extra) : list;
 }

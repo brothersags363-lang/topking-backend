@@ -1,4 +1,5 @@
-import { getMyGhost, ghostNotice, peekGhost } from "../utils/ghostMode";
+import { getMyGhost, ghostNotice, peekGhost, setHideId } from "../utils/ghostMode";
+import HideIdButton from "../components/live/HideIdButton";
 import { guardNotOfficial } from "../utils/officialGuard";
 import useIsOfficial from "./useIsOfficial";
 import LevelBadge from '../components/LevelBadge';
@@ -727,6 +728,7 @@ function MultiGuestRoom() {
     return g ? g.ghost : null;
   });
   const ghostRef = useRef(false);
+  const mySeatRef = useRef(null);
   useEffect(() => {
     let alive = true;
     getMyGhost().then((g) => alive && setGhost(g.ghost));
@@ -773,6 +775,25 @@ function MultiGuestRoom() {
   const isHost = !!myUid && hostId === myUid;
   const ghostOn = ghost === true && !isHost;
   ghostRef.current = ghostOn;
+  // OFFICIAL: live ke andar Hide / Show (join effect khud ghost state par chalta hai)
+  const [hideBusy, setHideBusy] = useState(false);
+  const toggleHideId = async () => {
+    if (hideBusy) return;
+    const goHidden = !ghostOn;
+    if (goHidden && mySeatRef.current) {
+      Alert.alert('Leave the seat first', 'You are on a seat. Leave the seat, then hide.');
+      return;
+    }
+    setHideBusy(true);
+    try {
+      await setHideId(goHidden);
+      setGhost(goHidden);
+    } catch (e) {
+      Alert.alert('Error', 'Could not change Hide ID, please try again');
+    } finally {
+      setHideBusy(false);
+    }
+  };
   useSingleLiveHost(isHost); // EK ID = EK LIVE
   const { handOffLive } = useLive();
   const handedOffRef = useRef(false);
@@ -805,6 +826,7 @@ function MultiGuestRoom() {
     [seats, myUid]
   );
   const mySeat = mySeatKey ? seats[mySeatKey] : null;
+  mySeatRef.current = mySeat;
   const myMicOn = !!mySeat && !mySeat.isMuted && !mySeat.hostMuted;
   const myCamOn = !!mySeat && !mySeat.isCamOff;
 
@@ -2536,6 +2558,9 @@ function MultiGuestRoom() {
         </View>
       </Modal>
       {/* Official / Admin: live ke andar hi search + ID/device ban + live band */}
+      {meOfficial === true && !isHost && (
+        <HideIdButton hidden={ghostOn} busy={hideBusy} onToggle={toggleHideId} top={120} />
+      )}
       {ghostOn && (
         <View pointerEvents='none' style={{ position: 'absolute', top: 90, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.65)', borderWidth: 1, borderColor: 'rgba(255,215,0,0.6)', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5, zIndex: 999, elevation: 30 }}>
           <Ionicons name='eye-off' size={14} color='#FFD700' />

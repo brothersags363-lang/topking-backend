@@ -1,3 +1,4 @@
+import { openLiveRoom } from '../../components/liveHosts';
 import { blockIfProfane } from '../../utils/guardText';
 import { checkVideoAction, getVideoLocks } from '../../utils/videoLocks';
 import { notifyNewFollower, notifyVideoLike } from '../../utils/pushNotify';
@@ -2148,6 +2149,11 @@ const swipeTabs = useSwipeTabs({
   onSwipeLeft: () => {
     if (feedTabRef.current === 'discover') onTopFollow();
     else if (feedTabRef.current === 'follow') onTopForYou();
+    else if (feedTabRef.current === 'foryou' && !showGridRef.current) {
+      // For You par right side swipe -> is video wale ki PROFILE (TikTok jaisa)
+      const cur = videosRef.current?.[currentIndexRef.current || 0];
+      if (cur?.userId) onOpenProfile(cur.userId);
+    }
   },
 });
 
@@ -2241,6 +2247,17 @@ const onOpenProfile = useCallback((userId) => {
     pathname: "/userProfile",
     params: { userId },
   });
+}, []);
+
+// DP par tap jab creator LIVE ho -> seedha uske live me (double-tap se 2 baar na khule)
+const liveOpenLockRef = useRef(0);
+const onOpenLive = useCallback((live) => {
+  if (!live?.id) return;
+  if (!requireLogin(routerRef.current)) return;
+  const now = Date.now();
+  if (now - liveOpenLockRef.current < 1200) return;
+  liveOpenLockRef.current = now;
+  openLiveRoom(routerRef.current, live);
 }, []);
 
 const onOpenMusic = useCallback((item) => {
@@ -3041,6 +3058,7 @@ const renderItem = useCallback(({ item, index }) => {
       onOpenStar={onOpenStar}
       onOpenProfile={onOpenProfile}
       onOpenMusic={onOpenMusic}
+      onOpenLive={onOpenLive}
     />
   );
 },[
@@ -3066,6 +3084,7 @@ const renderItem = useCallback(({ item, index }) => {
   onOpenStar,
   onOpenProfile,
   onOpenMusic,
+  onOpenLive,
 ]);
 
 

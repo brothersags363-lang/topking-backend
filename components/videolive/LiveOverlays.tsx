@@ -1,6 +1,7 @@
 // @ts-nocheck
 import React from 'react';
 import TCoin from '../TCoin';
+import TKCoin from '../TKCoin';
 import { View, Text, StyleSheet, TouchableOpacity, Image, Platform, KeyboardAvoidingView, Animated } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import LevelFrame from '../../components/LevelFrame';
@@ -77,14 +78,16 @@ export function BackgroundStage({ camFrontRef, hostImg, hostRemoteUid, hostVideo
             </Animated.View>
             <View pointerEvents="none" style={[styles.pkScoreWrap, { left: 4 }]}>
               <View style={styles.pkStarBox}>
-                <TCoin size={11} />
+                {/* PK me STAR (T coin sirf upar) */}
+                <Ionicons name="star" size={11} color="#FFB800" />
               </View>
               <Text style={styles.pkScoreTxt}>{shownMy}</Text>
             </View>
             <View pointerEvents="none" style={[styles.pkScoreWrap, { right: 4 }]}>
               <Text style={styles.pkScoreTxt}>{shownOpp}</Text>
               <View style={styles.pkStarBox}>
-                <TCoin size={11} />
+                {/* PK me STAR (T coin sirf upar) */}
+                <Ionicons name="star" size={11} color="#FFB800" />
               </View>
             </View>
             {/* gift par beech se roshni ki chingariyan */}
@@ -304,7 +307,8 @@ export function TopHeader({ currentUid, followBusy, headerFive, hostId, hostImg,
                 <UserTick uid={hostId} verified={!!hostVerified} verifiedColor={hostVerifiedColor} size={14} />
               </View>
               <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <View style={styles.coinIcon} />
+                {/* TK COIN: host ke naam ke neeche TopKing ka TK logo (pehle sirf peela gola tha) */}
+                <TKCoin size={15} />
                 <Text style={styles.coinCount}>{hostStars}</Text>
               </View>
             </View>

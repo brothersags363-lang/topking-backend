@@ -6,7 +6,9 @@
 //   chahe feed me 50 videos ho ya profile screen khuli ho.
 // * all-live.js jaisi hi alive-rule: status ended/inactive/closed => band,
 //   hostHeartbeat 10 min se purana => band, sirf public rooms.
-// * useLiveHost(hostId) => { id, type, title, viewers, cover } | null
+// * useLiveHost(uid) => { id, type, title, viewers, cover, hostImg, asGuest } | null
+//   uid khud host ho YA kisi aur ke live me SEAT / GUEST par baitha ho -> dono me live entry.
+//   asGuest = true => kisi aur (hostId) ke live me baitha hai, cover = host ki DP.
 //   Sirf usi host ka component re-render hota hai jiski live state badli.
 // ------------------------------------------------------------------
 import { useCallback, useSyncExternalStore } from 'react';
@@ -63,11 +65,13 @@ let rawTs = {};             // createdAt Timestamp wale rooms (livevideostart)
 
 const sameEntry = (a, b) =>
   a && b &&
-  a.id === b.id && a.type === b.type && a.title === b.title &&
+  a.id === b.id && a.type === b.type && a.layout === b.layout && a.title === b.title &&
+  a.asGuest === b.asGuest && a.hostImg === b.hostImg &&
   a.viewers === b.viewers && a.cover === b.cover && a.hostId === b.hostId;
 
 const recompute = () => {
   const next = {};
+  const guestOf = {}; // uid -> entry (kisi aur ke live me seat / guest)
 
   Object.keys(rawRooms).forEach((roomId) => {
     const d = rawRooms[roomId];
@@ -80,17 +84,42 @@ const recompute = () => {
     const prev = next[hostId];
     if (prev && prev._created >= created) return; // same host => newest room
 
-    next[hostId] = {
+    const hostImg =
+      validUrl(d.hostImg) || validUrl(d.hostProfilePic) || validUrl(d.seatsData?.seat_1?.userImg) || null;
+    const entry = {
       id: roomId,
       hostId,
       type: String(d.type || 'audio').toLowerCase(),
+      layout: d.layout || null, // multiguest => MultiGuestRoom
       title: d.title || d.roomName || 'Live',
       viewers: Math.max(0, Number(d.viewerCount) || 0),
       cover:
         validUrl(d.roomCover) || validUrl(d.cover) || validUrl(d.banner) ||
-        validUrl(d.roomImg) || validUrl(d.hostImg) || validUrl(d.profileImg) || null,
+        validUrl(d.roomImg) || hostImg || validUrl(d.profileImg) || null,
+      hostImg,
+      asGuest: false,
       _created: created,
     };
+    next[hostId] = entry;
+
+    // SEAT (party / multi-guest) aur GUEST (video live) par baithe log -> unki video / profile par bhi LIVE
+    const seated = new Set();
+    Object.values(d.seatsData || {}).forEach((st) => {
+      if (st && st.userId && st.userId !== hostId) seated.add(st.userId);
+    });
+    Object.keys(d.guests || {}).forEach((uid) => {
+      if (uid && uid !== hostId && d.guests[uid]) seated.add(uid);
+    });
+    seated.forEach((uid) => {
+      const g = guestOf[uid];
+      if (g && g._created >= created) return; // ek se zyada me ho -> naya wala
+      guestOf[uid] = { ...entry, asGuest: true, cover: hostImg || entry.cover };
+    });
+  });
+
+  // Khud host ho to host wali entry hi (guest wali nahi)
+  Object.keys(guestOf).forEach((uid) => {
+    if (!next[uid]) next[uid] = guestOf[uid];
   });
 
   // Purane object reuse karo jo badle nahi => useSyncExternalStore re-render skip
@@ -193,7 +222,9 @@ export function openLiveRoom(router, live) {
   if (!live || !live.id) return;
   if (live.type === 'video') {
     router.push({ pathname: '/videolive', params: { id: live.id, role: 'viewer' } });
+  } else if (live.layout === 'multiguest') {
+    router.push({ pathname: '/MultiGuestRoom', params: { id: live.id } });
   } else {
-    router.push({ pathname: '/LiveRoom', params: { id: live.id, from: 'alllive' } });
+    router.push({ pathname: '/LiveRoom', params: { id: live.id, from: 'alllive', ...(live.layout ? { layout: live.layout } : {}) } });
   }
 }

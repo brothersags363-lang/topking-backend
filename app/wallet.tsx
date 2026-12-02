@@ -1,4 +1,5 @@
 import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
+import TKCoin from '../components/TKCoin';
 import React, { useState, useEffect, useRef } from 'react';
 // @ts-ignore (JS file)
 import { peekScreenCache, readScreenCache, writeScreenCache } from '../utils/screenCache';
@@ -812,9 +813,7 @@ const sendGift = async () => {
             </TouchableOpacity>
 
             <View style={styles.balRow}>
-              <View style={styles.coin}>
-                <Text style={styles.coinTxt}>T</Text>
-              </View>
+              <TKCoin size={34} style={{ marginRight: 8 }} />
               <Text style={styles.balNum}>{receivedStars}</Text>
               <Text style={styles.balApprox}>≈₹{giftRupee}</Text>
             </View>

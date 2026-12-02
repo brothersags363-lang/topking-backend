@@ -30,7 +30,7 @@ export function cleanUser(d) {
 }
 
 // Video docs me koi private cheez nahi -> poora object (grid se video kholne par sab chahiye)
-export const slimVideos = (list) => (Array.isArray(list) ? list.slice(0, 30) : []);
+export const slimVideos = (list) => (Array.isArray(list) ? list.slice(0, 45) : []); // INSTANT: 15 line grid yaad
 
 export function getProfileSeed(uid) {
   return uid ? peekScreenCache(profileKey(uid)) : null;

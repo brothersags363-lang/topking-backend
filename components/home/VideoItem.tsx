@@ -62,6 +62,7 @@ export const VideoItem = memo(function VideoItem({
   onOpenStar,
   onOpenProfile,
   onOpenMusic,
+  onOpenLive,
 }) {
   // Is video ka creator abhi live hai? (shared single listener)
   const hostLive = useLiveHost(item.userId);
@@ -209,9 +210,17 @@ export const VideoItem = memo(function VideoItem({
       <View style={styles.bottomLeft}>
 
         <View style={styles.userRow}>
-          <Text style={[styles.userName, { flexShrink: 1 }]} numberOfLines={1}>
-            {item.username || "@user"}
-          </Text>
+          {/* USERNAME tap -> profile (live chal raha ho tab bhi) */}
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => onOpenProfile(item.userId)}
+            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+            style={{ flexShrink: 1 }}
+          >
+            <Text style={styles.userName} numberOfLines={1}>
+              {item.username || "@user"}
+            </Text>
+          </TouchableOpacity>
 
           <UserTick uid={item.userId} verified={item.verified} verifiedColor={item.verifiedColor} faceVerified={isFaceVerified(item)} size={17} />
 
@@ -261,13 +270,16 @@ export const VideoItem = memo(function VideoItem({
       <View style={styles.rightIcons}>
 
         <View style={[styles.iconBox, { marginBottom: 20 }]}>
-          <TouchableOpacity onPress={() => onOpenProfile(item.userId)}>
+          {/* DP tap: live chal raha ho -> seedha uske live me, warna profile */}
+          <TouchableOpacity
+            onPress={() => (hostLive && onOpenLive ? onOpenLive(hostLive) : onOpenProfile(item.userId))}
+          >
             <ExpoImage source={item.profile || AVATAR_FALLBACK} style={[styles.profileImage, hostLive && styles.profileImageLive]} contentFit="cover" cachePolicy="memory-disk" />
             {/* FRAME: video banane wale ka frame (level / agency / admin / user ki choice) */}
             <AvatarFrame uid={item.userId} size={50} animated={false} />
             {hostLive && (
               <View style={styles.liveTagFeed} pointerEvents="none">
-                <Text style={styles.liveTagFeedText}>LIVE</Text>
+                <Text style={styles.liveTagFeedText}>{hostLive.type === 'video' ? 'VIDEO' : 'CHAT'}</Text>
               </View>
             )}
           </TouchableOpacity>

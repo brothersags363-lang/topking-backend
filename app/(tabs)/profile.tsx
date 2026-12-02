@@ -1,6 +1,6 @@
 import { setVideoListCache } from '../../utils/videoListCache';
 import { sortProfileVideos, getPinVersion } from '../../utils/pinnedVideos';
-import { fetchUserVideos, createVideoPager, fetchUserVideoTotals } from '../../utils/userVideos';
+import { fetchUserVideos, createVideoPager, fetchUserVideoTotals, blendWithCached } from '../../utils/userVideos';
 import LevelBadge from '../../components/LevelBadge';
 import { SvipTag } from '../../components/SvipBadge';
 import { svipForLevel } from '../../utils/svip';
@@ -179,7 +179,7 @@ const CreateVideoHint = memo(function CreateVideoHint() {
 const VideoItem = memo(function VideoItem({ item, onPress }) {
   return (
     <TouchableOpacity style={styles.videoCard} activeOpacity={0.85} onPress={() => onPress(item)}>
-      <FastImage uri={item.thumbnail} fallback={AVATAR_FALLBACK} style={styles.video} />
+      <FastImage uri={item.thumbnail} fallback={AVATAR_FALLBACK} style={styles.video} transition={0} />
 
       {!!item.pinned && (
         <View style={styles.pinnedBadge}>
@@ -214,10 +214,14 @@ export default function ProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [videos, setVideos] = useState([]);
+  // pichhli baar wali grid: taaza page aane par grid chhoti na ho (Instagram jaisa)
+  const cachedVideosRef = useRef<any[]>([]);
   const [videosLoaded, setVideosLoaded] = useState(false);
   const [videoTotal, setVideoTotal] = useState(0); // asli kul videos (server count), sirf loaded 30 nahi
   const pagerRef = useRef<any>(null);
   const loadingMoreRef = useRef(false);
+  const [moreVideos, setMoreVideos] = useState(false); // aur videos baaki? -> "Load more" button
+  const loadMoreRef = useRef<any>(null);
   const pinSeenRef = useRef(0); // kaunsa pin-version dekh chuke (player me pin hua to reload)
   const [loadingMoreVideos, setLoadingMoreVideos] = useState(false); // load hone se pehle hint na flash kare
   const [likedCount, setLikedCount] = useState(0);
@@ -353,7 +357,7 @@ export default function ProfileScreen() {
     try {
       // SPEED: pehle 9 thumbnail (screen bhar), phir scroll par 12-12 (1000+ videos bhi).
       // Totals server par gine/jode jaate hain (saare videos download nahi hote)
-      pagerRef.current = createVideoPager(uid, 12, 9);
+      pagerRef.current = createVideoPager(uid, 18, 18); // 6 line pehle, phir 18-18
       const [list, totals] = await Promise.all([
         pagerRef.current.first(),
         fetchUserVideoTotals(uid, { force: true }),
@@ -371,8 +375,13 @@ export default function ProfileScreen() {
       }
 
       sortProfileVideos(list); // pinned upar, phir newest
-      setVideos(list);
+      setVideos(blendWithCached(list, cachedVideosRef.current, pagerRef.current.done));
       if (totals && totals.count != null) setVideoTotal(totals.count); // 100 dale to 100, 1000 to 1000
+      // asli kul ginti pager ko -> createdAt ke bina wali purani videos bhi aayengi (sirf 9 wali dikkat)
+      if (totals && totals.count != null) pagerRef.current.setTotal(totals.count);
+      setMoreVideos(!pagerRef.current.done);
+      // screen na bhare to FlatList "end" nahi bolti -> khud agla page
+      if (!pagerRef.current.done && list.length < 24) setTimeout(() => loadMoreRef.current?.(), 50);
       pinSeenRef.current = getPinVersion();
       setVideosLoaded(true);
 
@@ -388,19 +397,25 @@ export default function ProfileScreen() {
     if (!p || p.done || loadingMoreRef.current) return;
     loadingMoreRef.current = true;
     setLoadingMoreVideos(true);
+    let got = 0;
     try {
       const list = await p.next();
       if (list) {
         sortProfileVideos(list);
-        setVideos(list);
+        setVideos(blendWithCached(list, cachedVideosRef.current, p.done));
+        got = list.length;
       }
     } catch (e) {
       if (__DEV__) console.log(e);
     } finally {
       loadingMoreRef.current = false;
       setLoadingMoreVideos(false);
+      setMoreVideos(pagerRef.current === p && !p.done);
     }
+    // abhi bhi screen nahi bhari -> ek aur page (FlatList dobara "end" nahi bolegi)
+    if (got && got < 24 && !p.done && pagerRef.current === p) setTimeout(() => loadMoreRef.current?.(), 50);
   };
+  loadMoreRef.current = loadMoreVideos;
 
   const loadUserRank = async (uid, myReceivedStars = 0) => {
     try {
@@ -507,7 +522,7 @@ export default function ProfileScreen() {
         const c: any = await readScreenCache('profile_' + user.uid);
         if (c && c.profileData) {
           setProfileData((prev) => ({ ...prev, ...c.profileData }));
-          if (Array.isArray(c.videos)) { setVideos(c.videos); setVideosLoaded(true); }
+          if (Array.isArray(c.videos)) { cachedVideosRef.current = c.videos; setVideos(c.videos); setVideosLoaded(true); }
           if (c.videoTotal) setVideoTotal(c.videoTotal);
           if (c.likedMeCount != null) setLikedMeCount(c.likedMeCount);
           if (c.likedCount != null) setLikedCount(c.likedCount);
@@ -586,7 +601,7 @@ export default function ProfileScreen() {
     if (loading || !uid || !videosLoaded) return;
     writeScreenCache('profile_' + uid, {
       profileData,
-      videos: videos.slice(0, 30),
+      videos: videos.slice(0, 45), // INSTANT: 15 line grid yaad
       videoTotal,
       likedMeCount,
       likedCount,
@@ -1018,7 +1033,13 @@ export default function ProfileScreen() {
         onEndReached={loadMoreVideos}
         onEndReachedThreshold={1.5}
         ListFooterComponent={
-          loadingMoreVideos ? <ActivityIndicator color="#FFD700" style={{ marginVertical: 18 }} /> : null
+          loadingMoreVideos ? (
+            <ActivityIndicator color='#FFD700' style={{ marginVertical: 18 }} />
+          ) : moreVideos && videos.length > 0 ? (
+            <TouchableOpacity onPress={loadMoreVideos} activeOpacity={0.7} style={{ alignSelf: 'center', marginVertical: 16, paddingHorizontal: 22, paddingVertical: 9, borderRadius: 18, borderWidth: 1, borderColor: '#FFD700' }}>
+              <Text style={{ color: '#FFD700', fontWeight: '700' }}>Load more videos</Text>
+            </TouchableOpacity>
+          ) : null
         }
       />
 

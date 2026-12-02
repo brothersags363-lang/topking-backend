@@ -50,7 +50,9 @@ try {
   }
 }
 
-import { doc, getDoc } from '@react-native-firebase/firestore';
+import { collection, query, where, documentId, getDocs } from '@react-native-firebase/firestore';
+import { Image as ExpoImage } from 'expo-image';
+import { fixCdn } from '../utils/videoSource';
 import { peekScreenCache, readScreenCache, writeScreenCache } from '../utils/screenCache';
 import { SkeletonGrid } from '../components/Skeleton';
 const LIVE_CACHE_KEY = 'all_live';
@@ -206,25 +208,89 @@ const setScrolling = (busy) => {
   });
 };
 
+// INSTANT DP: pichli baar ki DP/naam phone me (app dobara khule to pehle frame me hi DP)
+const DP_CACHE_KEY = 'allLiveDp:v1';
+const DP_CACHE_AGE = 7 * 24 * 60 * 60 * 1000;
+let dpSaveTimer = null;
+const saveDpCache = () => {
+  if (dpSaveTimer) return;
+  dpSaveTimer = setTimeout(() => {
+    dpSaveTimer = null;
+    const out = {};
+    let n = 0;
+    profileStore.forEach((e, uid) => { if (e.data && n < 400) { out[uid] = e.data; n++; } });
+    try { writeScreenCache(DP_CACHE_KEY, out); } catch (e) {}
+  }, 1500);
+};
+const seedFromCache = (map) => {
+  if (!map || typeof map !== 'object') return;
+  Object.keys(map).forEach((uid) => {
+    if (profileStore.has(uid)) return;
+    // at: 0 -> purani copy turant dikhe, phir server se taaza aaye
+    profileStore.set(uid, { data: map[uid], at: 0, subs: new Set(), loading: false });
+  });
+};
+seedFromCache(peekScreenCache(DP_CACHE_KEY, DP_CACHE_AGE));
+readScreenCache(DP_CACHE_KEY, DP_CACHE_AGE).then((m) => {
+  if (!m) return;
+  Object.keys(m).forEach((uid) => {
+    const e = profileStore.get(uid);
+    if (e && !e.data) { e.data = m[uid]; e.subs.forEach((fn) => fn(e.data)); }
+  });
+  seedFromCache(m);
+}).catch(() => {});
+
+// SPEED: pehle har uid ka ALAG getDoc (100 card/seat = 100 request ek-ek karke).
+// Ab 40ms me jitne uid aaye sab ek saath, 10-10 ke group me EK query.
+const batchQueue = new Set();
+let batchTimer = null;
+const flushBatch = () => {
+  batchTimer = null;
+  const uids = Array.from(batchQueue);
+  batchQueue.clear();
+  for (let i = 0; i < uids.length; i += 10) {
+    const part = uids.slice(i, i + 10);
+    getDocs(query(collection(db, 'users'), where(documentId(), 'in', part)))
+      .then((qs) => {
+        const found = new Set();
+        const imgs = [];
+        qs.forEach((snap) => {
+          found.add(snap.id);
+          const e = profileStore.get(snap.id);
+          if (!e) return;
+          const d = snap.data() || {};
+          e.data = {
+            img: realDp(d.profileImg) || realDp(d.photoURL),
+            name: d.username || d.name || null,
+          };
+          e.at = Date.now();
+          if (e.data.img) imgs.push(fixCdn(e.data.img));
+          e.subs.forEach((fn) => fn(e.data));
+        });
+        part.forEach((uid) => {
+          const e = profileStore.get(uid);
+          if (!e) return;
+          e.loading = false;
+          if (!found.has(uid)) e.at = Date.now(); // user hi nahi -> dobara mat poochho
+        });
+        if (imgs.length) { try { ExpoImage.prefetch(imgs, 'memory-disk'); } catch (er) {} }
+        saveDpCache();
+      })
+      .catch(() => {
+        part.forEach((uid) => {
+          const e = profileStore.get(uid);
+          if (e) { e.loading = false; e.at = Date.now() - PROFILE_TTL + 30000; } // fail => 30 sec baad
+        });
+      });
+  }
+};
+
 const fetchProfile = (uid, entry) => {
   if (entry.loading || Date.now() - entry.at <= PROFILE_TTL) return;
   if (scrollGate.busy) { scrollGate.pending.add(uid); return; }
-  {
-    entry.loading = true;
-    const e = entry;
-    getDoc(doc(db, 'users', uid))
-      .then((snap) => {
-        const d = snap.exists() ? snap.data() : {};
-        e.data = {
-          img: realDp(d.profileImg) || realDp(d.photoURL),
-          name: d.username || d.name || null,
-        };
-        e.at = Date.now();
-        e.subs.forEach((fn) => fn(e.data));
-      })
-      .catch(() => { e.at = Date.now() - PROFILE_TTL + 30000; }) // fail => 30 sec baad dobara
-      .finally(() => { e.loading = false; });
-  }
+  entry.loading = true;
+  batchQueue.add(uid);
+  if (!batchTimer) batchTimer = setTimeout(flushBatch, 40);
 };
 
 const subscribeProfile = (uid, cb) => {
@@ -757,6 +823,19 @@ export default function AllLive() {
     const arr = [];
     streamMapRef.current.forEach((v) => arr.push(v.stream));
     arr.sort(compareStreams);
+    // INSTANT DP: list aate hi pehle 24 card ki cover/DP + seat DP phone me (card bante hi dikhe)
+    try {
+      const urls = [];
+      arr.slice(0, 24).forEach((st) => {
+        const c = st.roomCover || profileStore.get(st.hostId)?.data?.img || st.hostImg;
+        if (c) urls.push(fixCdn(c));
+        (st.seats || []).forEach((x) => {
+          const u = profileStore.get(x.uid)?.data?.img || x.img;
+          if (u) urls.push(fixCdn(u));
+        });
+      });
+      if (urls.length) ExpoImage.prefetch(Array.from(new Set(urls)), 'memory-disk');
+    } catch (e) {}
     setLiveStreams((prev) => (sameList(prev, arr) ? prev : arr));
     try { writeScreenCache(LIVE_CACHE_KEY, arr.slice(0, 40)); } catch (e) {}
   }, []);

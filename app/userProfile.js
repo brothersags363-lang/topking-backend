@@ -26,6 +26,7 @@ import {
   RefreshControl,
   ActivityIndicator,
   BackHandler,
+  InteractionManager,
 } from "react-native";
 import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from "../utils/scopedBack";
@@ -67,7 +68,7 @@ import FamilyCell from "../components/FamilyCell";
 import { categoryOf } from "../constants/creatorCategories";
 import { AvatarFrame } from "../components/FramedAvatar";
 import { useLiveHost, openLiveRoom } from "../components/liveHosts";
-import { fetchUserVideos, fetchUserVideoTotals, createVideoPager } from "../utils/userVideos";
+import { fetchUserVideos, fetchUserVideoTotals, createVideoPager, blendWithCached } from "../utils/userVideos";
 import { getProfileSeed, readProfileSeed, mergeProfileSeed, cleanUser, slimVideos } from "../utils/profilePrefetch";
 import { SkeletonGrid } from "../components/Skeleton";
 
@@ -231,6 +232,7 @@ const FastImage = memo(function FastImage({
   uri,
   fallback,
   contentFit = "cover",
+  transition = 150,
 }) {
   const src = uri || fallback;
 
@@ -240,7 +242,7 @@ const FastImage = memo(function FastImage({
       style={style}
       contentFit={contentFit}
       cachePolicy="memory-disk"
-      transition={150}
+      transition={transition}
       recyclingKey={src}
     />
   );
@@ -259,6 +261,7 @@ const VideoItem = memo(function VideoItem({ item, onPress }) {
         uri={item.thumbnail}
         fallback={THUMB_FALLBACK}
         style={styles.video}
+        transition={0}
       />
 
       {isPinnedVideo(item) && (
@@ -550,6 +553,8 @@ export default function UserProfile() {
   const seed0 = getProfileSeed(userId);
 
   const [videos, setVideos] = useState(() => (Array.isArray(seed0?.videos) ? seed0.videos : []));
+  // pichhli baar wali grid: taaza page aane par grid chhoti na ho (Instagram jaisa)
+  const cachedVideosRef = useRef(Array.isArray(seed0?.videos) ? seed0.videos : []);
   const [likedCount, setLikedCount] = useState(0);
   const [activeTab, setActiveTab] = useState("Videos");
 
@@ -592,6 +597,9 @@ export default function UserProfile() {
         if (!liveDataRef.current.user && c.userData) {
           setUserData((prev) => prev || c.userData);
           if (c.userData.verified === true) setIsVerified(true);
+        }
+        if (Array.isArray(c.videos) && c.videos.length && !cachedVideosRef.current.length) {
+          cachedVideosRef.current = c.videos;
         }
         if (!liveDataRef.current.videos && Array.isArray(c.videos) && c.videos.length) {
           setVideos((prev) => (prev.length ? prev : c.videos));
@@ -767,13 +775,16 @@ export default function UserProfile() {
   // 60 ki limit hatayi: pehle 30, phir neeche scroll par agli 30 (1000+ videos bhi dikhengi)
   const pagerRef = useRef(null);
   const [loadingMoreVideos, setLoadingMoreVideos] = useState(false);
+  const loadingMoreRef = useRef(false);   // FIX: state guard purana (stale) rehta tha -> do baar / kabhi nahi
+  const [moreVideos, setMoreVideos] = useState(false); // aur videos baaki? -> "Load more" button
+  const loadMoreRef = useRef(null);
 
   const fetchVideos = useCallback(async () => {
     if (!userId) return;
 
     try {
-      // SPEED: pehle 9 thumbnail (screen bhar), phir scroll par 12-12
-      pagerRef.current = createVideoPager(userId, 12, 9);
+      // SPEED: pehle 18 (6 line = screen se zyada), phir scroll par 18-18. Purani grid beech me dikhti rehti hai.
+      pagerRef.current = createVideoPager(userId, 18, 18);
       // INSTANT GRID: pehle grid videos aate hi dikhao. Kul ginti + likes ka total (server
       // aggregate, bahut videos par kai second) PEECHE se aata hai -- pehle dono ka wait hota tha.
       const totalsP = fetchUserVideoTotals(userId, { force: true }).catch(() => null);
@@ -782,10 +793,20 @@ export default function UserProfile() {
       sortNewest(list); // newest video first
 
       liveDataRef.current.videos = true;
-      setVideos(list);
+      setVideos(blendWithCached(list, cachedVideosRef.current, pagerRef.current.done));
       setVideosFetched(true);
+      setMoreVideos(!pagerRef.current.done);
+      // screen na bhare to FlatList "end" nahi bolti -> khud agla page
+      if (!pagerRef.current.done && list.length < 24) setTimeout(() => loadMoreRef.current?.(), 50);
 
       const totals = await totalsP;
+      // asli kul ginti pager ko -> createdAt ke bina wali purani videos bhi aayengi (sirf 9 wali dikkat)
+      if (totals && totals.count != null && pagerRef.current) {
+        pagerRef.current.setTotal(totals.count);
+        const more = !pagerRef.current.done;
+        setMoreVideos(more);
+        if (more && list.length < 24) setTimeout(() => loadMoreRef.current?.(), 50);
+      }
       let likesCount = 0;
       if (totals && totals.likes != null) likesCount = totals.likes;
       else list.forEach((data) => { likesCount += Number(data.likes || 0); });
@@ -801,20 +822,28 @@ export default function UserProfile() {
 
   const loadMoreVideos = useCallback(async () => {
     const p = pagerRef.current;
-    if (!p || p.done || loadingMoreVideos) return;
+    if (!p || p.done || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
     setLoadingMoreVideos(true);
+    let got = 0;
     try {
       const list = await p.next();
       if (list) {
         sortNewest(list);
-        setVideos(list);
+        setVideos(blendWithCached(list, cachedVideosRef.current, p.done));
+        got = list.length;
       }
     } catch (e) {
       if (__DEV__) console.log("MORE VIDEOS ERROR =", e);
     } finally {
+      loadingMoreRef.current = false;
       setLoadingMoreVideos(false);
+      setMoreVideos(!!pagerRef.current && pagerRef.current === p && !p.done);
     }
-  }, [loadingMoreVideos]);
+    // abhi bhi screen nahi bhari -> ek aur page (FlatList dobara "end" nahi bolegi)
+    if (got && got < 24 && !p.done && pagerRef.current === p) setTimeout(() => loadMoreRef.current?.(), 50);
+  }, []);
+  loadMoreRef.current = loadMoreVideos;
 
   // Cheap count only (no document downloads) for the "Like (n)" tab label
   const fetchLikedCount = useCallback(async () => {
@@ -909,11 +938,17 @@ export default function UserProfile() {
       if (last.userId === userId && nowTs - last.t < 30000) return;
       lastFocusFetchRef.current = { userId, t: nowTs };
 
-      fetchProfileExtras();
-      fetchVideos();
-      fetchFollowCounts();
-
-      fetchLikedCount();
+      // SMOOTH OPEN (Instagram jaisa): screen ka slide animation pehle poora ho, bhaari kaam uske BAAD.
+      // Cache se grid / naam pehle frame me dikh hi rahe hain. Grid khaali ho (pehli baar) to videos turant.
+      const hasGrid = (latest.current?.videos || []).length > 0;
+      if (!hasGrid) fetchVideos();
+      const task = InteractionManager.runAfterInteractions(() => {
+        if (hasGrid) fetchVideos();
+        fetchProfileExtras();
+        fetchFollowCounts();
+        fetchLikedCount();
+      });
+      return () => { try { task.cancel(); } catch (e) {} };
     }, [
       userId,
       fetchProfileExtras,
@@ -1243,7 +1278,13 @@ export default function UserProfile() {
             <AvatarFrame uid={userId} level={userLevel} size={80} ratio={1.3} animated />
             {liveRoom && (
               <View style={styles.liveTagProfile} pointerEvents="none">
-                <Text style={styles.liveTagProfileText}>LIVE</Text>
+                <Text style={styles.liveTagProfileText}>{liveRoom.type === "video" ? "VIDEO" : "CHAT"}</Text>
+              </View>
+            )}
+            {/* Kisi aur ke live me baitha hai -> us HOST ki DP kone me (tap = wahi live) */}
+            {liveRoom?.asGuest && (
+              <View style={styles.liveHostBadge} pointerEvents="none">
+                <FastImage uri={liveRoom.hostImg} fallback={AVATAR_FALLBACK} style={styles.liveHostBadgeImg} />
               </View>
             )}
           </TouchableOpacity>
@@ -1522,7 +1563,13 @@ export default function UserProfile() {
         onEndReached={loadMoreVideos}
         onEndReachedThreshold={1.5}
         ListFooterComponent={
-          loadingMoreVideos ? <ActivityIndicator color="#FFD700" style={{ marginVertical: 18 }} /> : null
+          loadingMoreVideos ? (
+            <ActivityIndicator color="#FFD700" style={{ marginVertical: 18 }} />
+          ) : moreVideos && videos.length > 0 ? (
+            <TouchableOpacity onPress={loadMoreVideos} activeOpacity={0.7} style={{ alignSelf: "center", marginVertical: 16, paddingHorizontal: 22, paddingVertical: 9, borderRadius: 18, borderWidth: 1, borderColor: "#FFD700" }}>
+              <Text style={{ color: "#FFD700", fontWeight: "700" }}>Load more videos</Text>
+            </TouchableOpacity>
+          ) : null
         }
         refreshControl={
           <RefreshControl
@@ -1534,8 +1581,8 @@ export default function UserProfile() {
         }
         showsVerticalScrollIndicator={false}
         removeClippedSubviews
-        initialNumToRender={9}
-        maxToRenderPerBatch={12}
+        initialNumToRender={12}
+        maxToRenderPerBatch={18}
         windowSize={7}
         updateCellsBatchingPeriod={30}
         contentContainerStyle={styles.listContent}
@@ -1899,6 +1946,23 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: "#fff",
   },
+
+  liveHostBadge: {
+    position: "absolute",
+    right: -4,
+    top: -4,
+    zIndex: 31,
+    elevation: 31,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 2,
+    borderColor: "#FF2D55",
+    backgroundColor: "#222",
+    overflow: "hidden",
+  },
+
+  liveHostBadgeImg: { width: "100%", height: "100%" },
 
   liveTagProfileText: {
     color: "#fff",
