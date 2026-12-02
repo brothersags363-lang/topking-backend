@@ -1,3 +1,4 @@
+import { rememberMyGhost, setHideId } from "../utils/ghostMode";
 import React, { useEffect, useState } from "react";
 
 import {
@@ -84,6 +85,8 @@ export default function Settings() {
   const [commentsLocked, setCommentsLocked] = useState(false);
   const [shareLocked, setShareLocked] = useState(false);
   const [lockBusy, setLockBusy] = useState(false);
+  const [hideId, setHideIdState] = useState(false); // Official: Hide ID (ghost mode)
+  const [hideBusy, setHideBusy] = useState(false);
 
   // User ka role (BD / agency) padho
   useEffect(() => {
@@ -95,6 +98,8 @@ export default function Settings() {
         const d = snap.data();
         setIsBD(d.isBD === true);
         setIsOfficial(d.isOfficial === true);
+        setHideIdState(d.isOfficial === true && d.hideId === true);
+        rememberMyGhost(d);
         setHasAgency(d.agencyApproved === true);
         setJoinedAgency(!!d.agencyId);
         setCommentsLocked(d.commentsLocked === true);
@@ -103,6 +108,21 @@ export default function Settings() {
     });
     return () => unsub();
   }, []);
+
+  // Official: Hide ID ON/OFF (turant dikhao, fail ho to wapas)
+  const changeHideId = async (value) => {
+    if (hideBusy) return;
+    setHideIdState(value);
+    setHideBusy(true);
+    try {
+      await setHideId(value);
+    } catch (e) {
+      setHideIdState(!value);
+      Alert.alert("Error", "Could not save the setting, please try again");
+    } finally {
+      setHideBusy(false);
+    }
+  };
 
   // Video Comments / Share lock (users/{uid}.commentsLocked / shareLocked)
   const changeLock = async (field, value) => {
@@ -291,6 +311,17 @@ export default function Settings() {
               iconColor="#6c5ce7"
               label="Official"
               onPress={() => router.push("../officialPanel")}
+            />
+          )}
+
+          {isOfficial && (
+            <ToggleRow
+              icon="eye-off-outline"
+              label="Hide ID"
+              sub="Enter any live or room (locked or public) — no one will see you or know you joined"
+              value={hideId}
+              disabled={hideBusy}
+              onValueChange={changeHideId}
             />
           )}
 

@@ -1,3 +1,4 @@
+import { getMyGhost, ghostNotice, peekGhost } from "../utils/ghostMode";
 import { guardNotOfficial } from "../utils/officialGuard";
 import useIsOfficial from "./useIsOfficial";
 import LevelBadge from '../components/LevelBadge';
@@ -720,6 +721,17 @@ function MultiGuestRoom() {
   const peakViewersRef = useRef(0);
   const kickedHandledRef = useRef(false);
   const meOfficial = useIsOfficial(); // official ko koi kick nahi kar sakta
+  // HIDE ID: official + Settings me Hide ID ON -> ghost (null = abhi pata nahi)
+  const [ghost, setGhost] = useState(() => {
+    const g = peekGhost();
+    return g ? g.ghost : null;
+  });
+  const ghostRef = useRef(false);
+  useEffect(() => {
+    let alive = true;
+    getMyGhost().then((g) => alive && setGhost(g.ghost));
+    return () => { alive = false; };
+  }, []);
   const prevSeatKeyRef = useRef(null);
 
   // ---------- seat requests ----------
@@ -759,6 +771,8 @@ function MultiGuestRoom() {
   const seats = room?.seatsData || {};
   const hostId = room?.hostId || null;
   const isHost = !!myUid && hostId === myUid;
+  const ghostOn = ghost === true && !isHost;
+  ghostRef.current = ghostOn;
   useSingleLiveHost(isHost); // EK ID = EK LIVE
   const { handOffLive } = useLive();
   const handedOffRef = useRef(false);
@@ -975,6 +989,7 @@ function MultiGuestRoom() {
   // ---------- audience presence + join line ----------
   useEffect(() => {
     if (!db || !roomId || !myUid || !profileReady || !hostId || hostId === myUid) return undefined;
+    if (ghost === null || ghost) return undefined; // GHOST: na audience doc, na "joined" msg
     const audRef = doc(db, 'rooms', roomId, 'audience', myUid);
     (async () => {
       try {
@@ -1000,7 +1015,7 @@ function MultiGuestRoom() {
       deleteDoc(audRef).catch(() => {});
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomId, myUid, profileReady, hostId]);
+  }, [roomId, myUid, profileReady, hostId, ghost]);
 
   // ---------- audience list (+ host writes viewerCount) ----------
   useEffect(() => {
@@ -1225,6 +1240,7 @@ function MultiGuestRoom() {
   }, [roomId, myUid, isHost]);
 
   const requestSeat = async () => {
+    if (ghostRef.current) { ghostNotice(); return; } // Hidden ID: ye kaam band
     if (!db || !myUid || isHost || !profileReady) return;
     if (mySeatKey) return;
     if (myReqPending || reqSendingRef.current) { showToast('Request already sent ⏳'); return; }
@@ -1272,6 +1288,7 @@ function MultiGuestRoom() {
   };
 
   const takeSeat = async (key) => {
+    if (ghostRef.current) { ghostNotice(); return; } // Hidden ID: ye kaam band
     if (!db || !myUid || busySeat) return;
     setBusySeat(true);
     try {
@@ -1445,6 +1462,7 @@ function MultiGuestRoom() {
   };
 
   const sendChat = async () => {
+    if (ghostRef.current) { ghostNotice(); return; } // Hidden ID: ye kaam band
     const t = text.trim();
     if (!t || !db || !myUid || !roomId) return;
     if (amMuted && !isMod) { Alert.alert('Muted', 'The host has muted you in this live.'); return; }
@@ -1479,6 +1497,7 @@ function MultiGuestRoom() {
     updateDoc(doc(db, 'rooms', roomId), { likes: increment(n) }).catch(() => {});
   };
   const sendLike = () => {
+    if (ghostRef.current) return; // Hidden ID: like nahi
     heartsRef.current?.spawn(1);
     pendingLikesRef.current += 1;
     if (!likeTimerRef.current) likeTimerRef.current = setTimeout(flushLikes, 1500);
@@ -1489,6 +1508,7 @@ function MultiGuestRoom() {
   // FOLLOW / PROFILE / MODERATION / REPORT / SETTINGS
   // ============================================================
   const setFollow = async (targetId, follow) => {
+    if (ghostRef.current) { ghostNotice(); return; } // Hidden ID: ye kaam band
     if (!db || !myUid || !targetId || targetId === myUid) return false;
     const a = doc(db, 'users', targetId, 'followers', myUid);
     const b = doc(db, 'users', myUid, 'following', targetId);
@@ -1667,6 +1687,7 @@ function MultiGuestRoom() {
     .map((k) => ({ uid: seats[k].userId, name: seats[k].userName || 'User', img: seats[k].userImg, seatKey: k }));
 
   const openGiftModal = (preselectUid) => {
+    if (ghostRef.current) { ghostNotice(); return; } // Hidden ID: ye kaam band
     if (!giftUsers.length) { Alert.alert('Gift', 'No one is on a seat right now to send a gift to.'); return; }
     const want = typeof preselectUid === 'string' && giftUsers.some((u) => u.uid === preselectUid) ? preselectUid : null;
     if (want) setSelectedGiftUser(want);
@@ -1677,6 +1698,7 @@ function MultiGuestRoom() {
   };
 
   const handleSendGift = (item, qtyArg) => {
+    if (ghostRef.current) { ghostNotice(); return; } // Hidden ID: ye kaam band
     if (!selectedGiftUser || typeof selectedGiftUser !== 'string') { Alert.alert('Gift', 'Please select a user'); return false; }
     const qty = Math.max(1, Number(qtyArg) || 1);
     if (stars < Number(item.price || 0) * qty) {
@@ -2514,6 +2536,12 @@ function MultiGuestRoom() {
         </View>
       </Modal>
       {/* Official / Admin: live ke andar hi search + ID/device ban + live band */}
+      {ghostOn && (
+        <View pointerEvents='none' style={{ position: 'absolute', top: 90, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.65)', borderWidth: 1, borderColor: 'rgba(255,215,0,0.6)', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5, zIndex: 999, elevation: 30 }}>
+          <Ionicons name='eye-off' size={14} color='#FFD700' />
+          <Text allowFontScaling={false} style={{ color: '#fff', fontSize: 11.5, fontWeight: '700', marginLeft: 6 }}>Hidden ID — no one can see you</Text>
+        </View>
+      )}
       <OfficialLiveTools roomId={roomId} hostId={hostId} />
 
       <LiveSharePopup

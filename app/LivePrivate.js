@@ -1,4 +1,5 @@
 import { guardNotOfficial, isOfficialUid } from "../utils/officialGuard";
+import { rememberMyGhost } from "../utils/ghostMode";
 import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import { withDeferredMount } from '../components/DeferredScreen';
 import TCoin from '../components/TCoin';
@@ -2853,7 +2854,9 @@ const data = roomSnap.data();
 // OFFICIAL: locked room me bhi ghus sakta hai -> GHOST (kisi ko kuch nahi dikhta, bas dekh/sun sakta hai)
 const iAmOfficial = userData?.isOfficial === true;
 officialSelfRef.current = iAmOfficial;
-const ghostJoin = iAmOfficial && !!data?.roomLocked && data?.hostId !== currentUid;
+// Locked room me hamesha ghost; Settings > Hide ID ON ho to har room me ghost
+const ghostJoin = iAmOfficial && data?.hostId !== currentUid && (!!data?.roomLocked || userData?.hideId === true);
+rememberMyGhost(userData);
 
 if (
   data?.roomLocked &&
@@ -5568,7 +5571,7 @@ return (
   <View pointerEvents="none" style={{ position: 'absolute', left: 12, right: 12, bottom: 18, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.72)', borderWidth: 1, borderColor: 'rgba(255,215,0,0.6)', flexDirection: 'row', alignItems: 'center', zIndex: 60, elevation: 60 }}>
     <Ionicons name="eye-off" size={18} color="#FFD700" />
     <Text allowFontScaling={false} style={{ color: '#fff', fontSize: 12.5, fontWeight: '700', marginLeft: 8, flex: 1 }}>
-      Official hidden view — no one can see you here. You can only watch & listen.
+      Hidden ID — no one can see you here. You can only watch & listen.
     </Text>
   </View>
 ) : (

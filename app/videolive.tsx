@@ -1,3 +1,4 @@
+import { getMyGhost, ghostNotice, peekGhost } from '../utils/ghostMode';
 import { guardNotOfficial } from '../utils/officialGuard';
 import useIsOfficial from './useIsOfficial';
 // @ts-nocheck
@@ -287,6 +288,19 @@ function VideoLive() {
   const peakViewersRef = useRef(0);
   const kickedHandledRef = useRef(false);
   const meOfficial = useIsOfficial(); // official ko koi kick nahi kar sakta
+  // HIDE ID: official + Settings me Hide ID ON -> ghost (null = abhi pata nahi)
+  const [ghost, setGhost] = useState<boolean | null>(() => {
+    const g = peekGhost();
+    return g ? g.ghost : null;
+  });
+  const ghostOn = ghost === true && !isHost;
+  const ghostRef = useRef(false);
+  ghostRef.current = ghostOn;
+  useEffect(() => {
+    let alive = true;
+    getMyGhost().then((g) => alive && setGhost(g.ghost));
+    return () => { alive = false; };
+  }, []);
   const [reportTarget, setReportTarget] = useState<any>(null);
   // ---------- comment reply / delete + Manage (mute / kick) ----------
   const [chatMenu, setChatMenu] = useState<any>(null); // long-press / tap on a comment
@@ -837,6 +851,7 @@ function VideoLive() {
   // Presence doc + "X joined" chat line the first time this user shows up.
   useEffect(() => {
     if (!db || !roomId || !currentUid || !profileReady || isHost) return;
+    if (ghost === null || ghost) return; // GHOST: na audience doc, na "joined" msg
 
     const audRef = doc(db, "rooms", roomId, "audience", currentUid);
 
@@ -893,7 +908,7 @@ function VideoLive() {
       deleteDoc(audRef).catch(() => {});
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomId, currentUid, profileReady, isHost]);
+  }, [roomId, currentUid, profileReady, isHost, ghost]);
 
   // ---------- remote gift (liveGift) → combo banner + animation (LiveRoom jaisa) ----------
   const handleRemoteGift = (gift: any) => {
@@ -2597,6 +2612,7 @@ function VideoLive() {
   };
 
   const sendGuestRequest = async () => {
+    if (ghostRef.current) { ghostNotice(); return; } // Hidden ID: ye kaam band
     if (!db || !roomId || !currentUid) {
       showToast("Please log in again to send a request");
       return;
@@ -2908,6 +2924,7 @@ function VideoLive() {
   };
 
   const handleSendChat = async () => {
+    if (ghostRef.current) { ghostNotice(); return; } // Hidden ID: ye kaam band
     const chatMessage: string = chatInputRef.current?.getText?.() || "";
     if (!chatMessage.trim() || !db || !roomId) return;
     if (amMuted && !isMod) {
@@ -2965,6 +2982,7 @@ function VideoLive() {
 
   // ----- follow (users/{target}/followers/{me} + users/{me}/following/{target}) -----
   const setFollow = async (targetId: string, follow: boolean) => {
+    if (ghostRef.current) { ghostNotice(); return; } // Hidden ID: ye kaam band
     if (!db || !currentUid || !targetId || targetId === currentUid) return false;
     const a = doc(db, "users", targetId, "followers", currentUid);
     const b = doc(db, "users", currentUid, "following", targetId);
@@ -3165,6 +3183,7 @@ function VideoLive() {
   };
 
   const sendLike = () => {
+    if (ghostRef.current) return; // Hidden ID: like nahi
     spawnHearts(1);
     // SOCKET: 300ms ka batch seedha doosre phones tak; Firestore likhna nahi
     if (liveSocketRef.current?.isConnected?.()) {
@@ -3241,6 +3260,7 @@ function VideoLive() {
   // ----- REALTIME socket: likes (hearts) + viewer count -----
   useEffect(() => {
     if (!roomId) return;
+    if (!isHost && (ghost === null || ghost)) return; // GHOST: socket nahi -> viewer count me nahi gina jata
     const rt = createLiveSocket({
       roomId,
       isHost,
@@ -3278,7 +3298,7 @@ function VideoLive() {
       if (liveSocketRef.current === rt) liveSocketRef.current = null;
       socketUpRef.current = false;
     };
-  }, [roomId, isHost]);
+  }, [roomId, isHost, ghost]);
 
   // ----- kicked by host / moderator -----
   // Pehle se purani (block nahi) kick entry ho to dobara aane par rok nahi; nayi kick ya blocked = bahar.
@@ -3560,6 +3580,7 @@ function VideoLive() {
   }
 
   const openGiftModal = () => {
+    if (ghostRef.current) { ghostNotice(); return; } // Hidden ID: ye kaam band
     if (!giftUsers.length) {
       Alert.alert("Gift", "There is nobody to send a gift to right now.");
       return;
@@ -4400,6 +4421,12 @@ function VideoLive() {
 
       <PkInviteModal acceptPkInvite={acceptPkInvite} declinePkInvite={declinePkInvite} pkBusy={pkBusy} pkInvite={pkInvite} showInvite={showInvite} />
       {/* Official / Admin: live ke andar hi search + ID/device ban + live band */}
+      {ghostOn && (
+        <View pointerEvents="none" style={{ position: "absolute", top: 90, alignSelf: "center", flexDirection: "row", alignItems: "center", backgroundColor: "rgba(0,0,0,0.65)", borderWidth: 1, borderColor: "rgba(255,215,0,0.6)", borderRadius: 14, paddingHorizontal: 12, paddingVertical: 5, zIndex: 999, elevation: 30 }}>
+          <Ionicons name="eye-off" size={14} color="#FFD700" />
+          <Text allowFontScaling={false} style={{ color: "#fff", fontSize: 11.5, fontWeight: "700", marginLeft: 6 }}>Hidden ID — no one can see you</Text>
+        </View>
+      )}
       <OfficialLiveTools roomId={roomId} hostId={hostId} />
 
       <LiveSharePopup
