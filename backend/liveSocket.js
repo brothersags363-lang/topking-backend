@@ -28,6 +28,7 @@
 const ROOM_ID_RE = /^[A-Za-z0-9_-]{1,200}$/;
 const FLUSH_MS = 15 * 1000;       // Firestore write itne gap par
 const VIEWERS_MS = 3 * 1000;      // viewer count broadcast itne gap par (sirf badlav par)
+const VIEWER_LIST_MAX = 150;      // itne tak viewers ho to online uid list bhi bhejo
 const MAX_ROOMS_PER_SOCKET = 3;   // main room + PK opponent ke liye jagah
 const MAX_LIKES_PER_EVENT = 30;
 const LIKE_BURST = 80;            // ek socket ke liye bucket
@@ -101,9 +102,18 @@ class RoomRegistry {
       if (!r.dirty) return;
       r.dirty = false;
       const n = this.viewerCount(roomId);
-      if (n !== r.viewersSent) {
-        r.viewersSent = n;
-        out.push({ roomId, n });
+      // Chhote room (<= VIEWER_LIST_MAX) me online uids bhi: app purane / atke naam (audience docs)
+      // chhaant sake -> "3 log par 7 dikh raha" wali galti nahi. Bade room me sirf ginti.
+      let u = null;
+      if (n <= VIEWER_LIST_MAX) {
+        u = [];
+        r.viewers.forEach((_s, uid) => { if (!r.hosts.has(uid)) u.push(uid); });
+        u.sort();
+      }
+      const sig = n + "|" + (u ? u.join(",") : "");
+      if (sig !== r.viewersSent) {
+        r.viewersSent = sig;
+        out.push(u ? { roomId, n, u } : { roomId, n });
       }
     });
     return out;
@@ -374,8 +384,8 @@ function register({ server, admin, db }) {
   // viewer count: sirf badla ho tab, har 3 sec
   setInterval(() => {
     try {
-      reg.takeViewerUpdates().forEach(({ roomId, n }) => {
-        io.to("r:" + roomId).emit("viewers", { n });
+      reg.takeViewerUpdates().forEach(({ roomId, n, u }) => {
+        io.to("r:" + roomId).emit("viewers", u ? { n, u } : { n });
       });
     } catch (e) {
       console.error("LIVE SOCKET viewers error:", e && e.message);

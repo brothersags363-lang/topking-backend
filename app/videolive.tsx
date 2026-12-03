@@ -285,6 +285,8 @@ function VideoLive() {
   const pendingSockLikesRef = useRef(0);
   const [socketUp, setSocketUp] = useState(false);
   const [socketViewers, setSocketViewers] = useState<number | null>(null);
+  // socket se aayi ONLINE viewers ki list (chhote room me). null = list nahi (bada room / purana server)
+  const [socketOnline, setSocketOnline] = useState<Set<string> | null>(null);
   const lastLikesSeenRef = useRef<number | null>(null);
   const [viewerListVisible, setViewerListVisible] = useState(false);
   const [rankVisible, setRankVisible] = useState(false);
@@ -446,10 +448,17 @@ function VideoLive() {
     Date.now() - (pkInvite.at || 0) < PK_INVITE_TTL;
 
   // audience (viewers) — everyone in the audience list except the host
-  const audienceArray = React.useMemo(
-    () => Object.values(audienceMap).filter((u: any) => u && u.uid && u.uid !== hostId),
-    [audienceMap, hostId]
-  );
+  // FIX "3 log par 7 dikh raha": audience docs me wo bhi reh jaate the jo nikal gaye (app band / net gaya,
+  // server 2 min baad hatata tha). Ab socket ki ONLINE list se chhaante: sirf jo abhi room me hain.
+  // Naya aaya (60 sec ke andar) socket list me na ho tab bhi dikhe (list 3 sec me aati hai).
+  const audienceArray = React.useMemo(() => {
+    const all = Object.values(audienceMap).filter((u: any) => u && u.uid && u.uid !== hostId);
+    if (!socketUp || !socketOnline) return all;
+    const now = Date.now();
+    return all.filter(
+      (u: any) => socketOnline.has(u.uid) || now - Number(u.joinedAt || u.lastSeen || 0) < 60000
+    );
+  }, [audienceMap, hostId, socketUp, socketOnline]);
   // ORDER: SVIP5 > ... > SVIP1 sabse upar, phir jisne is room me sabse zyada gift bheje (utils/viewerSort.js)
   const audienceSorted = React.useMemo(
     () => sortViewers(audienceArray, roomData?.roomGifters),
@@ -459,8 +468,12 @@ function VideoLive() {
   // socket chal raha ho to server ki sahi ginti (200 ki limit nahi, purane presence docs nahi); warna audience list
   // FIX: socket ki ginti tab kam aati thi jab kuch viewers ka socket judta nahi (host ko 1 dikhta tha, 8-10 the).
   // Ab socket aur audience list dono me se jo BADI ho wahi dikhegi -> kam nahi dikhega.
+  // socket chal raha ho to server ki ginti hi sach (har user ek baar, nikalte hi ghat-ti hai).
+  // Online list mili ho to usme naye aaye (abhi socket nahi juda) bhi jod lo.
   const viewerCount = socketUp && socketViewers !== null
-    ? Math.max(socketViewers, audienceArray.length)
+    ? socketOnline
+      ? Math.max(socketViewers, audienceArray.length)
+      : socketViewers
     : isHost
     ? audienceArray.length
     : Math.max(audienceArray.length, Number(roomData?.viewerCount || 0));
@@ -3451,7 +3464,14 @@ function VideoLive() {
       roomId,
       isHost,
       onLike: (n: number) => heartsRef.current?.spawn(Math.min(n, 4)),
-      onViewers: (n: number) => setSocketViewers((p) => (p === n ? p : n)),
+      onViewers: (n: number, u?: string[] | null) => {
+        setSocketViewers((p) => (p === n ? p : n));
+        setSocketOnline((p) => {
+          if (!u) return p === null ? p : null;
+          if (p && p.size === u.length && u.every((x) => p.has(x))) return p; // same => re-render nahi
+          return new Set(u);
+        });
+      },
       onStatus: (up: boolean) => {
         socketUpRef.current = up;
         setSocketUp(up);

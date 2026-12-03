@@ -101,7 +101,9 @@ export function createLiveSocket({ roomId, isHost = false, fxOnly = false, onLik
     socket.on('viewers', (m) => {
       const n = Math.floor(Number(m && m.n));
       if (n >= 0) {
-        try { onViewers && onViewers(n); } catch (_) {}
+        // u = online viewers ke uid (chhote room me). Purana server ho to null.
+        const u = m && Array.isArray(m.u) ? m.u.filter((x) => typeof x === 'string') : null;
+        try { onViewers && onViewers(n, u); } catch (_) {}
       }
     });
   } catch (_) {
