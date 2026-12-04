@@ -5,10 +5,16 @@
 // Withdraw / convert par receivedStars ghat-ta tha -> user / agency rank se NEECHE chala jaata tha.
 // Ab gift milte hi alag counter badhta hai jo KABHI nahi ghat-ta (withdraw / convert se koi lena nahi):
 //   wallets/{uid}.monthEarn.mYYYYMM   (IST mahina)  -> TopKing Star
-//   agencies/{id}.monthlyStars + totalStars + starsMonth ("mYYYYMM") -> Agency ranking
+//   agencies/{id}.mStars + starsMonth ("mYYYYMM") -> Agency ranking (alag field: purana app jo
+//   totalStars / monthlyStars likhta hai usse takraav nahi)
+// SHURUAAT: 1 January 2027 (IST). Usse pehle sab purane tareeke se (agency fields ko chhuna bhi nahi).
 // Naya mahina = naya key -> apne aap 0 se. Agency ke liye pehle gift par / month sweep par reset.
 // =====================================================
 const IST_OFFSET = 5.5 * 60 * 60 * 1000;
+
+// Naya system kab se (India time 1 Jan 2027 00:00)
+const MONTHLY_START_MS = Date.UTC(2027, 0, 1) - IST_OFFSET;
+const monthlyActive = (now = Date.now()) => now >= MONTHLY_START_MS;
 
 function monthKey(ts = Date.now()) {
   const d = new Date(ts + IST_OFFSET);
@@ -35,23 +41,19 @@ async function readAgencies(tx, db, agencyIds) {
 
 // Agency writes (reads ke BAAD). adds = Map(agencyId -> stars)
 function writeAgencies(tx, FieldValue, agencySnaps, adds, key = monthKey()) {
+  if (!monthlyActive()) return; // 1 Jan se pehle: agency par kuch nahi (purana tareeka chalta rahe)
   adds.forEach((amount, id) => {
     const sn = agencySnaps.get(id);
     if (!sn || !sn.exists || !(amount > 0)) return; // mit chuki agency par kuch nahi
     const d = sn.data() || {};
     if (d.starsMonth === key) {
-      tx.update(sn.ref, {
-        monthlyStars: FieldValue.increment(amount),
-        totalStars: FieldValue.increment(amount),
-        starsUpdatedAt: FieldValue.serverTimestamp(),
-      });
+      tx.update(sn.ref, { mStars: FieldValue.increment(amount), starsUpdatedAt: FieldValue.serverTimestamp() });
     } else {
       // naya mahina: pichhle mahine ka hata ke isi gift se shuru
       tx.update(sn.ref, {
-        monthlyStars: amount,
-        totalStars: amount,
+        mStars: amount,
         starsMonth: key,
-        lastMonthStars: d.starsMonth ? Number(d.monthlyStars ?? d.totalStars) || 0 : 0,
+        lastMStars: d.starsMonth ? Number(d.mStars) || 0 : 0,
         lastStarsMonth: d.starsMonth || null,
         starsUpdatedAt: FieldValue.serverTimestamp(),
       });
@@ -64,6 +66,7 @@ function writeAgencies(tx, FieldValue, agencySnaps, adds, key = monthKey()) {
 function startMonthSweep(db, admin) {
   const FV = admin.firestore.FieldValue;
   const run = async () => {
+    if (!monthlyActive()) return; // 1 Jan 2027 se pehle kuch nahi
     const key = monthKey();
     const metaRef = db.collection("meta").doc("starMonthSweep");
     try {
@@ -76,10 +79,9 @@ function startMonthSweep(db, admin) {
         const d = sn.data() || {};
         if (d.starsMonth === key) continue;
         batch.update(sn.ref, {
-          monthlyStars: 0,
-          totalStars: 0,
+          mStars: 0,
           starsMonth: key,
-          lastMonthStars: d.starsMonth ? Number(d.monthlyStars ?? d.totalStars) || 0 : 0,
+          lastMStars: d.starsMonth ? Number(d.mStars) || 0 : 0,
           lastStarsMonth: d.starsMonth || null,
           starsUpdatedAt: FV.serverTimestamp(),
         });
@@ -96,4 +98,4 @@ function startMonthSweep(db, admin) {
   setInterval(run, 60 * 60 * 1000);
 }
 
-module.exports = { monthKey, monthStartMs, walletMonthPart, readAgencies, writeAgencies, startMonthSweep, IST_OFFSET };
+module.exports = { MONTHLY_START_MS, monthlyActive, monthKey, monthStartMs, walletMonthPart, readAgencies, writeAgencies, startMonthSweep, IST_OFFSET };

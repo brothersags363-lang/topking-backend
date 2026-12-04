@@ -56,7 +56,7 @@ import {
 import UserTick, { isFaceVerified } from '../../components/UserTick';
 import { cleanTag, formatCount } from '../../services/hashtags/hashtagService';
 import Image from '../../components/FastImage'; // disk+memory cache: avatars/thumbnails turant, flicker nahi
-import { monthEarnField, walletMonthStars, agencyMonthStars } from '../../utils/monthStars';
+import { monthEarnField, walletMonthStars, agencyMonthStars, monthlyActive } from '../../utils/monthStars';
 
 const { width } = Dimensions.get('window');
 const BANNER_W = width - 32;
@@ -408,7 +408,7 @@ const fmtStars = (n: number) => {
 // Is mahine ke top 3 (field ke hisaab se) => [{id, stars}]
 const loadMonthTop3 = async (field: string, force = false) => {
   // TopKing Star (receivedStars): naya MONTHLY counter (withdraw / convert se rank nahi girta)
-  if (field === 'receivedStars') return loadStarMonthTop3();
+  if (field === 'receivedStars' && monthlyActive()) return loadStarMonthTop3(); // 1 Jan 2027 se
   const monthKey = getMonthKey();
   const [{ base, floor }, walletRows] = await Promise.all([
     ensureBaseline(monthKey, field),
@@ -474,8 +474,9 @@ const loadStarMonthTop3 = async () => {
 
 // Top 3 agency - AgencyTop.js jaisa hi: agencies, is mahine ke stars desc, blocked chhod ke
 const loadTopAgencies = async () => {
+  // 1 Jan 2027 se server wala mStars (is mahine), usse pehle purana totalStars
   const snap = await getDocs(
-    query(collection(db, 'agencies'), orderBy('totalStars', 'desc'), limit(10))
+    query(collection(db, 'agencies'), orderBy(monthlyActive() ? 'mStars' : 'totalStars', 'desc'), limit(10))
   );
   return snap.docs
     .map((d) => ({ id: d.id, ...(d.data() as any) }))

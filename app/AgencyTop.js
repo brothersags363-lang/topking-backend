@@ -22,7 +22,7 @@ import {
 import SafeAreaView from '../components/SafeView';
 import { db } from "./firebaseConfig";
 import { callApi } from "../utils/api";
-import { agencyMonthStars } from "../utils/monthStars";
+import { agencyMonthStars, monthlyActive } from "../utils/monthStars";
 
 /**
  * Agency Top / Leaderboard
@@ -428,7 +428,7 @@ const SAME_KEYS = [
   "ownerUserId",
   "totalMembers",
   "starsMonth",
-  "monthlyStars",
+  "mStars",
   "status",
 ];
 const sameAgency = (old, data) => SAME_KEYS.every((k) => old[k] === data[k]);
@@ -441,10 +441,11 @@ export default function AgencyTop({ navigation, router }) {
   const prevRef = useRef(new Map());
 
   useEffect(() => {
-    const q = query(
-      collection(db, "agencies"),
-      orderBy("totalStars", "desc")
-    );
+    // 1 Jan 2027 se: server wala is mahine ka mStars. Usse pehle purana totalStars.
+    // (orderBy mStars me sirf wahi agency aati jisme field ho -> isliye poori list, sort neeche)
+    const q = monthlyActive()
+      ? query(collection(db, "agencies"))
+      : query(collection(db, "agencies"), orderBy("totalStars", "desc"));
 
     const unsubscribe = onSnapshot(
       q,

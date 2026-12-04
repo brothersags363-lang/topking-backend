@@ -46,7 +46,7 @@ import {
   MaterialCommunityIcons,
 } from "@expo/vector-icons";
 import UserTick from "../components/UserTick";
-import { agencyMonthStars } from "../utils/monthStars";
+import { agencyMonthStars, monthlyActive } from "../utils/monthStars";
 
 
 // PERF FIX: getLevelTheme koi component state use nahi karta, isliye ise
@@ -491,11 +491,55 @@ const calculateAgencyStars = async (agencyId, agencyData) => {
 
   try {
 
-    // MONTHLY (naya): agency ke stars server khud gift ke waqt jodta hai (agencies/{id}.monthlyStars,
-    // starsMonth). Withdraw / convert se KABHI nahi ghat-te, naye mahine 0 se.
-    // (Pehle yahan members ke wallet balance (receivedStars) jode jaate the -> withdraw par rank girti thi.)
-    const agSnap = await getDoc(doc(db, "agencies", agencyId));
-    const totalStars = agencyMonthStars(agSnap.exists() ? agSnap.data() : agencyData);
+    // 1 JAN 2027 SE (naya): agency ke is mahine ke stars server gift ke waqt jodta hai (agencies/{id}.mStars).
+    // Withdraw / convert se KABHI nahi ghat-te, har mahine 0 se. Phone kuch nahi likhta.
+    if (monthlyActive()) {
+      const agSnap = await getDoc(doc(db, "agencies", agencyId));
+      const mStars = agencyMonthStars(agSnap.exists() ? agSnap.data() : agencyData);
+      setAgency((prev) => (prev ? { ...prev, mStars, starsMonth: agSnap.exists() ? agSnap.data().starsMonth : prev.starsMonth } : prev));
+      calculateAgencyRanking();
+      return;
+    }
+
+    // ---- 1 Jan se pehle: purana tareeka (bilkul pehle jaisa) ----
+    const usersQuery = query(
+      collection(db, "users"),
+      where("agencyId", "==", agencyId)
+    );
+
+    const usersSnap = await getDocs(usersQuery);
+
+    // PERF FIX: pehle sequential loop me har user ke wallet ke liye
+    // ek-ek getDoc call ho raha tha (N network round-trips ek ke baad
+    // ek). Promise.all se ab sab wallets parallel me fetch hote hain.
+    const walletSnaps = await Promise.all(
+      usersSnap.docs.map((userDoc) =>
+        getDoc(doc(db, "wallets", userDoc.id))
+      )
+    );
+
+    let totalStars = 0;
+
+    for (const walletSnap of walletSnaps) {
+
+      if (walletSnap.exists()) {
+
+        totalStars +=
+          walletSnap.data().receivedStars || 0;
+
+      }
+
+    }
+
+
+await updateDoc(
+  doc(db, "agencies", agencyId),
+  {
+    totalStars,
+    monthlyStars: totalStars,
+  }
+);
+
 
 const now = new Date();
 
@@ -949,7 +993,7 @@ Members
 
 <View style={styles.statBox}>
 <Text style={styles.statNumber}>
-⭐ {agencyMonthStars(agency) || agency.totalStars || 0}
+⭐ {agencyMonthStars(agency, "monthlyStars")}
 </Text>
 
 <Text style={styles.statTitle}>

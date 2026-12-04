@@ -40,7 +40,7 @@ import {
   MaterialCommunityIcons,
 } from "@expo/vector-icons";
 import UserTick from "../components/UserTick";
-import { agencyMonthStars } from "../utils/monthStars";
+import { agencyMonthStars, monthlyActive } from "../utils/monthStars";
 
 
 export default function Agency(){
@@ -291,10 +291,48 @@ const calculateAgencyStars = async (agencyId) => {
 
   try {
 
-    // MONTHLY (naya): server gift ke waqt agency ke is mahine ke stars jodta hai.
-    // Withdraw / convert se nahi ghat-te, naye mahine 0 se. (Pehle members ka wallet balance jodte the.)
-    const agSnap = await getDoc(doc(db, "agencies", agencyId));
-    const totalStars = agencyMonthStars(agSnap.exists() ? agSnap.data() : null);
+    // 1 JAN 2027 SE (naya): server gift ke waqt agency ke is mahine ke stars jodta hai (mStars).
+    // Withdraw / convert se nahi ghat-te, har mahine 0 se. Phone kuch nahi likhta.
+    if (monthlyActive()) {
+      const agSnap = await getDoc(doc(db, "agencies", agencyId));
+      const totalStars = agencyMonthStars(agSnap.exists() ? agSnap.data() : null);
+      setAgency(prev => ({ ...prev, totalStars }));
+      await calculateAgencyRanking(agencyId);
+      return;
+    }
+
+    // ---- 1 Jan se pehle: purana tareeka (bilkul pehle jaisa) ----
+    const q = query(
+      collection(db, "users"),
+      where("agencyId", "==", agencyId)
+    );
+
+    const snap = await getDocs(q);
+
+    let totalStars = 0;
+
+    for (const userDoc of snap.docs) {
+
+      const walletSnap = await getDoc(
+        doc(db, "wallets", userDoc.id)
+      );
+
+      if (walletSnap.exists()) {
+
+        totalStars +=
+          walletSnap.data().receivedStars || 0;
+
+      }
+
+    }
+
+
+await updateDoc(
+  doc(db, "agencies", agencyId),
+  {
+    totalStars,
+  }
+);
 
     setAgency(prev => ({
       ...prev,
