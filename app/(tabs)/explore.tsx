@@ -480,8 +480,9 @@ const loadTopAgencies = async () => {
   );
   return snap.docs
     .map((d) => ({ id: d.id, ...(d.data() as any) }))
-    .filter((a: any) => a.status !== 'blocked' && agencyMonthStars(a) > 0) // pichhle mahine ka number nahi
-    .sort((a: any, b: any) => agencyMonthStars(b) - agencyMonthStars(a))
+    // 1 Jan se pehle bilkul purane jaisa (sirf blocked hatao, order wahi). 1 Jan se: is mahine wale hi
+    .filter((a: any) => a.status !== 'blocked' && (!monthlyActive() || agencyMonthStars(a) > 0))
+    .sort((a: any, b: any) => (monthlyActive() ? agencyMonthStars(b) - agencyMonthStars(a) : 0))
     .slice(0, 3)
     .map((a: any) => ({
       id: a.id,

@@ -7199,6 +7199,8 @@ require("./adminBroadcast")({ app, db, admin, verifyUser, requireAdminDoc, limit
 require("./liveGift")(app, { admin, db, verifyUser });
 // Naya mahina: jin agencies ko abhi gift nahi mila unke stars 0 (ek baar, har ghante check)
 monthStars.startMonthSweep(db, admin);
+// Ek baar: December me galti se reset hui agency stars ko purane tareeke se wapas (meta guard)
+setTimeout(() => monthStars.repairLegacyAgencyStars(db, admin), 10 * 1000);
 
 // Unknown route -> JSON 404 (log ke saath)
 app.use((req, res) => {

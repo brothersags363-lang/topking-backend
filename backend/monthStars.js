@@ -98,4 +98,58 @@ function startMonthSweep(db, admin) {
   setInterval(run, 60 * 60 * 1000);
 }
 
-module.exports = { MONTHLY_START_MS, monthlyActive, monthKey, monthStartMs, walletMonthPart, readAgencies, writeAgencies, startMonthSweep, IST_OFFSET };
+
+// =====================================================
+// ONE-TIME REPAIR (4 Dec 2026): pehle wale version ne galti se December me hi agencies ke
+// totalStars / monthlyStars 0 kar diye the (aur gift par chhota number) -> agency ranking upar-neeche.
+// Ye unhe PURANE tareeke se wapas bharta hai: agency ke saare members ke wallet receivedStars ka jod
+// (bilkul wahi jo app pehle karta tha). Galat fields (starsMonth / lastMonthStars ...) hata deta hai.
+// Sirf ek baar chalta hai (meta/agencyStarsRepair1). 1 Jan 2027 se naya system alag field (mStars) me.
+// =====================================================
+async function repairLegacyAgencyStars(db, admin) {
+  const FV = admin.firestore.FieldValue;
+  const metaRef = db.collection("meta").doc("agencyStarsRepair1");
+  try {
+    if (monthlyActive()) return; // January aa gaya -> zarurat nahi
+    const meta = await metaRef.get();
+    if (meta.exists) return;
+    const [agSnap, memSnap] = await Promise.all([
+      db.collection("agencies").get(),
+      db.collection("users").where("agencyId", ">", "").select("agencyId").get(),
+    ]);
+    const memberOf = new Map();
+    memSnap.docs.forEach((d) => { const a = d.get("agencyId"); if (a) memberOf.set(d.id, a); });
+    const uids = [...memberOf.keys()];
+    const sum = new Map();
+    for (let i = 0; i < uids.length; i += 300) {
+      const snaps = await db.getAll(...uids.slice(i, i + 300).map((u) => db.collection("wallets").doc(u)), { fieldMask: ["receivedStars"] });
+      snaps.forEach((sn) => {
+        if (!sn.exists) return;
+        const a = memberOf.get(sn.id);
+        sum.set(a, (sum.get(a) || 0) + (Number(sn.get("receivedStars")) || 0));
+      });
+    }
+    let batch = db.batch();
+    let n = 0;
+    for (const sn of agSnap.docs) {
+      const total = sum.get(sn.id) || 0;
+      batch.update(sn.ref, {
+        totalStars: total,
+        monthlyStars: total,
+        starsMonth: FV.delete(),
+        lastMonthStars: FV.delete(),
+        lastStarsMonth: FV.delete(),
+        starsUpdatedAt: FV.delete(),
+      });
+      if (++n % 400 === 0) { await batch.commit(); batch = db.batch(); }
+    }
+    if (n % 400) await batch.commit();
+    await db.collection("meta").doc("starMonthSweep").delete().catch(() => {});
+    await metaRef.set({ at: FV.serverTimestamp(), agencies: n });
+    console.log("AGENCY STARS REPAIRED (old way):", n);
+  } catch (e) {
+    console.error("AGENCY STARS REPAIR ERROR:", e.message || e);
+  }
+}
+
+module.exports = { repairLegacyAgencyStars, MONTHLY_START_MS, monthlyActive, monthKey, monthStartMs, walletMonthPart, readAgencies, writeAgencies, startMonthSweep, IST_OFFSET };
