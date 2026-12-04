@@ -7,6 +7,7 @@ import { Alert } from 'react-native';
 import { API_BASE, callApi, checkDeviceBanned, fetchT, registerDevice } from './api';
 import { getDeviceId } from './deviceId';
 import { auth, db, getFCMToken } from '../app/firebaseConfig';
+import { claimSession, SESSION_MSG } from './session';
 
 // Login chal raha ho to login.tsx ka auto-redirect ruke (warna user doc banne se pehle profile khul jaata)
 export const loginLock = { busy: false };
@@ -105,6 +106,15 @@ export const finishLogin = async (router: any, user: any, usernameSeed: string) 
     await GoogleSignin.signOut().catch(() => {});
     if (reg.banned) Alert.alert('Device Banned', 'This device has been banned. You cannot log in.');
     else Alert.alert('Update Required', 'Please update the app to continue.');
+    return false;
+  }
+
+  // EK ID = EK PHONE: doosre phone me ye ID login hai -> yahan login nahi (wahan Logout ke baad hi)
+  const ses = await claimSession();
+  if (ses.blocked) {
+    await signOut(auth).catch(() => {});
+    await GoogleSignin.signOut().catch(() => {});
+    Alert.alert('Already logged in', ses.message || SESSION_MSG);
     return false;
   }
 

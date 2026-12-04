@@ -3,7 +3,7 @@ import '../utils/silenceLogs';
 import { Stack, usePathname, useGlobalSearchParams, router as expoRouter } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler,  Linking, Platform, View, Text, TouchableOpacity } from 'react-native';
+import { Alert, AppState, BackHandler,  Linking, Platform, View, Text, TouchableOpacity } from 'react-native';
 import { runAfterInteractions } from '../utils/afterInteractions';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -35,6 +35,8 @@ import { setCurrentPath } from '../utils/scopedBack';
 // @ts-ignore (JS file)
 import { GUEST_ALLOWED } from '../utils/requireLogin';
 import { auth, db, getFCMToken } from './firebaseConfig';
+import { claimSession } from '../utils/session';
+import { loginLock } from '../utils/authFlow';
 
 
 // ---------------------------------------------------------------
@@ -348,6 +350,43 @@ export default function RootLayout() {
     return off;
   }, []);
 
+
+  // EK ID = EK PHONE: app khulte / wapas aate waqt check. Ye ID kisi aur phone par chal rahi hai
+  // (pehle se dono me login tha) -> is phone se logout. Login ke time block authFlow.finishLogin karta hai.
+  useEffect(() => {
+    let lastAt = 0;
+    let busy = false;
+    let shown = false;
+    const check = async (force = false) => {
+      const u = auth.currentUser;
+      if (!u || busy || loginLock.busy) return;
+      if (!force && Date.now() - lastAt < 2 * 60 * 1000) return; // baar baar nahi
+      busy = true;
+      lastAt = Date.now();
+      try {
+        const r = await claimSession();
+        if (r.blocked && auth.currentUser && auth.currentUser.uid === u.uid) {
+          await signOut(auth).catch(() => {});
+          try { router.replace('/login' as any); } catch (e) {}
+          if (!shown) {
+            shown = true;
+            Alert.alert('Logged out', 'This account is active on another phone. Log out there to use it here.', [
+              { text: 'OK', onPress: () => { shown = false; } },
+            ]);
+          }
+        }
+      } finally {
+        busy = false;
+      }
+    };
+    const unsub = onAuthStateChanged(auth, (user) => {
+      if (user) setTimeout(() => check(true), 2500);
+    });
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') check(false);
+    });
+    return () => { unsub(); sub.remove(); };
+  }, []);
 
   // Login ke baad har baar fresh FCM token save (pehle sirf login screen par hota tha)
   useEffect(() => {

@@ -20,6 +20,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "../utils/safeRouter";
 
 import { onAuthStateChanged, signOut } from "@react-native-firebase/auth";
+import { releaseSession } from "../utils/session";
 import { doc, getDoc, updateDoc } from "@react-native-firebase/firestore";
 import { patchMyVideoLocks } from "../utils/videoLocks";
 import { GoogleSignin } from "@react-native-google-signin/google-signin";
@@ -150,6 +151,8 @@ export default function Settings() {
         text: "yes",
         onPress: async () => {
           try {
+            // EK ID = EK PHONE: is phone ka lock chhodo -> ab doosre phone me login ho sakta hai
+            await releaseSession();
             await signOut(auth);
             try {
               await GoogleSignin.signOut();

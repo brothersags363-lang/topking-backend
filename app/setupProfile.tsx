@@ -26,6 +26,7 @@ import { NAME_MAX, USERNAME_MAX, sanitizeName, sanitizeUsername, validateName, v
 import { useRouter } from '../utils/safeRouter';
 import { scopedBackHandler } from '../utils/scopedBack';
 import { auth, db } from './firebaseConfig';
+import { releaseSession } from '../utils/session';
 
 type Avail = 'idle' | 'checking' | 'ok' | 'taken' | 'invalid';
 
@@ -192,6 +193,7 @@ export default function SetupProfileScreen() {
         text: 'Log out',
         style: 'destructive',
         onPress: async () => {
+          await releaseSession(); // EK ID = EK PHONE: lock chhodo
           await signOut(auth).catch(() => {});
           router.replace('/login');
         },

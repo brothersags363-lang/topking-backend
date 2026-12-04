@@ -4149,6 +4149,80 @@ app.post("/device/register", generalLimiter, verifyUser, async (req, res) => {
 });
 
 // Login screen / app start (bina login) - kya ye device banned hai?
+// =====================================================
+// EK ID = EK PHONE (session lock)
+// Phone A me login hai -> Phone B me login NAHI hoga, jab tak A se Logout na ho.
+// Pehle se dono me login tha -> jo pehle app kholta hai uske paas rehta hai, doosra apne aap logout.
+// users/{uid}.session = { dh (device hash), at (ms) }. App khulte / wapas aate waqt "at" taaza hota hai.
+// Phone kho gaya / app hata di (logout nahi hua): SESSION_STALE_DAYS din tak koi khabar nahi to chhoot,
+// ya admin /admin/clear-session se turant chhuda sakta hai. Admin / staff par ye lock nahi.
+// =====================================================
+const SESSION_STALE_MS = 7 * 24 * 60 * 60 * 1000;
+
+app.post("/session/claim", generalLimiter, verifyUser, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const dh = req.deviceHash;
+    if (!dh) return res.json({ success: true, ok: true, skip: true }); // purana app (device id nahi)
+    if (await isAdminUser({ uid })) return res.json({ success: true, ok: true, staff: true });
+    const ref = db.collection("users").doc(uid);
+    const now = Date.now();
+    const out = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const ses = snap.exists ? (snap.data() || {}).session : null;
+      const mine = ses && ses.dh === dh;
+      const free = !ses || !ses.dh || now - Number(ses.at || 0) > SESSION_STALE_MS;
+      if (!mine && !free) return { ok: false };
+      // har 10 min se pehle dobara likhna zaroori nahi (kam writes)
+      if (!mine || now - Number(ses.at || 0) > 10 * 60 * 1000) {
+        tx.set(ref, { session: { dh, at: now, ...(mine && ses.since ? { since: ses.since } : { since: now }) } }, { merge: true });
+      }
+      return { ok: true };
+    });
+    if (!out.ok) {
+      return res.status(409).json({
+        success: false,
+        code: "SESSION_ACTIVE_ELSEWHERE",
+        error: "This account is logged in on another phone. Log out there first, then try again.",
+      });
+    }
+    return res.json({ success: true, ok: true });
+  } catch (e) {
+    console.error("SESSION CLAIM ERROR:", e);
+    return res.json({ success: true, ok: true, error: true }); // server gadbad par user ko bahar mat karo
+  }
+});
+
+// Logout: sirf apna (isi phone ka) session chhodo
+app.post("/session/release", generalLimiter, verifyUser, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const dh = req.deviceHash;
+    const ref = db.collection("users").doc(uid);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const ses = snap.exists ? (snap.data() || {}).session : null;
+      if (ses && (!dh || ses.dh === dh)) tx.update(ref, { session: admin.firestore.FieldValue.delete() });
+    });
+    return res.json({ success: true });
+  } catch (e) {
+    console.error("SESSION RELEASE ERROR:", e);
+    return res.json({ success: true });
+  }
+});
+
+// Admin: user ka phone kho gaya -> lock hata do (agla phone turant login kar sake)
+app.post("/admin/clear-session", generalLimiter, verifyUser, requireAdminDoc, async (req, res) => {
+  try {
+    const uid = String((req.body && req.body.uid) || "");
+    if (!isValidUid(uid)) return res.status(400).json({ success: false, error: "Invalid user" });
+    await db.collection("users").doc(uid).update({ session: admin.firestore.FieldValue.delete() });
+    return res.json({ success: true });
+  } catch (e) {
+    return res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
 app.post("/device/check", generalLimiter, async (req, res) => {
   try {
     const dh = deviceHash((req.body && req.body.deviceId) || req.headers["x-device-id"]);
