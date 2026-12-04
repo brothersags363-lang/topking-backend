@@ -1,12 +1,12 @@
 import PERF from '../../utils/devicePerf';
 import { isHlsUri, fixCdn } from '../../utils/videoSource';
 import { memo, useRef, useState, useEffect, useMemo } from 'react';
-import { View, StyleSheet, ActivityIndicator, AppState } from 'react-native';
+import { StyleSheet, AppState } from 'react-native';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { Image as ExpoImage } from 'expo-image';
 import { useEvent } from 'expo';
 import { videoPositions } from './feedStorage';
-import { seekTarget, setSeekTarget } from './seekRegistry';
+import { seekTarget, setSeekTarget, setFeedLoading } from './seekRegistry';
 import { feedPlayers, feedFocused } from './playerRegistry';
 import { styles } from './feedStyles';
 
@@ -212,15 +212,16 @@ function FeedVideo({ uri, fallbackUri, active, thumbnail, near, videoId, isCurre
     return () => clearTimeout(t);
   }, [status, active, player, source, uri, fallbackUri]);
 
-  // Spinner: active video load ho rahi ho (pehli baar bhi) ya dobara try ho rahi ho.
-  // 500ms ruk ke dikhao -> jaldi load ho jaye to spinner flash nahi hota.
-  const wantSpin = active && (status === 'loading' || status === 'error');
-  const [showSpin, setShowSpin] = useState(false);
+  // LOADING (TikTok jaisa): beech me gol spinner NAHI. Niche seek line par
+  // chamakti line chalti hai (VideoSeekBar). 350ms ruk ke -> jaldi load ho jaye to flash nahi.
+  const wantSpin = isCurrent && active && (status === 'loading' || status === 'error');
   useEffect(() => {
-    if (!wantSpin) { setShowSpin(false); return; }
-    const t = setTimeout(() => setShowSpin(true), 500);
+    if (!videoId) return;
+    if (!wantSpin) { setFeedLoading(videoId, false); return; }
+    const t = setTimeout(() => setFeedLoading(videoId, true), 350);
     return () => clearTimeout(t);
-  }, [wantSpin]);
+  }, [wantSpin, videoId]);
+  useEffect(() => () => { if (videoId) setFeedLoading(videoId, false); }, [videoId]);
 
   return (
     <>
@@ -238,11 +239,6 @@ function FeedVideo({ uri, fallbackUri, active, thumbnail, near, videoId, isCurre
       />
       {!ready && thumbnail ? (
         <ExpoImage source={fixCdn(thumbnail)} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" priority="high" transition={0} pointerEvents="none" />
-      ) : null}
-      {showSpin ? (
-        <View style={styles.bufferSpinner} pointerEvents="none">
-          <ActivityIndicator size="small" color="#ffffff" />
-        </View>
       ) : null}
     </>
   );

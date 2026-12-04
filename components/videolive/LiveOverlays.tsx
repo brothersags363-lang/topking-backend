@@ -14,7 +14,7 @@ import { GiftButtonLottie, WeeklyMinutesPill, MatchTimer, ChatBoxInput } from '.
 import { PkTimerPill, PkGlovesVs, PkCenterTrophy, PkPanelResult, PkFinalCountdown } from './PkWidgets';
 import { PkLoserPunish } from './PkLoserPunish';
 import { SEAT_COL, SEAT_BADGE, PkSeats, PkWaiting, PkTicker } from './PkSeats';
-import { PkBarSparks, PkFirstBlood } from './PkFx';
+import { PkBarSparks, PkFirstBlood, PkLoserBlackout, PkWinnerSparks } from './PkFx';
 import { styles, TOP_CHIP_AVA } from './styles';
 import { gifts } from '../../assets/giftsData';
 // bottom bar ka ek-tap gulab (Tiki jaisa)
@@ -106,8 +106,11 @@ export function BackgroundStage({ camFrontRef, hostImg, hostRemoteUid, hostVideo
                 <PkWaiting img={hostImg} />
               )}
               {(isHost ? videoOff : hostVideoOff) && pausedOverlay("Video paused", StyleSheet.absoluteFill, false)}
-                            {pkEnded && !!myResult && <PkPanelResult key={`res_me_${pk?.pkId}`} result={myResult} endedAt={pk?.endedAt} />}
-              {pkEnded && myResult === "lose" && <PkLoserPunish key={`pun_me_${pk?.pkId}`} panelW={pkPanelW} panelH={pkPanelH} face={pk?.face} mirror={isHost && camFrontRef.current} />}
+              {/* PK RESULT: haara -> bomb ke saath poora panel kaala; jeeta -> chingariyan (result label inke upar) */}
+              {pkEnded && myResult === "lose" && <PkLoserBlackout key={`blk_me_${pk?.pkId}`} panelW={pkPanelW} panelH={pkPanelH} />}
+              {pkEnded && myResult === "win" && <PkWinnerSparks key={`win_me_${pk?.pkId}`} panelW={pkPanelW} panelH={pkPanelH} />}
+              {pkEnded && !!myResult && <PkPanelResult key={`res_me_${pk?.pkId}`} result={myResult} endedAt={pk?.endedAt} />}
+              {pkEnded && myResult === "lose" && <PkLoserPunish key={`pun_me_${pk?.pkId}`} panelW={pkPanelW} panelH={pkPanelH} face={pk?.face} mirror={isHost && camFrontRef.current} bombOnly />}
               <PkSeats gifters={pk?.gifters} mirror />
             </View>
 
@@ -118,8 +121,10 @@ export function BackgroundStage({ camFrontRef, hostImg, hostRemoteUid, hostVideo
               ) : (
                 <PkWaiting img={pk?.opponentImg} loading={pkActive} />
               )}
+              {pkEnded && oppResult === "lose" && <PkLoserBlackout key={`blk_opp_${pk?.pkId}`} panelW={pkPanelW} panelH={pkPanelH} />}
+              {pkEnded && oppResult === "win" && <PkWinnerSparks key={`win_opp_${pk?.pkId}`} panelW={pkPanelW} panelH={pkPanelH} />}
               {pkEnded && !!myResult && <PkPanelResult key={`res_opp_${pk?.pkId}`} result={oppResult} endedAt={pk?.endedAt} />}
-              {pkEnded && oppResult === "lose" && <PkLoserPunish key={`pun_opp_${pk?.pkId}`} panelW={pkPanelW} panelH={pkPanelH} face={oppRoom?.pk?.face} mirror={false} />}
+              {pkEnded && oppResult === "lose" && <PkLoserPunish key={`pun_opp_${pk?.pkId}`} panelW={pkPanelW} panelH={pkPanelH} face={oppRoom?.pk?.face} mirror={false} bombOnly />}
               <PkSeats gifters={oppRoom?.pk?.gifters} />
             </View>
 
@@ -339,9 +344,11 @@ export function TopHeader({ currentUid, followBusy, headerFive, hostId, hostImg,
                     })
                   }
                 >
-                  <Image
+                  <ExpoImage
                     source={{ uri: u.img || STABLE_AVATAR }}
                     style={styles.topChipAva}
+                    cachePolicy="memory-disk"
+                    transition={0}
                   />
                   {/* FRAME: har listener ka apna frame (level / SVIP / admin) - baaki app jaisa.
                       uid se asli level apne aap aata hai (gifter list me level na ho tab bhi frame dikhe). */}

@@ -815,10 +815,19 @@ export default function UserProfile() {
       setTotalLikes(likesCount);
     } catch (error) {
       if (__DEV__) console.log("FETCH VIDEOS ERROR =", error);
+      // net ne dhokha diya -> 2 sec baad dobara (warna cache wali 9-12 hi reh jaati thin)
+      if (!fetchRetryRef.current) {
+        fetchRetryRef.current = true;
+        setTimeout(() => { fetchVideosRef.current?.(); }, 2000);
+      }
     } finally {
       setVideosFetched(true);
     }
   }, [userId]);
+  const fetchVideosRef = useRef(null);
+  const fetchRetryRef = useRef(false);
+  fetchVideosRef.current = fetchVideos;
+  useEffect(() => { fetchRetryRef.current = false; }, [userId]);
 
   const loadMoreVideos = useCallback(async () => {
     const p = pagerRef.current;
@@ -936,19 +945,31 @@ export default function UserProfile() {
       const nowTs = Date.now();
       const last = lastFocusFetchRef.current;
       if (last.userId === userId && nowTs - last.t < 30000) return;
-      lastFocusFetchRef.current = { userId, t: nowTs };
 
       // SMOOTH OPEN (Instagram jaisa): screen ka slide animation pehle poora ho, bhaari kaam uske BAAD.
       // Cache se grid / naam pehle frame me dikh hi rahe hain. Grid khaali ho (pehli baar) to videos turant.
+      // FIX "sirf 9 video": pehle "fetch ho gaya" yahin (kaam se PEHLE) likh dete the. Task cancel ho jaata
+      // (deps badle / koi animation chalti rahi to runAfterInteractions aata hi nahi) aur agli baar 30 sec
+      // wala check rok deta -> taaza videos kabhi nahi aate, sirf cache wali 9-12 dikhti thin.
+      // Ab: jab kaam SACH me chale tabhi likho, aur 600ms me zaroor chalao.
       const hasGrid = (latest.current?.videos || []).length > 0;
       if (!hasGrid) fetchVideos();
-      const task = InteractionManager.runAfterInteractions(() => {
+      let ran = false;
+      const run = () => {
+        if (ran) return;
+        ran = true;
+        lastFocusFetchRef.current = { userId, t: Date.now() };
         if (hasGrid) fetchVideos();
         fetchProfileExtras();
         fetchFollowCounts();
         fetchLikedCount();
-      });
-      return () => { try { task.cancel(); } catch (e) {} };
+      };
+      const task = InteractionManager.runAfterInteractions(run);
+      const timer = setTimeout(run, 600);
+      return () => {
+        try { task.cancel(); } catch (e) {}
+        clearTimeout(timer);
+      };
     }, [
       userId,
       fetchProfileExtras,
@@ -1580,7 +1601,9 @@ export default function UserProfile() {
           />
         }
         showsVerticalScrollIndicator={false}
-        removeClippedSubviews
+        // FIX "kuch hi video dikhti": Android par ye ON ho aur header baad me bada ho (Angels / Family /
+        // live tile thodi der baad aate hain) to neeche ki rows draw hi nahi hoti thin (profile.tsx jaisa fix)
+        removeClippedSubviews={false}
         initialNumToRender={12}
         maxToRenderPerBatch={18}
         windowSize={7}

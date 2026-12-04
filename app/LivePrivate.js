@@ -5339,7 +5339,10 @@ const audienceArray = useMemo(() => sortViewers(Object.values(audienceMap).filte
 ), roomData?.topGifters), [audienceMap, roomData?.hostId, roomData?.topGifters]);
 const topUsers = useMemo(() => audienceArray.slice(0, 3), [audienceArray]);
 // socket ki asli online ginti (1000 log = 1000). Socket na ho to purani (audience docs) ginti
-const totalViewers = sockViewers !== null ? sockViewers : audienceArray.length;
+// FIX "15 log par 1": socket sirf NAYE app walon ko ginta hai (purane app wale socket se nahi judte).
+// Isliye dono me jo bada: room ki list (purane + naye, nikle hue heartbeat se hat jaate hain) ya socket
+// (1000+ log, list 200 pe rukti hai).
+const totalViewers = sockViewers !== null ? Math.max(sockViewers, audienceArray.length) : audienceArray.length;
 const heartTotal = useMemo(() => Object.values(audienceMap).reduce(
   (a, u) => a + ((u && u.hearts) || 0), 0
 ), [audienceMap]);

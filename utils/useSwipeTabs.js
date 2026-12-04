@@ -19,11 +19,18 @@ const FAST_VX = 0.22;    // tez flick (px/ms)
 const FAST_DX = 18;      // flick me kam se kam itna chalna chahiye
 const LOCK_MS = 280;     // ek swipe ke baad itni der dobara trigger nahi
 
-export default function useSwipeTabs({ onSwipeLeft, onSwipeRight }) {
+// capture: true => parent swipe ko PEHLE pakad leta hai (video / FlatList / touchable se pehle).
+//   For You jaisi screen ke liye: warna thodi si tirchhi swipe par vertical list (Android
+//   ScrollView) touch chura leti thi aur right->left swipe kaam nahi karti thi.
+//   Ek baar pakad liya to chhodta nahi (list beech me nahi chheen sakti).
+// canStart(): false ho to swipe bilkul nahi (jaise comment sheet khula ho).
+export default function useSwipeTabs({ onSwipeLeft, onSwipeRight, capture = false, canStart }) {
   const left = useRef(onSwipeLeft);
   const right = useRef(onSwipeRight);
+  const can = useRef(canStart);
   left.current = onSwipeLeft;
   right.current = onSwipeRight;
+  can.current = canStart;
 
   const firedRef = useRef(false);
   const lastRef = useRef(0);
@@ -39,20 +46,31 @@ export default function useSwipeTabs({ onSwipeLeft, onSwipeRight }) {
       else right.current && right.current();
     };
 
+    const want = (g) => {
+      if (can.current && !can.current()) return false;
+      return capture
+        ? Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy) * 1.3
+        : Math.abs(g.dx) > START_DX && Math.abs(g.dx) > Math.abs(g.dy) * H_RATIO;
+    };
     return PanResponder.create({
       onStartShouldSetPanResponder: () => false,
-      onMoveShouldSetPanResponder: (_e, g) =>
-        Math.abs(g.dx) > START_DX && Math.abs(g.dx) > Math.abs(g.dy) * H_RATIO,
+      onMoveShouldSetPanResponder: (_e, g) => want(g),
+      onMoveShouldSetPanResponderCapture: capture ? (_e, g) => want(g) : undefined,
       onPanResponderGrant: () => {
         firedRef.current = false;
       },
-      onPanResponderTerminationRequest: () => true,
+      // capture mode: native list ko bhi rok do (Android) aur beech me mat chhodo
+      onShouldBlockNativeResponder: () => true,
+      onPanResponderTerminationRequest: () => !capture,
       onPanResponderMove: (_e, g) => {
-        if (Math.abs(g.dx) > TRIGGER_DX && Math.abs(g.dx) > Math.abs(g.dy) * H_RATIO) fire(g.dx);
+        const trig = capture ? 30 : TRIGGER_DX;
+        const ratio = capture ? 1.2 : H_RATIO;
+        if (Math.abs(g.dx) > trig && Math.abs(g.dx) > Math.abs(g.dy) * ratio) fire(g.dx);
       },
       onPanResponderRelease: (_e, g) => {
         if (Math.abs(g.vx) > FAST_VX && Math.abs(g.dx) > FAST_DX && Math.abs(g.dx) > Math.abs(g.dy)) fire(g.dx);
       },
     }).panHandlers;
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [capture]);
 }

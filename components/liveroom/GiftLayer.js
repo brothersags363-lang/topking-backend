@@ -1,5 +1,6 @@
 import React, { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Image, Text, View } from 'react-native';
+import { Image as ExpoImage } from 'expo-image'; // DP: cache se turant (gift banner atke nahi)
 import { gifts } from '../../assets/giftsData';
 import { GuardedFrame } from './SharedUI';
 import { STABLE_AVATAR, height } from './constants';
@@ -25,9 +26,11 @@ export const ComboHead = memo(({ senderImg, senderId, level, senderName }) => (
     }}
   >
     <View style={{ width: 32, height: 32, marginLeft: 12 }}>
-      <Image
+      <ExpoImage
         source={{ uri: senderImg || STABLE_AVATAR }}
         style={{ width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: "rgba(255,255,255,0.9)", backgroundColor: "#2a2b38" }}
+        cachePolicy="memory-disk"
+        transition={0}
       />
       {(Number(level) >= 30 || !!senderId) && (
         <GuardedFrame level={level} uid={senderId} animated={false} photo={32}

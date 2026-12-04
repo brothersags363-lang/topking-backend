@@ -29,6 +29,7 @@ try { QRCode = require('react-native-qrcode-svg').default; } catch (e) {}
 import TopKingLogo from '../assets/images/topking-logo.webp';
 import { profileLink } from '../utils/shareLinks';
 import { AVATAR_FALLBACK, formatCount } from '../utils/profileHelpers';
+import UserTick from './UserTick';
 
 const { width: SW, height: SH } = Dimensions.get('window');
 
@@ -50,9 +51,13 @@ type Props = {
   fans: string | number;
   publicId?: string;
   joinedAt?: number; // ms
+  // Profile wala hi tick (White V / Grey V / Creator / face) -> card par bhi wahi
+  verified?: boolean;
+  verifiedColor?: string;
+  faceVerified?: boolean;
 };
 
-function ProfileIdCard({ visible, onClose, uid, username, profileImg, fans, publicId, joinedAt }: Props) {
+function ProfileIdCard({ visible, onClose, uid, username, profileImg, fans, publicId, joinedAt, verified, verifiedColor, faceVerified }: Props) {
   const posterRef = useRef<View>(null);
   const [saving, setSaving] = useState(false);
 
@@ -156,7 +161,14 @@ function ProfileIdCard({ visible, onClose, uid, username, profileImg, fans, publ
               <Text style={styles.name} numberOfLines={1} ellipsizeMode="tail">
                 {(username || 'user').toUpperCase()}
               </Text>
-              <MaterialCommunityIcons name="shield-account-outline" size={p(30)} color="#fff" />
+              {/* Jo tick user ko laga hai (White V / Grey V / Creator) wahi. Koi tick nahi -> kuch nahi */}
+              <UserTick
+                verified={verified}
+                verifiedColor={verifiedColor}
+                faceVerified={faceVerified}
+                size={p(30)}
+                style={{ marginLeft: p(8) }}
+              />
             </View>
 
             <View style={styles.fansRow}>

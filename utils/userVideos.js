@@ -116,6 +116,9 @@ async function fetchUserVideosPage(uid, { after = null, size = 30, fallback = fa
         )
       );
     } catch (e) {
+      // sirf INDEX ki dikkat (failed-precondition) par bina orderBy wala tareeka. Net / timeout
+      // ki galti par nahi -> wo upar se dobara try hota hai (pehle galat order me atak jaata tha)
+      if (!String(e?.code || e?.message || '').includes('failed-precondition')) throw e;
       fallback = true; // index nahi bana -> bina orderBy (doc id ke order me), sort client par
     }
   }
@@ -238,10 +241,19 @@ export function createVideoPager(uid, pageSize = 12, firstSize = pageSize) {
       items = [];
       ids = new Set();
       firstP = (async () => {
-        const [page, pins] = await Promise.all([
-          fetchUserVideosPage(uid, { size: firstSize }),
-          fetchPinnedVideos(uid),
-        ]);
+        // SLOW NET: pehla page fail ho to 3 baar tak dobara (0.6s, 1.2s) — warna profile par
+        // sirf purani cache wali kuch videos reh jaati thin aur "load more" bhi nahi chalta tha
+        const firstPage = async () => {
+          let err = null;
+          for (let i = 0; i < 3; i++) {
+            try { return await fetchUserVideosPage(uid, { size: firstSize }); } catch (e) {
+              err = e;
+              if (i < 2) await new Promise((r) => setTimeout(r, 600 * (i + 1)));
+            }
+          }
+          throw err;
+        };
+        const [page, pins] = await Promise.all([firstPage(), fetchPinnedVideos(uid)]);
         prefetchThumbs(pins);
         prefetchThumbs(page.list);
         pinIds = new Set(pins.map((v) => v.id));

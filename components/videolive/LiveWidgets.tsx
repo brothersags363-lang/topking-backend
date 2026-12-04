@@ -1,6 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useRef, useState, memo, forwardRef, useImperativeHandle } from 'react';
 import { View, Text, Image, TextInput, Animated, Easing } from 'react-native';
+import { Image as ExpoImage } from 'expo-image'; // DP cache se turant
 import { gifts } from '../../assets/giftsData';
 import LevelFrame from '../../components/LevelFrame';
 import { STABLE_AVATAR, WEEKLY_TARGET_MIN, GIFT_GOLD, width, height } from './constants';
@@ -161,9 +162,11 @@ export const ComboRow = memo(({ data, leaving }: any) => {
         }}
       >
         <View style={{ width: 32, height: 32, marginLeft: 8 }}>
-          <Image
+          <ExpoImage
             source={{ uri: data.senderImg || STABLE_AVATAR }}
             style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: "#2a2b38" }}
+            cachePolicy="memory-disk"
+            transition={0}
           />
           {(!!data.senderId || Number(data.level) >= 10) && (
             <LevelFrame level={Number(data.level) || 1} uid={data.senderId} lookup={false} animated={false} photo={32}

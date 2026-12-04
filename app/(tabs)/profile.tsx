@@ -388,9 +388,15 @@ export default function ProfileScreen() {
       return { videos: list, totalLikes, totalViews };
     } catch (e) {
       if (__DEV__) console.log(e);
+      // net ne dhokha diya -> 2 sec baad ek baar dobara (warna purani cache wali grid hi reh jaati)
+      if (!videoRetryRef.current) {
+        videoRetryRef.current = true;
+        setTimeout(() => { loadVideos(uid).finally(() => { videoRetryRef.current = false; }); }, 2000);
+      }
       return { videos: [], totalLikes: 0, totalViews: 0 };
     }
   };
+  const videoRetryRef = useRef(false);
 
   const loadMoreVideos = async () => {
     const p = pagerRef.current;
@@ -1056,6 +1062,9 @@ export default function ProfileScreen() {
         fans={profileData.followers}
         publicId={profileData.publicId}
         joinedAt={profileData.joinedAt}
+        verified={profileData.verified}
+        verifiedColor={profileData.verifiedColor}
+        faceVerified={profileData.faceVerified}
       />
 
       {/* Bottom Navigation: components/AppBottomNav.tsx */}

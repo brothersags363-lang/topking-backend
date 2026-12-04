@@ -150,7 +150,8 @@ export const HairSpike = ({ u, i }: { u: number; i: number }) => {
   );
 };
 
-export const PkLoserPunish = memo(({ panelW, panelH, face, mirror }: { panelW: number; panelH: number; face?: any; mirror?: boolean }) => {
+// bombOnly = sirf bomb + BOOM (kaala chehra / mooch / daadhi / aansu NAHI). Kaala screen PkLoserBlackout deta hai.
+export const PkLoserPunish = memo(({ panelW, panelH, face, mirror, bombOnly }: { panelW: number; panelH: number; face?: any; mirror?: boolean; bombOnly?: boolean }) => {
   const bombIn = useRef(new Animated.Value(0)).current; // bomb pops onto the face
   const fuse = useRef(new Animated.Value(0)).current; // 0..1 while the fuse burns (shake + swell + spark)
   const bombGone = useRef(new Animated.Value(0)).current;
@@ -192,6 +193,7 @@ export const PkLoserPunish = memo(({ panelW, panelH, face, mirror }: { panelW: n
       ]),
     ]);
     timeline.start();
+    if (bombOnly) return () => timeline.stop(); // rone ka loop ki zarurat nahi
     const bawl = Animated.loop(
       Animated.sequence([
         Animated.timing(cry, { toValue: 1, duration: 260, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
@@ -355,7 +357,7 @@ export const PkLoserPunish = memo(({ panelW, panelH, face, mirror }: { panelW: n
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: "hidden" }]}>
       {/* panel gets a bit darker (smoke) */}
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: soot, backgroundColor: "rgba(0,0,0,0.2)" }]} />
+      {!bombOnly && <Animated.View style={[StyleSheet.absoluteFill, { opacity: soot, backgroundColor: "rgba(0,0,0,0.2)" }]} />}
 
       {/* everything below moves + scales with the tracked face */}
       <Animated.View
@@ -369,6 +371,7 @@ export const PkLoserPunish = memo(({ panelW, panelH, face, mirror }: { panelW: n
         }}
       >
         <Animated.View style={{ width: FW, height: FH, transform: [{ translateX: shakeX }] }}>
+          {!bombOnly && (<>
           {/* ---------- burnt hair ---------- */}
           <Animated.View style={[StyleSheet.absoluteFill, { opacity: props }]}>
             {HAIR.map((u, i) => (
@@ -557,6 +560,7 @@ export const PkLoserPunish = memo(({ panelW, panelH, face, mirror }: { panelW: n
           <Smoke x={FW * 0.3} size={26} start={BOMB_BOOM_AT + 250} />
           <Smoke x={FW * 0.5} size={34} start={BOMB_BOOM_AT + 700} />
           <Smoke x={FW * 0.7} size={26} start={BOMB_BOOM_AT + 1150} />
+          </>)}
 
           {/* ---------- BOMB on the face ---------- */}
           <Animated.View

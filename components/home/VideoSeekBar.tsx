@@ -1,10 +1,46 @@
 import { memo, useRef, useState, useEffect } from 'react';
-import { View, Text, PanResponder } from 'react-native';
+import { View, Text, PanResponder, Animated, Easing } from 'react-native';
 import { width } from './feedShared';
-import { seekTarget, seekListeners, fmtTime } from './seekRegistry';
+import { seekTarget, seekListeners, fmtTime, feedLoading, loadingListeners } from './seekRegistry';
 import { styles } from './feedStyles';
 
+// TikTok jaisi loading line: beech se dono taraf failti safed line, phir fade.
+// Sab native driver (scaleX + opacity) -> JS thread free, slow net par bhi smooth.
+const LoadingLine = memo(function LoadingLine() {
+  const t = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.timing(t, { toValue: 1, duration: 750, easing: Easing.out(Easing.quad), useNativeDriver: true })
+    );
+    loop.start();
+    return () => loop.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        height: 2,
+        backgroundColor: '#ffffff',
+        opacity: t.interpolate({ inputRange: [0, 0.15, 0.7, 1], outputRange: [0.2, 0.95, 0.6, 0] }),
+        transform: [{ scaleX: t.interpolate({ inputRange: [0, 1], outputRange: [0.02, 1] }) }],
+      }}
+    />
+  );
+});
+
 export const VideoSeekBar = memo(function VideoSeekBar() {
+  const [loading, setLoading] = useState(feedLoading);
+  useEffect(() => {
+    const fn = () => setLoading(feedLoading);
+    loadingListeners.add(fn);
+    fn();
+    return () => { loadingListeners.delete(fn); };
+  }, []);
   const [target, setTarget] = useState(seekTarget);
   const [pos, setPos] = useState(0);
   const [dur, setDur] = useState(0);
@@ -112,9 +148,9 @@ export const VideoSeekBar = memo(function VideoSeekBar() {
         </View>
       ) : null}
 
-      {/* peela line: menu ke upar se chipka */}
+      {/* peela line: menu ke upar se chipka. Load ho raha ho to peeli ki jagah chamakti safed line */}
       <View style={[styles.seekTrack, dragging && styles.seekTrackActive]} pointerEvents="none">
-        <View style={[styles.seekFill, { width: `${ratio * 100}%` }]} />
+        {loading && !dragging ? <LoadingLine /> : <View style={[styles.seekFill, { width: `${ratio * 100}%` }]} />}
       </View>
       {dragging ? (
         <View

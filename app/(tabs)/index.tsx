@@ -2140,7 +2140,12 @@ const onTopForYou = useCallback(() => {
 }, []);
 
 // Left/Right swipe se tab badlo: Discover | Follow | For You
+// sheet / popup khula ho to swipe band (warna comment me scroll karte waqt profile khul jata)
+const sheetsOpenRef = useRef(false);
+sheetsOpenRef.current = !!(showComments || showStarPopup || showSharePopup);
 const swipeTabs = useSwipeTabs({
+  capture: true, // video / list se PEHLE swipe pakdo -> right->left par profile pakka khule
+  canStart: () => !sheetsOpenRef.current,
   onSwipeRight: () => {
     if (feedTabRef.current === 'foryou') onTopFollow();
     else if (feedTabRef.current === 'follow') onTopDiscover();

@@ -1717,8 +1717,10 @@ export default function App() {
     setShowComments(true);
   }, []);
 
-  const openShare = useCallback((item) => {
-    // Share lock hata diya -> popup turant
+  const openShare = useCallback(async (item) => {
+    // Owner ne share lock kiya ho to share popup nahi khulega
+    const chk = await checkVideoAction(item.userId, 'share');
+    if (!chk.ok) { Alert.alert('Share Off', chk.message); return; }
     setSelectedShareVideo(item);
     setShowSharePopup(true);
   }, []);

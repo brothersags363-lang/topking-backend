@@ -9,6 +9,7 @@ import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { PK_BAR_H, width } from './constants';
+import { BOMB_BOOM_AT } from './PkLoserPunish';
 
 const N = 10;
 const BLUE = '#1E8CFF';
@@ -228,4 +229,186 @@ const fx = StyleSheet.create({
     borderBottomRightRadius: 6,
   },
   noteTxt: { color: 'rgba(255,255,255,0.88)', fontSize: 12 },
+});
+
+// =====================================================================
+// PK RESULT EFFECTS (dono side, dono rooms me):
+//  3) PkLoserBlackout: HAARNE wale side par bomb phatte hi (BOMB_BOOM_AT) poora panel KAALA + dhuan.
+//     Kaala FILTER jaisa (LOSER_BLACK_OPACITY). Bomb/BOOM (PkLoserPunish bombOnly) iske upar. PK band (result khatam)
+//     hote hi component hat jata hai => screen apne aap theek.
+//  4) PkWinnerSparks: JEETNE wale side par sunehri chingariyon ke dhamake (har ~1.2s) + chamakta border.
+//  Sab native driver: 60fps, JS thread free (PK ke baad bhi live smooth).
+// =====================================================================
+
+const SMOKE = [
+  { x: 0.22, s: 0.55, d: 0 },
+  { x: 0.62, s: 0.7, d: 350 },
+  { x: 0.42, s: 0.5, d: 800 },
+  { x: 0.8, s: 0.45, d: 1200 },
+];
+
+const SmokePuff = memo(function SmokePuff({ w, h, x, s, d }: any) {
+  const t = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.delay(d),
+        Animated.timing(t, { toValue: 1, duration: 2600, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+        Animated.timing(t, { toValue: 0, duration: 0, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const size = w * s;
+  return (
+    <Animated.View
+      style={{
+        position: 'absolute',
+        left: w * x - size / 2,
+        top: h * 0.62,
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: '#3a3a3a',
+        opacity: t.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 0.45, 0] }),
+        transform: [
+          { translateY: t.interpolate({ inputRange: [0, 1], outputRange: [0, -h * 0.55] }) },
+          { scale: t.interpolate({ inputRange: [0, 1], outputRange: [0.5, 1.6] }) },
+        ],
+      }}
+    />
+  );
+});
+
+// 1 = bilkul kaala, 0.85 = kaala filter (piche halka sa video dikhta hai)
+export const LOSER_BLACK_OPACITY = 0.88;
+
+export const PkLoserBlackout = memo(function PkLoserBlackout({ panelW, panelH }: any) {
+  const a = useRef(new Animated.Value(0)).current;
+  const [smoke, setSmoke] = useState(false);
+  useEffect(() => {
+    // bomb ke BOOM ke saath kaala (PkLoserPunish ka hi timeline)
+    const anim = Animated.sequence([
+      Animated.delay(BOMB_BOOM_AT + 80),
+      Animated.timing(a, { toValue: LOSER_BLACK_OPACITY, duration: 280, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+    ]);
+    anim.start();
+    const t = setTimeout(() => setSmoke(true), BOMB_BOOM_AT + 200);
+    return () => {
+      anim.stop();
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: a, overflow: 'hidden' }]}>
+      {smoke && SMOKE.map((p, i) => <SmokePuff key={i} w={panelW} h={panelH} {...p} />)}
+    </Animated.View>
+  );
+});
+
+const WIN_COLORS = ['#FFD700', '#FFF4A8', '#FFA41B', '#FFFFFF', '#FFCC33', '#FF7AC6'];
+const BURSTS = [
+  { x: 0.3, y: 0.3, d: 0 },
+  { x: 0.72, y: 0.24, d: 420 },
+  { x: 0.52, y: 0.52, d: 840 },
+];
+const BURST_N = 14;
+const BURST_PARTS = Array.from({ length: BURST_N }, (_, i) => {
+  const ang = (i / BURST_N) * Math.PI * 2 + (i % 2 ? 0.12 : -0.08);
+  return { ang, far: 0.75 + ((i * 37) % 25) / 100, size: 4 + (i % 3) * 2, color: WIN_COLORS[i % WIN_COLORS.length] };
+});
+
+const SparkBurst = memo(function SparkBurst({ w, h, x, y, d }: any) {
+  const t = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.delay(d),
+        Animated.timing(t, { toValue: 1, duration: 950, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+        Animated.timing(t, { toValue: 0, duration: 0, useNativeDriver: true }),
+        Animated.delay(Math.max(0, 1250 - d)),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const R = w * 0.28;
+  const cx = w * x;
+  const cy = h * y;
+  return (
+    <>
+      {/* beech ka chamakta gola */}
+      <Animated.View
+        style={{
+          position: 'absolute',
+          left: cx - 14,
+          top: cy - 14,
+          width: 28,
+          height: 28,
+          borderRadius: 14,
+          backgroundColor: '#FFF6C2',
+          opacity: t.interpolate({ inputRange: [0, 0.12, 0.4], outputRange: [0, 0.95, 0], extrapolate: 'clamp' }),
+          transform: [{ scale: t.interpolate({ inputRange: [0, 0.4], outputRange: [0.3, 2.2], extrapolate: 'clamp' }) }],
+        }}
+      />
+      {BURST_PARTS.map((p, i) => (
+        <Animated.View
+          key={i}
+          style={{
+            position: 'absolute',
+            left: cx - p.size / 2,
+            top: cy - p.size / 2,
+            width: p.size,
+            height: p.size,
+            borderRadius: p.size / 2,
+            backgroundColor: p.color,
+            opacity: t.interpolate({ inputRange: [0, 0.08, 0.7, 1], outputRange: [0, 1, 0.9, 0] }),
+            transform: [
+              { translateX: t.interpolate({ inputRange: [0, 1], outputRange: [0, Math.cos(p.ang) * R * p.far] }) },
+              // thoda neeche girna (gravity)
+              { translateY: t.interpolate({ inputRange: [0, 0.6, 1], outputRange: [0, Math.sin(p.ang) * R * p.far, Math.sin(p.ang) * R * p.far + h * 0.06] }) },
+              { scale: t.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0.4, 1.2, 0.5] }) },
+            ],
+          }}
+        />
+      ))}
+    </>
+  );
+});
+
+export const PkWinnerSparks = memo(function PkWinnerSparks({ panelW, panelH }: any) {
+  const glow = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(glow, { toValue: 1, duration: 600, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+        Animated.timing(glow, { toValue: 0, duration: 600, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
+      {/* sunehra chamakta border */}
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            borderWidth: 3,
+            borderColor: '#FFD700',
+            opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
+          },
+        ]}
+      />
+      {BURSTS.map((b, i) => (
+        <SparkBurst key={i} w={panelW} h={panelH} {...b} />
+      ))}
+    </View>
+  );
 });

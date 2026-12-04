@@ -781,7 +781,7 @@ export function SummaryModal({ doLeaveNow, fmtDur, stars, summary }: any) {
                 {summary.gifters.map((g: any, i: number) => (
                   <View key={g.uid} style={styles.sumGifter}>
                     <Text style={{ color: ["#FFD700", "#C0C0C0", "#CD7F32"][i], fontWeight: "800", width: 20 }}>{i + 1}</Text>
-                    <Image source={{ uri: g.img || STABLE_AVATAR }} style={{ width: 34, height: 34, borderRadius: 17 }} />
+                    <ExpoImage source={{ uri: g.img || STABLE_AVATAR }} style={{ width: 34, height: 34, borderRadius: 17 }} cachePolicy="memory-disk" transition={0} />
                     <Text style={styles.sumGifterName} numberOfLines={1}>
                       {g.name}
                     </Text>
