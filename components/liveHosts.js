@@ -16,6 +16,7 @@ import { collection, onSnapshot, query, where, Timestamp } from '@react-native-f
 import { listenRecentRooms } from '../utils/recentRooms';
 import { db } from '../app/firebaseConfig';
 import { useBlockedIds } from '../utils/useBlockedIds';
+import { setLivePreview } from '../utils/livePreview';
 
 const HEARTBEAT_TIMEOUT = 10 * 60 * 1000;
 const RECHECK_INTERVAL = 30 * 1000;
@@ -90,7 +91,8 @@ const recompute = () => {
       id: roomId,
       hostId,
       type: String(d.type || 'audio').toLowerCase(),
-      layout: d.layout || null, // multiguest => MultiGuestRoom
+      // multiguest => MultiGuestRoom. Room doc me field ka naam `roomLayout` hai (LiveStart.js)
+      layout: String(d.layout || d.roomLayout || '').toLowerCase() || null,
       title: d.title || d.roomName || 'Live',
       viewers: Math.max(0, Number(d.viewerCount) || 0),
       cover:
@@ -179,7 +181,8 @@ const start = () => {
       (e, key) => {
         if (key === 'num') rawNum = {}; else rawTs = {};
         merge();
-      }
+      },
+      { fast: false } // DP par LIVE tag ke liye 1 min wali list kaafi (bandwidth bachat)
     );
     unsubscribeFs = () => { unsubShared(); };
   } catch (e) {
@@ -220,6 +223,8 @@ export function useLiveHost(hostId) {
 // all-live.js ke openLiveRoom jaisa hi navigation
 export function openLiveRoom(router, live) {
   if (!live || !live.id) return;
+  // TURANT ENTRY: host DP / cover pehle se live screen ko de do (kaali screen nahi)
+  setLivePreview(live.id, { hostId: live.hostId, hostImg: live.hostImg, cover: live.cover, title: live.title, hostName: live.hostName });
   if (live.type === 'video') {
     router.push({ pathname: '/videolive', params: { id: live.id, role: 'viewer' } });
   } else if (live.layout === 'multiguest') {

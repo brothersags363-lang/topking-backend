@@ -159,7 +159,8 @@ export function useRooms() {
         (err: any) => {
           console.log('Rooms error:', err);
           setLoading(false);
-        }
+        },
+        { fast: false } // Messages: 1 min wali list kaafi (bandwidth bachat)
       );
     };
 

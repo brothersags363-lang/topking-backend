@@ -69,6 +69,14 @@ function trim(id, d) {
       seats[k] = { userId: s.userId || null, userImg: s.userImg || null, isMuted: !!s.isMuted };
     });
   out.seatsData = seats;
+  // VIDEO LIVE ke guest (host ke saath baithe log): sirf uid => true.
+  // Isse For You / profile par guest ki DP par bhi LIVE dikhta hai aur tap se live khulta hai.
+  const gs = d.guests || {};
+  const gk = Object.keys(gs).filter((k) => gs[k]).slice(0, 12);
+  if (gk.length) {
+    out.guests = {};
+    gk.forEach((k) => { out.guests[k] = true; });
+  }
   return out;
 }
 
@@ -89,6 +97,7 @@ module.exports = function registerLiveList(app, { admin, db }) {
   let unsubs = [];
   let ready = false;
   let payload = null;
+  let etag = "";
   let builtAt = 0;
   let dirty = true;
 
@@ -127,7 +136,11 @@ module.exports = function registerLiveList(app, { admin, db }) {
     maps.num.forEach((v, k) => all.set(k, v));
     const rooms = [];
     all.forEach((r) => { if (isAlive(r, now)) rooms.push(r); });
-    payload = JSON.stringify({ success: true, t: now, rooms });
+    const roomsJson = JSON.stringify(rooms);
+    // BANDWIDTH: list ka "fingerprint". Phone pichhla etag bheje aur list wahi ho -> poori list
+    // (10-50 KB) ki jagah ~60 byte ka jawab. (Bill me sabse bada kharcha yahi list thi.)
+    etag = require("crypto").createHash("sha1").update(roomsJson).digest("base64").slice(0, 16);
+    payload = '{"success":true,"t":' + now + ',"etag":"' + etag + '","rooms":' + roomsJson + "}";
     builtAt = now;
     dirty = false;
   }
@@ -154,6 +167,11 @@ module.exports = function registerLiveList(app, { admin, db }) {
         if (Date.now() - builtAt > REBUILD_MS || !payload) build();
       }
       res.set("Cache-Control", "private, max-age=5");
+      // list badli nahi -> chhota jawab (phone apni purani list rakhta hai)
+      const have = req.headers["x-list-etag"];
+      if (have && typeof have === "string" && have === etag) {
+        return res.type("application/json").send('{"success":true,"same":true,"etag":"' + etag + '"}');
+      }
       res.type("application/json").send(payload);
     } catch (err) {
       return res.status(401).json({ success: false, error: "Authentication failed" });

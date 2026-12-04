@@ -24,6 +24,10 @@ const FAIL_RETRY_MS = 5000;     // fail hone par jaldi dobara
 const FETCH_TIMEOUT_MS = 12000; // Render cold start ke liye thoda lamba
 const ONE_DAY = 24 * 60 * 60 * 1000;
 
+let lastEtag = '';      // server list ka fingerprint (bandwidth bachat)
+let lastRooms = null;   // us etag wali list
+const SLOW_POLL_MS = 60000; // sirf For You / Messages khule (All Live nahi) -> 1 min
+
 let shared = null; // { subs:Set, rooms:Map(id -> {sig,data}), loaded, timer, fails, inFlight, appSub }
 
 const makeDoc = (id, data) => ({ id, data: () => data, exists: () => true });
@@ -54,13 +58,18 @@ async function fetchList() {
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const to = ctrl ? setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS) : null;
   try {
+    // BANDWIDTH: pichhli list ka etag bhejo -> list wahi ho to server sirf {same:true} (~60 byte)
+    const sendTag = lastEtag && lastRooms ? lastEtag : '';
     const res = await fetch(API_BASE + '/live/list', {
-      headers: { Authorization: 'Bearer ' + token },
+      headers: { Authorization: 'Bearer ' + token, ...(sendTag ? { 'x-list-etag': sendTag } : {}) },
       signal: ctrl ? ctrl.signal : undefined,
     });
     if (!res.ok) { const er = new Error('http-' + res.status); er.status = res.status; throw er; }
     const json = await res.json();
+    if (json && json.same === true && sendTag && json.etag === sendTag && lastRooms) return lastRooms;
     if (!json || json.success === false || !Array.isArray(json.rooms)) throw new Error('bad-response');
+    lastEtag = typeof json.etag === 'string' ? json.etag : '';
+    lastRooms = json.rooms;
     return json.rooms;
   } finally {
     if (to) clearTimeout(to);
@@ -192,6 +201,7 @@ async function poll(s, db) {
       if (!rooms) throw e;
     }
     ok = true;
+    s.lastAt = Date.now();
     if (shared === s) {
       applyRooms(s, rooms);
       prefetchTopTokens(rooms);
@@ -204,8 +214,16 @@ async function poll(s, db) {
   } finally {
     s.inFlight = false;
     // 429 par 30 sec ruko; lagatar fail ho to 5s -> 10s -> 20s -> max 30s (server jaag raha ho to spam nahi)
-    if (shared === s) schedule(s, db, ok ? POLL_MS : (lastStatus === 429 ? 30000 : Math.min(30000, FAIL_RETRY_MS * Math.pow(2, Math.max(0, s.fails - 1)))));
+    if (shared === s) schedule(s, db, ok ? pollGap(s) : (lastStatus === 429 ? 30000 : Math.min(30000, FAIL_RETRY_MS * Math.pow(2, Math.max(0, s.fails - 1)))));
   }
+}
+
+// BANDWIDTH: All Live / live swipe khula ho tabhi 15 sec. Baaki (For You ki DP par LIVE tag,
+// Messages) ke liye 1 min kaafi — pehle har user har 15 sec poori list leta tha.
+function pollGap(s) {
+  let fast = false;
+  s.subs.forEach((x) => { if (x.fast) fast = true; });
+  return fast ? POLL_MS : SLOW_POLL_MS;
 }
 
 function schedule(s, db, delay) {
@@ -213,14 +231,15 @@ function schedule(s, db, delay) {
   s.timer = setTimeout(() => {
     s.timer = null;
     // app background me ho to poll mat karo (battery + data bachao)
-    if (AppState.currentState !== 'active') { schedule(s, db, POLL_MS); return; }
+    if (AppState.currentState !== 'active') { schedule(s, db, pollGap(s)); return; }
     poll(s, db);
   }, delay);
 }
 
 // onSnap(snapshot, 'num' | 'ts'); onErr(error, key). Return: unsubscribe function.
-export function listenRecentRooms(db, onSnap, onErr) {
-  const sub = { onSnap, onErr };
+// opts.fast = false -> is screen ko 1 min wali list kaafi (For You / Messages). Default: 15 sec.
+export function listenRecentRooms(db, onSnap, onErr, opts) {
+  const sub = { onSnap, onErr, fast: !(opts && opts.fast === false) };
   if (!shared) {
     const s = { subs: new Set(), rooms: new Map(), loaded: false, timer: null, fails: 0, inFlight: false, appSub: null };
     shared = s;
@@ -231,6 +250,8 @@ export function listenRecentRooms(db, onSnap, onErr) {
   }
   const s = shared;
   s.subs.add(sub);
+  // All Live khula aur list 15 sec se purani -> turant taaza (slow mode me 1 min purani ho sakti thi)
+  if (sub.fast && s.loaded && !s.inFlight && Date.now() - (s.lastAt || 0) > POLL_MS) schedule(s, db, 0);
   // Guest ke time list nahi aayi thi aur ab login ho gaya -> naya screen khulte hi turant lao
   if (!s.loaded && !s.inFlight && !isGuest()) schedule(s, db, 0);
   // pehle se loaded data naye subscriber ko turant (async: caller ka unsub variable set ho chuka ho)

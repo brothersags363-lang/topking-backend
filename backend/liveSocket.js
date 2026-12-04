@@ -28,7 +28,7 @@
 const ROOM_ID_RE = /^[A-Za-z0-9_-]{1,200}$/;
 const FLUSH_MS = 15 * 1000;       // Firestore write itne gap par
 const VIEWERS_MS = 3 * 1000;      // viewer count broadcast itne gap par (sirf badlav par)
-const VIEWER_LIST_MAX = 150;      // itne tak viewers ho to online uid list bhi bhejo
+const VIEWER_LIST_MAX = 60;       // itne tak viewers ho to online uid list bhi (bade room me list = bahut data, sirf ginti)
 const MAX_ROOMS_PER_SOCKET = 3;   // main room + PK opponent ke liye jagah
 const MAX_LIKES_PER_EVENT = 30;
 const LIKE_BURST = 80;            // ek socket ke liye bucket
