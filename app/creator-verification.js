@@ -392,7 +392,7 @@ const MonthBar = memo(function MonthBar({ active }) {
   return (
     <View style={s.monthBar}>
       <Ionicons name="calendar-outline" size={15} color="#d0d0d4" />
-      <Text style={s.monthTxt}>Each video counts for 1 month from its post date</Text>
+      <Text style={s.monthTxt}>Progress resets on the 1st of every month</Text>
       <Text style={s.monthLeft}>{active} active</Text>
     </View>
   );
@@ -453,7 +453,7 @@ const Page = memo(function Page({ lv, index, current, me, vids, tick, router, go
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
         <Text style={s.hint}>
-          {done ? "Target complete! White V is being applied..." : `Get ${WHITE_VIEWS}+ views on ${WHITE_NEEDED} videos within 1 month of posting to become White V!`}
+          {done ? "Target complete! White V is being applied..." : `Get ${WHITE_VIEWS}+ views on ${WHITE_NEEDED} videos posted this month to become White V!`}
         </Text>
         <MonthBar active={tick.activeCount} />
         <View style={s.panel}>
@@ -463,7 +463,7 @@ const Page = memo(function Page({ lv, index, current, me, vids, tick, router, go
           </View>
           <Segs got={got} total={WHITE_NEEDED} />
           <Text style={[s.small, { marginTop: 8 }]}>
-            Any 5 of your active videos. A video posted on 4th counts till 4th of next month, then it leaves your progress.
+            Any 5 videos posted this month. On the 1st of next month progress starts again from 0.
           </Text>
           {Array.from({ length: WHITE_NEEDED }).map((_, i) => (
             <VideoRow key={i} v={tick.whiteTop[i]} n={i + 1} need={WHITE_VIEWS} router={router} />
@@ -513,7 +513,7 @@ const Page = memo(function Page({ lv, index, current, me, vids, tick, router, go
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
         <Text style={s.hint}>
-          {done ? "Target complete! Grey V is being applied..." : `Get ${VIRAL_PLAYS}+ views on ${VIRAL_NEEDED} new videos within 1 month of posting to become Grey V!`}
+          {done ? "Target complete! Grey V is being applied..." : `Get ${VIRAL_PLAYS}+ views on ${VIRAL_NEEDED} other videos posted this month to become Grey V!`}
         </Text>
         <MonthBar active={tick.activeCount} />
         <View style={s.panel}>

@@ -1,6 +1,6 @@
 // Creator tick (White V / Grey V) — app side helpers. Asli faisla server karta hai
 // (backend/tickEngine.js + functions/tickEngine.js); ye sirf progress DIKHANE ke liye same rule hai.
-//   - Har video ka APNA 1 mahina, post date se (4 Dec ki video -> 4 Jan tak ginti me)
+//   - CALENDAR mahina: har mahine 1 tarikh ko 0 se (4 Dec ki video -> 31 Dec tak ginti me)
 //   - active videos me se 5 x 300+ -> White V
 //   - White ke baad ALAG 5 videos x 3000+ -> Grey V
 //   - tick wali (locked) video delete -> wo tick hat jata hai
@@ -23,19 +23,19 @@ export const toMs = (v) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-// Video ki expiry: post time + 1 mahina, same tareekh (India time). 31 Jan -> 28/29 Feb.
-// (server tickEngine.js ka windowEnd — bilkul same)
+// CALENDAR MAHINA (India time): har mahine 1 tarikh ko 0 se. Sirf isi mahine post hui videos ginti me.
+// windowEnd = video jis mahine post hui uske khatam hone ka time (server tickEngine.js ka windowEnd — bilkul same)
 export function windowEnd(postedMs) {
   const ist = new Date(postedMs + IST_OFFSET_MS);
-  const y = ist.getUTCFullYear();
-  const m = ist.getUTCMonth() + 1;
-  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
-  const day = Math.min(ist.getUTCDate(), lastDay);
-  return Date.UTC(y, m, day, ist.getUTCHours(), ist.getUTCMinutes(), ist.getUTCSeconds()) - IST_OFFSET_MS;
+  return Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth() + 1, 1) - IST_OFFSET_MS;
 }
+const monthStartMs = (now) => {
+  const ist = new Date(now + IST_OFFSET_MS);
+  return Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), 1) - IST_OFFSET_MS;
+};
 export const inWindow = (createdAt, now = Date.now()) => {
   const t = toMs(createdAt);
-  return t > 0 && t <= now + 60 * 1000 && now < windowEnd(t);
+  return t > 0 && t <= now + 60 * 1000 && t >= monthStartMs(now) && t < windowEnd(now);
 };
 // "4 Jan" jaisa
 export function shortDate(ms) {

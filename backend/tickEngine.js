@@ -7,9 +7,9 @@
 // Badlaav karo to dono copy me karo.
 //
 // RULES
-//  1) Har video ka APNA 1 mahina, post hone ki date se (India time).
-//     4 Dec ko dali video -> 4 Jan tak ginti me, 4 Jan se bahar (us video ka progress reset).
-//     Mahine me 40 video dali -> jo abhi apne 1 mahine ke andar hain unme se koi bhi 5.
+//  1) CALENDAR MAHINA (India time): har mahine 1 tarikh ko progress 0 se.
+//     Sirf isi mahine post hui videos ginti me (4 Dec ki video -> 31 Dec tak; 1 Jan ko bahar).
+//     Mahine me 40 video dali -> unme se koi bhi 5. (Mila hua tick lock videos ke saath rehta hai.)
 //  2) White tick : active videos me se 5, har ek par 300+ views.
 //  3) Grey V     : White ke BAAD, active videos me se 5 ALAG videos, har ek par 3000+ views.
 //                  (White wali 5 videos Grey me kabhi nahi gini jaati.)
@@ -42,21 +42,22 @@ const toMs = (v) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-// Video ki expiry: post time + 1 mahina, same tareekh (India time). 31 Jan -> 28/29 Feb.
+// CALENDAR MAHINA (India time): har mahine 1 tarikh ko sab 0 se.
+// Sirf ISI mahine post hui videos ginti me. 4 Dec ki video -> 31 Dec raat 12 baje tak; 1 Jan ko bahar.
+// (Pehle: har video ka apna 1 mahina post date se — ab nahi.)
+// windowEnd = video jis mahine post hui uske khatam hone ka time (naam purana, kaam naya)
 function windowEnd(postedMs) {
   const ist = new Date(postedMs + IST_OFFSET_MS);
-  const y = ist.getUTCFullYear();
-  const m = ist.getUTCMonth() + 1;
-  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
-  const day = Math.min(ist.getUTCDate(), lastDay);
-  return Date.UTC(y, m, day, ist.getUTCHours(), ist.getUTCMinutes(), ist.getUTCSeconds()) - IST_OFFSET_MS;
+  return Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth() + 1, 1) - IST_OFFSET_MS;
 }
-// abhi bhi apne 1 mahine ke andar?
+// video isi (abhi wale) mahine ki hai?
 const inWindow = (createdAt, now = Date.now()) => {
   const t = toMs(createdAt);
-  return t > 0 && t <= now + 60 * 1000 && now < windowEnd(t);
+  if (!(t > 0) || t > now + 60 * 1000) return false;
+  const mi = monthInfo(now);
+  return t >= mi.start && t < mi.end;
 };
-// query ke liye: isse purani video kabhi active nahi ho sakti
+// query ke liye: mahine ki shuruaat se (thoda margin)
 const WINDOW_QUERY_MS = 32 * 24 * 60 * 60 * 1000;
 
 // Log ke liye "2026-12" jaisa key (sirf record, rule me use nahi)
@@ -189,7 +190,7 @@ function createTickEngine({ db, FV, TS, log = console }) {
   const videos = db.collection('all_videos');
 
   async function monthVideos(uid, now) {
-    const from = now - WINDOW_QUERY_MS;
+    const from = monthInfo(now).start; // sirf is calendar mahine ki videos
     try {
       // index: userId ASC + createdAt DESC (firestore.indexes.json me pehle se)
       const snap = await videos
