@@ -206,6 +206,74 @@ const JoinRequestRow = memo(function JoinRequestRow({ item, busy, onAccept, onRe
   );
 });
 
+// =====================================================
+// HOST WITHDRAWALS (sirf agency owner / admin): "mere host ne withdraw kiya"
+// Server se aata hai (/agency/host-withdrawals) — sirf naam, TK, status, time.
+// UPI / bank details owner ko kabhi nahi dikhti.
+// =====================================================
+const WD_COLORS = { Pending: "#FFB020", Success: "#16C784", Failed: "#FF5A6A" };
+const wdWhen = (ms) => {
+  if (!ms) return "";
+  const d = Math.floor((Date.now() - ms) / 60000);
+  if (d < 1) return "just now";
+  if (d < 60) return `${d} min ago`;
+  if (d < 1440) return `${Math.floor(d / 60)} h ago`;
+  const dt = new Date(ms);
+  return `${dt.getDate()}/${dt.getMonth() + 1}/${dt.getFullYear()}`;
+};
+const HostWithdrawalsModal = memo(function HostWithdrawalsModal({ visible, agencyId, onClose, onSeen }) {
+  const [rows, setRows] = useState(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    if (!visible || !agencyId) return;
+    let alive = true;
+    setErr("");
+    callApi("/agency/host-withdrawals", { agencyId, markSeen: true })
+      .then((r) => { if (alive) { setRows(Array.isArray(r && r.rows) ? r.rows : []); onSeen && onSeen(); } })
+      .catch((e) => { if (alive) { setErr((e && e.message) || "Could not load"); setRows((p) => p || []); } });
+    return () => { alive = false; };
+  }, [visible, agencyId]);
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "flex-end" }}>
+        <View style={{ backgroundColor: "#141414", borderTopLeftRadius: 18, borderTopRightRadius: 18, maxHeight: "75%", paddingBottom: 20 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", padding: 16 }}>
+            <Ionicons name="cash-outline" size={20} color="#FFD700" />
+            <Text style={{ color: "#fff", fontSize: 17, fontWeight: "800", marginLeft: 8, flex: 1 }}>Host Withdrawals</Text>
+            <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <Ionicons name="close" size={24} color="#aaa" />
+            </TouchableOpacity>
+          </View>
+          {rows === null ? (
+            <ActivityIndicator color="#FFD700" style={{ marginVertical: 30 }} />
+          ) : rows.length === 0 ? (
+            <Text style={{ color: "#888", textAlign: "center", marginVertical: 30 }}>{err || "No withdrawals by your hosts yet"}</Text>
+          ) : (
+            <ScrollView contentContainerStyle={{ paddingHorizontal: 16 }}>
+              {rows.map((r) => (
+                <View key={r.id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#2a2a2a" }}>
+                  <Image
+                    source={{ uri: r.img || "https://cdn-icons-png.flaticon.com/512/3135/3135715.png" }}
+                    style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: "#222" }}
+                  />
+                  <View style={{ flex: 1, marginLeft: 10 }}>
+                    <Text style={{ color: "#fff", fontWeight: "700" }} numberOfLines={1}>@{r.name || "host"}</Text>
+                    <Text style={{ color: "#888", fontSize: 12, marginTop: 2 }}>{wdWhen(r.at)}</Text>
+                  </View>
+                  <View style={{ alignItems: "flex-end" }}>
+                    <Text style={{ color: "#FFD700", fontWeight: "800" }}>{Number(r.tk || 0).toLocaleString("en-IN")} TK</Text>
+                    <Text style={{ color: WD_COLORS[r.status] || "#aaa", fontSize: 12, fontWeight: "700", marginTop: 2 }}>{r.status}</Text>
+                  </View>
+                </View>
+              ))}
+            </ScrollView>
+          )}
+        </View>
+      </View>
+    </Modal>
+  );
+});
+
 export default function Agency(){
 
   const router = useRouter();
@@ -269,6 +337,7 @@ const [hosts,setHosts]=useState([]);
 // JOIN REQUESTS (user -> agency)
 const [requests,setRequests]=useState([]);
 const [requestsVisible,setRequestsVisible]=useState(false);
+const [wdVisible,setWdVisible]=useState(false); // Host Withdrawals list
 const [requestsLoading,setRequestsLoading]=useState(false);
 const [busyRequestId,setBusyRequestId]=useState(null);
 
@@ -928,6 +997,21 @@ activeOpacity={0.85}
 </TouchableOpacity>
 )}
 
+{/* HOST WITHDRAWALS: host ne withdraw kiya -> owner ko yahan dikhe (badge = naye) */}
+<TouchableOpacity
+style={styles.requestsBtn}
+onPress={()=>setWdVisible(true)}
+activeOpacity={0.85}
+>
+<Ionicons name="cash-outline" size={18} color="#FFD700" />
+<Text style={styles.requestsBtnText}>Host Withdrawals</Text>
+{Number(agency.hostWdUnread || 0) > 0 && (
+  <View style={styles.requestsBadge}>
+    <Text style={styles.requestsBadgeText}>{agency.hostWdUnread}</Text>
+  </View>
+)}
+</TouchableOpacity>
+
 <Text
 style={{
 color:"#FFD700",
@@ -963,6 +1047,13 @@ Agency Hosts
 
 
 </ScrollView>
+
+<HostWithdrawalsModal
+visible={wdVisible}
+agencyId={agency?.id}
+onClose={()=>setWdVisible(false)}
+onSeen={()=>setAgency((p)=>(p ? { ...p, hostWdUnread: 0 } : p))}
+/>
 
 {/* Join Requests Popup */}
 

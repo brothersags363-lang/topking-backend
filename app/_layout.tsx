@@ -263,6 +263,9 @@ export default function RootLayout() {
         } else if (data.type === 'payment') {
           // admin ne payment bheji -> payment details + screenshot
           router.push({ pathname: '/paymentProofs', params: { id: String(data.proofId || '') } } as any);
+        } else if (data.type === 'agency_withdraw') {
+          // agency ke host ne withdraw kiya -> owner ka Agency page
+          router.push('/agency' as any);
         } else if (data.type === 'announcement') {
           // admin ki ghoshna
           router.push({ pathname: '/announcements', params: { id: String(data.announcementId || '') } } as any);
@@ -280,7 +283,7 @@ export default function RootLayout() {
     const unsubForeground = onMessage(messaging, async (remoteMessage: any) => {
 
       const data = remoteMessage?.data || {};
-      if (!['chat', 'live', 'video_like', 'follow', 'comment', 'video_share', 'live_share', 'payment', 'announcement'].includes(data.type)) return;
+      if (!['chat', 'live', 'video_like', 'follow', 'comment', 'video_share', 'live_share', 'payment', 'announcement', 'agency_withdraw'].includes(data.type)) return;
 
       const cur = currentRef.current;
       // jis chat/live me pehle se ho uska banner nahi

@@ -6830,6 +6830,102 @@ app.post("/recharge-request", generalLimiter, verifyUser, async (req, res) => {
 
 // USER: Withdrawal request
 // body: { tk, method: "UPI"|"BANK", accountName, mobile, upiId, accountNumber, ifsc }
+// =====================================================
+// AGENCY OWNER: HOST WITHDRAW ALERT
+// Agency ka koi host (member) withdraw request kare -> owner ko push + Agency page par list.
+// Owner ko sirf naam / TK / status / time dikhta hai — UPI / bank details KABHI nahi.
+// =====================================================
+async function notifyAgencyOwnerWithdraw(hostUid, tk, wdId, status) {
+  const uSnap = await db.collection("users").doc(hostUid).get();
+  if (!uSnap.exists) return;
+  const u = uSnap.data() || {};
+  const agId = String(u.agencyId || "");
+  if (!agId) return;
+  const agSnap = await db.collection("agencies").doc(agId).get();
+  if (!agSnap.exists) return;
+  const ownerUid = String((agSnap.data() || {}).ownerUserId || "");
+  if (!isValidUid(ownerUid) || ownerUid === hostUid) return;
+  const oSnap = await db.collection("users").doc(ownerUid).get();
+  const token = oSnap.exists ? oSnap.get("fcmToken") : null;
+  // owner ke agency page par "naya" badge
+  await db.collection("agencies").doc(agId).set(
+    { hostWdUnread: admin.firestore.FieldValue.increment(1), hostWdLastAt: admin.firestore.FieldValue.serverTimestamp() },
+    { merge: true }
+  ).catch(() => {});
+  if (typeof token !== "string" || !token || token.length > 5000) return;
+  const name = u.username || u.name || "Your host";
+  const amt = Number(tk || 0).toLocaleString("en-IN");
+  const title = status === "Pending" ? "💸 Host withdrawal" : status === "Success" ? "✅ Host withdrawal paid" : "❌ Host withdrawal failed";
+  const body = status === "Pending"
+    ? `@${name} requested a withdrawal of ${amt} TK`
+    : status === "Success"
+    ? `@${name}'s withdrawal of ${amt} TK was paid`
+    : `@${name}'s withdrawal of ${amt} TK failed`;
+  try {
+    await admin.messaging().send({
+      token,
+      notification: { title, body },
+      data: { type: "agency_withdraw", agencyId: agId, hostUid: String(hostUid), withdrawId: String(wdId || "") },
+      android: {
+        priority: "high",
+        ttl: 3 * 24 * 60 * 60 * 1000,
+        notification: { channelId: "activity", sound: "default", tag: "agwd_" + wdId, defaultVibrateTimings: true },
+      },
+      apns: { headers: { "apns-priority": "10" }, payload: { aps: { sound: "default" } } },
+    });
+  } catch (e) {
+    const code = e && (e.code || (e.errorInfo && e.errorInfo.code));
+    if (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token") {
+      db.collection("users").doc(ownerUid).update({ fcmToken: admin.firestore.FieldValue.delete() }).catch(() => {});
+    }
+  }
+}
+
+// Owner (ya admin) apni agency ke hosts ke withdrawals dekhe. body: { agencyId, markSeen? }
+app.post("/agency/host-withdrawals", generalLimiter, verifyUser, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const agId = String((req.body && req.body.agencyId) || "");
+    if (!agId || agId.length > 128) return res.status(400).json({ success: false, error: "Invalid agency" });
+    const agSnap = await db.collection("agencies").doc(agId).get();
+    if (!agSnap.exists) return res.status(404).json({ success: false, error: "Agency not found" });
+    const ag = agSnap.data() || {};
+    if (ag.ownerUserId !== uid && !(await isAdminUser({ uid }))) {
+      return res.status(403).json({ success: false, error: "Only the agency owner can see this" });
+    }
+    const snap = await db.collection("withdrawals").where("agencyId", "==", agId).limit(300).get();
+    const toMs = (t) => (t && typeof t.toMillis === "function" ? t.toMillis() : Number(t) || 0);
+    const rows = snap.docs
+      .map((d) => {
+        const w = d.data() || {};
+        return {
+          id: d.id,
+          hostUid: w.userId || "",
+          name: w.username || w.name || "",
+          tk: Number(w.tk || w.amount || 0),
+          status: w.status || "Pending",
+          at: toMs(w.createdAt),
+        };
+      })
+      .filter((r) => r.hostUid && r.hostUid !== ag.ownerUserId)
+      .sort((a, b) => b.at - a.at)
+      .slice(0, 50);
+    // DP (sirf dikhane ke liye)
+    const uids = [...new Set(rows.map((r) => r.hostUid))].slice(0, 50);
+    const us = uids.length ? await db.getAll(...uids.map((x) => db.collection("users").doc(x)), { fieldMask: ["profileImg", "username"] }) : [];
+    const img = new Map(us.filter((x) => x.exists).map((x) => [x.id, { img: x.get("profileImg") || "", name: x.get("username") || "" }]));
+    rows.forEach((r) => { const m = img.get(r.hostUid); if (m) { r.img = m.img; if (!r.name) r.name = m.name; } });
+    const unread = Number(ag.hostWdUnread || 0);
+    if (req.body && req.body.markSeen && unread && ag.ownerUserId === uid) {
+      await agSnap.ref.update({ hostWdUnread: 0 }).catch(() => {});
+    }
+    return res.json({ success: true, rows, unread });
+  } catch (e) {
+    console.error("AGENCY HOST WD ERROR:", e);
+    return res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
 app.post("/withdraw/request", generalLimiter, verifyUser, async (req, res) => {
   try {
     const uid = req.user.uid;
@@ -6989,7 +7085,12 @@ app.post("/withdraw/request", generalLimiter, verifyUser, async (req, res) => {
       }
     });
 
-    return res.json({ success: true, id: wdRef.id });
+    res.json({ success: true, id: wdRef.id });
+    // AGENCY OWNER ko pata chale: "aapke host ne withdraw kiya" (response ke baad, fail ho to bhi withdraw safe)
+    notifyAgencyOwnerWithdraw(uid, tk, wdRef.id, "Pending").catch((e) =>
+      console.error("WD AGENCY NOTIFY ERROR:", e && e.message)
+    );
+    return;
   } catch (e) {
     if (e && e.userFacing) {
       return res.status(400).json({ success: false, error: e.message });
@@ -7061,10 +7162,15 @@ app.post("/admin/withdrawal-status", generalLimiter, verifyUser, requireAdminDoc
       tx.update(wdRef, patch);
       tx.set(histRef, patch, { merge: true });
 
-      return { userId: uid, status, starsDeducted };
+      return { userId: uid, status, starsDeducted, tk: Number(wd.tk || wd.amount || 0) };
     });
 
-    return res.json({ success: true, ...result });
+    res.json({ success: true, ...result });
+    // Agency owner ko bhi: host ka withdrawal paid / failed
+    notifyAgencyOwnerWithdraw(result.userId, result.tk, id, status).catch((e) =>
+      console.error("WD AGENCY NOTIFY ERROR:", e && e.message)
+    );
+    return;
   } catch (e) {
     if (e && e.code404) return res.status(404).json({ success: false, error: e.message });
     if (e && e.userFacing) return res.status(400).json({ success: false, error: e.message });
