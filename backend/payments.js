@@ -4,6 +4,7 @@
 //  POST /admin/approve-recharge   (admin) stars daal ke approve
 //  POST /admin/reject-recharge    (admin) reject
 const { readLevelStars, spendFields } = require("./levelStars");
+const { monthKey, walletMonthPart, readAgencies, writeAgencies } = require("./monthStars");
 module.exports = function mountPayments({ app, db, admin, verifyUser, rateLimit }) {
   const FieldValue = admin.firestore.FieldValue;
 
@@ -60,6 +61,10 @@ module.exports = function mountPayments({ app, db, admin, verifyUser, rateLimit 
 
         const sSnap = await tx.get(senderWalletRef);
         const oUserSnap = await tx.get(ownerUserRef);
+        // MONTHLY: video owner ki agency (reads writes se pehle)
+        const mKey = monthKey();
+        const ownerAgency = oUserSnap.exists ? (oUserSnap.data() || {}).agencyId || "" : "";
+        const agencySnaps = await readAgencies(tx, db, [ownerAgency]);
 
         const balance = sSnap.exists ? Number(sSnap.data().stars || 0) : 0;
         if (balance < amount) throw new Error("NO_STARS");
@@ -72,10 +77,12 @@ module.exports = function mountPayments({ app, db, admin, verifyUser, rateLimit 
           {
             earnings: FieldValue.increment(amount),
             receivedStars: FieldValue.increment(amount),
+            ...walletMonthPart(FieldValue, amount, mKey), // TopKing Star (withdraw se nahi ghat-ta)
             updatedAt: FieldValue.serverTimestamp(),
           },
           { merge: true }
         );
+        if (ownerAgency) writeAgencies(tx, FieldValue, agencySnaps, new Map([[ownerAgency, amount]]), mKey);
 
         tx.update(videoRef, { stars: FieldValue.increment(amount) });
 

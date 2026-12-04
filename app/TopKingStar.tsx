@@ -33,6 +33,7 @@ import { svipForLevel } from '../utils/svip';
 import { getLevelProgress } from '../utils/levelProgress';
 import Image from '../components/FastImage';
 import { useBlockedIds } from '../utils/useBlockedIds';
+import { monthEarnField, walletMonthStars } from '../utils/monthStars';
 
 /* ------------------------------------------------------------------ */
 /*  TopKing Star - View All (is mahine ke top stars + unki rank)        */
@@ -63,48 +64,18 @@ const fmtStars = (n: number) => {
   return String(n);
 };
 
-// Baseline: pehle se bana ho to padho, warna explore.tsx jaisa transaction se banao
-const getBaseline = async (monthKey: string) => {
-  const ref = doc(db, 'star_baseline', monthKey);
-  let base: Record<string, number> | null = null;
-
-  const snap = await getDoc(ref);
-  if (snap.exists()) {
-    base = snap.data().base || {};
-  } else {
-    const top = await getDocs(
-      query(collection(db, 'wallets'), orderBy(FIELD, 'desc'), limit(BASE_SIZE))
-    );
-    const fresh: Record<string, number> = {};
-    top.docs.forEach((d) => {
-      fresh[d.id] = d.data()[FIELD] || 0;
-    });
-    base = await runTransaction(db, async (tx) => {
-      const again = await tx.get(ref);
-      if (again.exists()) return again.data().base || {};
-      tx.set(ref, { base: fresh, createdAt: Date.now() });
-      return fresh;
-    });
-  }
-  const b = base || {};
-  const vals = Object.values(b) as number[];
-  const floor = vals.length >= BASE_SIZE ? Math.min(...vals) : 0;
-  return { base: b, floor };
-};
-
+// MONTHLY (naya): wallets/{uid}.monthEarn.mYYYYMM — gift milte hi badhta hai, withdraw / convert se
+// NAHI ghat-ta. Naya mahina = naya key = sab 0 se. (Purana baseline wala tareeka withdraw par rank girata tha.)
 const loadTopStars = async () => {
-  const monthKey = getMonthKey();
-  const [{ base, floor }, snap] = await Promise.all([
-    getBaseline(monthKey),
-    getDocs(query(collection(db, 'wallets'), orderBy(FIELD, 'desc'), limit(LIST_SIZE))),
-  ]);
+  const field = monthEarnField();
+  const snap = await getDocs(query(collection(db, 'wallets'), orderBy(field, 'desc'), limit(LIST_SIZE)));
 
   const ranked = snap.docs
     .map((d) => {
       const w: any = d.data();
       return {
         id: d.id,
-        stars: Math.max(0, (w[FIELD] || 0) - (base[d.id] ?? floor)),
+        stars: walletMonthStars(w),
         // asli level (wallet se) -> naam ke aage SVIP / level badge
         level: getLevelProgress(Number(w.totalSpent) || 0, Number(w.level) || 0).level,
       };

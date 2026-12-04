@@ -65,6 +65,8 @@ admin.initializeApp({
 });
 
 const db = admin.firestore();
+// TopKing Star + Agency: har mahine 0 se, withdraw / convert se rank nahi girta
+const monthStars = require("./monthStars");
 const { readLevelStars, spendFields } = require("./levelStars");
 
 
@@ -5085,9 +5087,18 @@ app.post("/wallet/gift", generalLimiter, verifyUser, async (req, res) => {
       const balance = sSnap.exists ? Number(sSnap.data().stars || 0) : 0;
       if (balance < amount) throw new Error("NO_STARS");
       const lvlStars = await readLevelStars(tx, senderRef, sSnap.data());
+      // MONTHLY: receiver ki agency (reads writes se pehle)
+      const mKey = monthStars.monthKey();
+      const recvAgency = receiverData.agencyId || "";
+      const agencySnaps = await monthStars.readAgencies(tx, db, [recvAgency]);
 
       tx.update(senderRef, spendFields(FV, lvlStars, amount));
-      tx.set(receiverRef, { earnings: FV.increment(amount), receivedStars: FV.increment(amount) }, { merge: true });
+      tx.set(receiverRef, {
+        earnings: FV.increment(amount),
+        receivedStars: FV.increment(amount),
+        ...monthStars.walletMonthPart(FV, amount, mKey), // TopKing Star (withdraw / convert se nahi ghat-ta)
+      }, { merge: true });
+      if (recvAgency) monthStars.writeAgencies(tx, FV, agencySnaps, new Map([[recvAgency, amount]]), mKey);
       tx.set(senderRef.collection("giftHistory").doc(), {
         type: "sent", toUserId: receiverUid, toUsername: receiverData.username || uname,
         stars: amount, createdAt: FV.serverTimestamp(),
@@ -7080,6 +7091,8 @@ try {
 require("./adminBroadcast")({ app, db, admin, verifyUser, requireAdminDoc, limiter: generalLimiter });
 // Live gift: stars ka hisaab server transaction me (phone seedha wallet nahi kaat-ta)
 require("./liveGift")(app, { admin, db, verifyUser });
+// Naya mahina: jin agencies ko abhi gift nahi mila unke stars 0 (ek baar, har ghante check)
+monthStars.startMonthSweep(db, admin);
 
 // Unknown route -> JSON 404 (log ke saath)
 app.use((req, res) => {

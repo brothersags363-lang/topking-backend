@@ -46,6 +46,7 @@ import {
   MaterialCommunityIcons,
 } from "@expo/vector-icons";
 import UserTick from "../components/UserTick";
+import { agencyMonthStars } from "../utils/monthStars";
 
 
 // PERF FIX: getLevelTheme koi component state use nahi karta, isliye ise
@@ -421,44 +422,11 @@ const calculateAgencyStars = async (agencyId, agencyData) => {
 
   try {
 
-    const usersQuery = query(
-      collection(db, "users"),
-      where("agencyId", "==", agencyId)
-    );
-
-    const usersSnap = await getDocs(usersQuery);
-
-    // PERF FIX: pehle sequential loop me har user ke wallet ke liye
-    // ek-ek getDoc call ho raha tha (N network round-trips ek ke baad
-    // ek). Promise.all se ab sab wallets parallel me fetch hote hain.
-    const walletSnaps = await Promise.all(
-      usersSnap.docs.map((userDoc) =>
-        getDoc(doc(db, "wallets", userDoc.id))
-      )
-    );
-
-    let totalStars = 0;
-
-    for (const walletSnap of walletSnaps) {
-
-      if (walletSnap.exists()) {
-
-        totalStars +=
-          walletSnap.data().receivedStars || 0;
-
-      }
-
-    }
-
-
-await updateDoc(
-  doc(db, "agencies", agencyId),
-  {
-    totalStars,
-    monthlyStars: totalStars,
-  }
-);
-
+    // MONTHLY (naya): agency ke stars server khud gift ke waqt jodta hai (agencies/{id}.monthlyStars,
+    // starsMonth). Withdraw / convert se KABHI nahi ghat-te, naye mahine 0 se.
+    // (Pehle yahan members ke wallet balance (receivedStars) jode jaate the -> withdraw par rank girti thi.)
+    const agSnap = await getDoc(doc(db, "agencies", agencyId));
+    const totalStars = agencyMonthStars(agSnap.exists() ? agSnap.data() : agencyData);
 
 const now = new Date();
 
@@ -536,7 +504,7 @@ const calculateAgencyRanking = async () => {
 
     agencies.sort((a, b) => {
 
-      return (b.totalStars || 0) - (a.totalStars || 0);
+      return agencyMonthStars(b) - agencyMonthStars(a);
 
     });
 
@@ -912,7 +880,7 @@ Members
 
 <View style={styles.statBox}>
 <Text style={styles.statNumber}>
-⭐ {agency.monthlyStars || 0}
+⭐ {agencyMonthStars(agency) || agency.totalStars || 0}
 </Text>
 
 <Text style={styles.statTitle}>

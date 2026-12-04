@@ -16,6 +16,7 @@
 // =====================================================================
 
 const { readLevelStars, spendFields } = require("./levelStars");
+const { monthKey, walletMonthPart, readAgencies, writeAgencies } = require("./monthStars");
 
 // GIFT FIX: pehle yahan `ring` (Diamond Ring) aur `bike` (Golden Bike) the hi nahi -> server
 // "Invalid gift" (400) bolta tha aur app me gift lagta hi nahi tha. Camera / Sports Car ki price bhi
@@ -123,6 +124,10 @@ module.exports = function registerLiveGift(app, { admin, db, verifyUser }) {
         }
         const sSnap = await tx.get(senderWalletRef);
         const userSnaps = await Promise.all(receiverUserRefs.map((r) => tx.get(r)));
+        // MONTHLY: receivers ki agency (is mahine ke agency stars). Reads yahin (writes se pehle).
+        const mKey = monthKey();
+        const agencyOf = ids.map((id, i) => (userSnaps[i].exists ? (userSnaps[i].data() || {}).agencyId || "" : ""));
+        const agencySnaps = await readAgencies(tx, db, agencyOf);
 
         const balance = sSnap.exists ? Number(sSnap.data().stars || 0) : 0;
         if (balance < total) throw new Error("NO_STARS");
@@ -138,6 +143,8 @@ module.exports = function registerLiveGift(app, { admin, db, verifyUser }) {
             {
               earnings: FieldValue.increment(unit),
               receivedStars: FieldValue.increment(unit),
+              // TopKing Star: is mahine ki kamaai (withdraw / convert se NAHI ghat-ti)
+              ...walletMonthPart(FieldValue, unit, mKey),
               // PK list me "24 ghante me mile stars": ghante ka bucket (UTC "YYYYMMDDHH")
               recvHourly: hourlyBucket(FieldValue, unit),
               updatedAt: FieldValue.serverTimestamp(),
@@ -181,6 +188,11 @@ module.exports = function registerLiveGift(app, { admin, db, verifyUser }) {
           });
           if (Object.keys(upd).length) tx.update(db.collection("users").doc(uid), upd);
         }
+
+        // AGENCY: is mahine ke stars (withdraw / convert se kabhi nahi ghat-te)
+        const agAdds = new Map();
+        agencyOf.forEach((ag) => { if (ag) agAdds.set(ag, (agAdds.get(ag) || 0) + unit); });
+        writeAgencies(tx, FieldValue, agencySnaps, agAdds, mKey);
 
         const after = balance - total;
         tx.set(reqRef, {

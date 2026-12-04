@@ -22,6 +22,7 @@ import {
 import SafeAreaView from '../components/SafeView';
 import { db } from "./firebaseConfig";
 import { callApi } from "../utils/api";
+import { agencyMonthStars } from "../utils/monthStars";
 
 /**
  * Agency Top / Leaderboard
@@ -426,7 +427,8 @@ const SAME_KEYS = [
   "ownerName",
   "ownerUserId",
   "totalMembers",
-  "totalStars",
+  "starsMonth",
+  "monthlyStars",
   "status",
 ];
 const sameAgency = (old, data) => SAME_KEYS.every((k) => old[k] === data[k]);
@@ -455,12 +457,18 @@ export default function AgencyTop({ navigation, router }) {
           const data = d.data();
           if (data.status === "blocked") return;
           const old = prev.get(d.id);
-          const item = old && sameAgency(old, data) ? old : { id: d.id, ...data };
+          // MONTHLY: sirf is mahine ke stars (pichhle mahine ka number nahi; withdraw se nahi ghat-ta)
+          const mStars = agencyMonthStars(data);
+          const item =
+            old && sameAgency(old, data) && old.totalStars === mStars
+              ? old
+              : { id: d.id, ...data, totalStars: mStars };
           next.set(d.id, item);
           rows.push(item);
         });
 
         prevRef.current = next;
+        rows.sort((a, b) => (b.totalStars || 0) - (a.totalStars || 0));
         setAgencies(rows);
         setLoading(false);
       },

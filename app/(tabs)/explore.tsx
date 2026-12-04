@@ -56,6 +56,7 @@ import {
 import UserTick, { isFaceVerified } from '../../components/UserTick';
 import { cleanTag, formatCount } from '../../services/hashtags/hashtagService';
 import Image from '../../components/FastImage'; // disk+memory cache: avatars/thumbnails turant, flicker nahi
+import { monthEarnField, walletMonthStars, agencyMonthStars } from '../../utils/monthStars';
 
 const { width } = Dimensions.get('window');
 const BANNER_W = width - 32;
@@ -406,6 +407,8 @@ const fmtStars = (n: number) => {
 
 // Is mahine ke top 3 (field ke hisaab se) => [{id, stars}]
 const loadMonthTop3 = async (field: string, force = false) => {
+  // TopKing Star (receivedStars): naya MONTHLY counter (withdraw / convert se rank nahi girta)
+  if (field === 'receivedStars') return loadStarMonthTop3();
   const monthKey = getMonthKey();
   const [{ base, floor }, walletRows] = await Promise.all([
     ensureBaseline(monthKey, field),
@@ -442,18 +445,46 @@ const loadMonthTop3 = async (field: string, force = false) => {
   return rows.filter(Boolean) as any[];
 };
 
-// Top 3 agency - AgencyTop.js jaisa hi: agencies, totalStars desc, blocked chhod ke
+// TopKing Star top 3: wallets/{uid}.monthEarn.mYYYYMM (is mahine, kabhi nahi ghat-ta)
+const loadStarMonthTop3 = async () => {
+  const snap = await getDocs(
+    query(collection(db, 'wallets'), orderBy(monthEarnField(), 'desc'), limit(5))
+  );
+  const ranked = snap.docs
+    .map((d) => ({ id: d.id, stars: walletMonthStars(d.data()) }))
+    .filter((x) => x.stars > 0)
+    .slice(0, 3);
+  const rows = await Promise.all(
+    ranked.map(async (r) => {
+      const d: any = await getUserCached(r.id);
+      if (!d) return null;
+      return {
+        id: r.id,
+        stars: r.stars,
+        name: d.username || d.name || 'user',
+        img: d.profileImg || '',
+        verified: !!d.verified,
+        verifiedColor: d.verifiedColor,
+        faceVerified: isFaceVerified(d),
+      };
+    })
+  );
+  return rows.filter(Boolean) as any[];
+};
+
+// Top 3 agency - AgencyTop.js jaisa hi: agencies, is mahine ke stars desc, blocked chhod ke
 const loadTopAgencies = async () => {
   const snap = await getDocs(
-    query(collection(db, 'agencies'), orderBy('totalStars', 'desc'), limit(6))
+    query(collection(db, 'agencies'), orderBy('totalStars', 'desc'), limit(10))
   );
   return snap.docs
     .map((d) => ({ id: d.id, ...(d.data() as any) }))
-    .filter((a: any) => a.status !== 'blocked')
+    .filter((a: any) => a.status !== 'blocked' && agencyMonthStars(a) > 0) // pichhle mahine ka number nahi
+    .sort((a: any, b: any) => agencyMonthStars(b) - agencyMonthStars(a))
     .slice(0, 3)
     .map((a: any) => ({
       id: a.id,
-      stars: a.totalStars || 0,
+      stars: agencyMonthStars(a),
       name: a.agencyName || 'Agency',
       img: a.logo || '',
       verified: false,

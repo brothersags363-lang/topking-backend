@@ -40,6 +40,7 @@ import {
   MaterialCommunityIcons,
 } from "@expo/vector-icons";
 import UserTick from "../components/UserTick";
+import { agencyMonthStars } from "../utils/monthStars";
 
 
 export default function Agency(){
@@ -290,37 +291,10 @@ const calculateAgencyStars = async (agencyId) => {
 
   try {
 
-    const q = query(
-      collection(db, "users"),
-      where("agencyId", "==", agencyId)
-    );
-
-    const snap = await getDocs(q);
-
-    let totalStars = 0;
-
-    for (const userDoc of snap.docs) {
-
-      const walletSnap = await getDoc(
-        doc(db, "wallets", userDoc.id)
-      );
-
-      if (walletSnap.exists()) {
-
-        totalStars +=
-          walletSnap.data().receivedStars || 0;
-
-      }
-
-    }
-
-
-await updateDoc(
-  doc(db, "agencies", agencyId),
-  {
-    totalStars,
-  }
-);
+    // MONTHLY (naya): server gift ke waqt agency ke is mahine ke stars jodta hai.
+    // Withdraw / convert se nahi ghat-te, naye mahine 0 se. (Pehle members ka wallet balance jodte the.)
+    const agSnap = await getDoc(doc(db, "agencies", agencyId));
+    const totalStars = agencyMonthStars(agSnap.exists() ? agSnap.data() : null);
 
     setAgency(prev => ({
       ...prev,
@@ -361,7 +335,7 @@ const calculateAgencyRanking = async (agencyId) => {
     // Stars ke hisab se sort
     agencies.sort((a, b) => {
 
-      return (b.totalStars || 0) - (a.totalStars || 0);
+      return agencyMonthStars(b) - agencyMonthStars(a);
 
     });
 
