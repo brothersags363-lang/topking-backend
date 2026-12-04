@@ -28,6 +28,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
 import { listenRecentRooms } from '../utils/recentRooms';
+import { setLivePreview } from '../utils/livePreview';
 import useSwipeTabs from '../utils/useSwipeTabs';
 import { ensureUsername, hasUsernameCached } from '../utils/usernameGate';
 
@@ -450,7 +451,7 @@ const SeatAvatar = memo(function SeatAvatar({ uid, fallbackImg }) {
   return <DpAvatar uri={img} style={styles.seatImg} iconSize={12} />;
 });
 
-const LiveCard = memo(function LiveCard({ stream, onPress, opening, isTop }) {
+const LiveCard = memo(function LiveCard({ stream, onPress, opening, isTop, firstScreen }) {
   const handlePress = useCallback(() => onPress(stream), [onPress, stream]);
   const focused = useContext(FocusContext);
   // LIVE: host ne DP / naam badla to room doc ka wait nahi, users/{hostId} se turant
@@ -472,7 +473,8 @@ const LiveCard = memo(function LiveCard({ stream, onPress, opening, isTop }) {
           style={styles.cardImage}
           contentFit="cover"
           transition={100}
-          priority="normal"
+          // pehli screen ke 6 card sabse pehle (baaki baad me) -> jo dikh raha hai wo turant
+          priority={firstScreen ? "high" : "normal"}
         />
       ) : (
         // DP / cover dono nahi -> random photo nahi, user (account) icon
@@ -766,6 +768,8 @@ export default function AllLive() {
     if (now - navLockRef.current < OPEN_LOCK_MS) return; // pehle tap se room khul raha hai
     navLockRef.current = now;
     setOpeningId(stream.id);
+    // TURANT ENTRY (TikTok jaisa): card ka naam / DP / cover live screen ko pehle se de do
+    setLivePreview(stream.id, { hostId: stream.hostId, hostName: stream.host, hostImg: stream.hostImg, roomCover: stream.roomCover, title: stream.title });
 
     const go = () => {
       if (stream.type === 'video') {
@@ -815,6 +819,7 @@ export default function AllLive() {
   // LIST FLUSH (throttled + sorted by stars)
   // ------------------------------------
 
+  const prefetchedOnceRef = useRef(false); // list ki pehli baar hi prefetch (har update par nahi)
   const flushNow = useCallback(() => {
     if (flushTimerRef.current) {
       clearTimeout(flushTimerRef.current);
@@ -823,18 +828,25 @@ export default function AllLive() {
     const arr = [];
     streamMapRef.current.forEach((v) => arr.push(v.stream));
     arr.sort(compareStreams);
-    // INSTANT DP: list aate hi pehle 24 card ki cover/DP + seat DP phone me (card bante hi dikhe)
+    // INSTANT DP: pehle sirf PEHLI SCREEN (8 card) ki cover/DP. Pehle 24 card + har card ki 9 seat DP
+    // (200+ photo) ek saath maangte the -> net jam, jo card dikh raha tha uski DP bhi 9-10 sec me aati thi.
+    // Baaki card ki DP scroll par apne aap (card bante hi) aati hai.
     try {
-      const urls = [];
-      arr.slice(0, 24).forEach((st) => {
-        const c = st.roomCover || profileStore.get(st.hostId)?.data?.img || st.hostImg;
-        if (c) urls.push(fixCdn(c));
-        (st.seats || []).forEach((x) => {
-          const u = profileStore.get(x.uid)?.data?.img || x.img;
-          if (u) urls.push(fixCdn(u));
+      if (!prefetchedOnceRef.current) {
+        const urls = [];
+        arr.slice(0, 8).forEach((st, i) => {
+          const c = st.roomCover || profileStore.get(st.hostId)?.data?.img || st.hostImg;
+          if (c) urls.push(fixCdn(c));
+          if (i < 2) (st.seats || []).forEach((x) => {
+            const u = profileStore.get(x.uid)?.data?.img || x.img;
+            if (u) urls.push(fixCdn(u));
+          });
         });
-      });
-      if (urls.length) ExpoImage.prefetch(Array.from(new Set(urls)), 'memory-disk');
+        if (urls.length) {
+          prefetchedOnceRef.current = true;
+          ExpoImage.prefetch(Array.from(new Set(urls)).slice(0, 16), 'memory-disk');
+        }
+      }
     } catch (e) {}
     setLiveStreams((prev) => (sameList(prev, arr) ? prev : arr));
     try { writeScreenCache(LIVE_CACHE_KEY, arr.slice(0, 40)); } catch (e) {}
@@ -1032,6 +1044,7 @@ export default function AllLive() {
         onPress={openLiveRoom}
         opening={item.id === openingId}
         isTop={index === 0 && item.stars > 0}
+        firstScreen={index < 6}
       />
     ),
     [openLiveRoom, openingId]

@@ -40,6 +40,7 @@ try {
 
 import { doc, setDoc, getDoc, collection, getDocs, writeBatch } from '@react-native-firebase/firestore';
 import { ref, putFile, getDownloadURL } from '@react-native-firebase/storage';
+import { uploadCoverToR2 } from '../utils/api';
 
 const { width } = Dimensions.get('window');
 // Video (camera) live start screen ka route. Agar file ka naam alag ho to sirf yahan badlo.
@@ -129,7 +130,13 @@ const [loadingButton, setLoadingButton] = useState(null);
   };
 
   const uploadImageAsync = async (uri, roomId) => {
-    if (!uri || !storage) return null;
+    if (!uri) return null;
+    // SPEED: pehle server (chhoti 720px photo, CDN) — All Live me cover turant. Fail ho to purana tareeka.
+    try {
+      const u = await uploadCoverToR2(uri);
+      if (u) return u;
+    } catch (e) {}
+    if (!storage) return null;
     try {
       // NATIVE: phone ki file seedha upload (uploadBytes native me nahi chalta)
       const fileRef = ref(storage, `roomCovers/${roomId}_banner.jpg`);

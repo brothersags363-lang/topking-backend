@@ -9,6 +9,7 @@ const axios = require("axios");
 const admin = require("firebase-admin");
 const ffmpeg = require("fluent-ffmpeg");
 const ffmpegPath = require("ffmpeg-static");
+const { shrinkImage } = require("./imageShrink");
 const fs = require("fs");
 const fsp = require("fs/promises");  
 const path = require("path");
@@ -3545,6 +3546,7 @@ app.post(
   runDpUpload,
   async (req, res) => {
     const file = req.file;
+    let small = null; // chhoti ki hui copy (tmp file)
     try {
       if (!file) {
         return res.status(400).json({ success: false, error: "Photo not found" });
@@ -3558,15 +3560,25 @@ app.post(
       }
 
       const uid = req.user.uid;
-      const key = `dp/${uid}/${Date.now()}_${crypto.randomUUID()}${kind.ext}`;
+      // ?kind=cover -> live cover (alag folder "covers/", DP ko chhedta nahi, 720px). Warna DP (640px)
+      const isCover = String((req.query && req.query.kind) || "") === "cover";
+      // SPEED: poori photo (1-3 MB) ki jagah chhoti JPG (~40-90 KB) -> All Live / profile me turant dikhe.
+      // Fail ho to asli photo hi upload (upload kabhi nahi rukta)
+      small = await shrinkImage(ffmpegPath, file.path, isCover ? 720 : 640);
+      const upPath = small || file.path;
+      const upSize = small ? (await fsp.stat(small)).size : file.size;
+      const ext = small ? ".jpg" : kind.ext;
+      const key = isCover
+        ? `covers/${uid}/${Date.now()}_${crypto.randomUUID()}${ext}`
+        : `dp/${uid}/${Date.now()}_${crypto.randomUUID()}${ext}`;
 
       await r2.send(
         new PutObjectCommand({
           Bucket: process.env.R2_BUCKET,
           Key: key,
-          Body: fs.createReadStream(file.path),
-          ContentLength: file.size,
-          ContentType: kind.mime,
+          Body: fs.createReadStream(upPath),
+          ContentLength: upSize,
+          ContentType: small ? "image/jpeg" : kind.mime,
           CacheControl: "public, max-age=31536000, immutable",
         })
       );
@@ -3574,10 +3586,12 @@ app.post(
       const base = String(process.env.R2_PUBLIC_URL).replace(/\/+$/, "");
       res.json({ success: true, key, url: `${base}/${key}` });
 
-      // Response de diya; ab peeche se purani DP saaf karo (fail ho to koi dikkat nahi)
-      cleanupOldDp(uid, key).catch((e) =>
-        console.error("DP CLEANUP ERROR:", e.message)
-      );
+      // Response de diya; ab peeche se purani DP saaf karo (fail ho to koi dikkat nahi). Cover par nahi.
+      if (!isCover) {
+        cleanupOldDp(uid, key).catch((e) =>
+          console.error("DP CLEANUP ERROR:", e.message)
+        );
+      }
     } catch (e) {
       console.error("DP UPLOAD ERROR:", e);
       if (!res.headersSent) {
@@ -3585,6 +3599,7 @@ app.post(
       }
     } finally {
       if (file && file.path) fsp.unlink(file.path).catch(() => {});
+      if (small) fsp.unlink(small).catch(() => {});
     }
   }
 );

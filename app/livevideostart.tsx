@@ -50,6 +50,7 @@ import {
 import { getStorage, ref as storageRef, putFile, getDownloadURL } from "@react-native-firebase/storage";
 
 import { db } from "./firebaseConfig";
+import { uploadCoverToR2 } from "../utils/api";
 
 const BAD_WORDS = ["fuck", "bitch", "sex", "porn", "madarchod", "bhosdi", "chutiya", "randi", "gaand", "lund"];
 const cleanText = (t: string) => {
@@ -134,6 +135,13 @@ export default function VideoLiveStart() {
 
   // local file → public https url (so other users can see it)
   const uploadCover = async (uri: string, uid: string) => {
+    // SPEED: pehle server (chhoti 720px photo, CDN) — All Live me cover turant. Fail ho to purana tareeka.
+    try {
+      const u = await uploadCoverToR2(uri);
+      if (u) return u;
+    } catch (e) {
+      console.log("LIVE START: R2 cover failed, Firebase try", e);
+    }
     try {
       // NATIVE: phone ki file seedha upload (uploadBytes native me nahi chalta)
       const r = storageRef(getStorage(), `liveCovers/${uid}_${Date.now()}.jpg`);

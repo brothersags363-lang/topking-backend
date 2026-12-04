@@ -97,7 +97,8 @@ export async function registerDevice() {
 // DP (profile photo) -> server -> Cloudflare R2.
 // Local file (file://...) bhejta hai, https URL wapas milta hai.
 // Fail hone par Error throw karta hai (err.userMessage me user ko dikhane layak text).
-export async function uploadDpToR2(fileUri) {
+// kind: 'dp' (default, 640px, purani DP saaf) | 'cover' (live cover, 720px, alag folder)
+export async function uploadDpToR2(fileUri, kind = 'dp') {
   const { auth } = require("../app/firebaseConfig");
   const user = auth.currentUser;
   if (!user) {
@@ -121,7 +122,7 @@ export async function uploadDpToR2(fileUri) {
   let up;
   try {
     up = await Promise.race([
-      FileSystem.uploadAsync(API_BASE + "/upload-dp", fileUri, {
+      FileSystem.uploadAsync(API_BASE + "/upload-dp" + (kind === "cover" ? "?kind=cover" : ""), fileUri, {
         httpMethod: "POST",
         uploadType: FileSystem.FileSystemUploadType.MULTIPART,
         fieldName: "media",
@@ -166,4 +167,10 @@ export async function uploadDpToR2(fileUri) {
   }
 
   return data.url;
+}
+
+// LIVE COVER: server par chhota (720px, ~60 KB) karke R2/CDN -> All Live me turant dikhe.
+// (Pehle Firebase Storage me poori photo jaati thi -> 1-2 MB, list me der se aati thi)
+export function uploadCoverToR2(fileUri) {
+  return uploadDpToR2(fileUri, "cover");
 }
