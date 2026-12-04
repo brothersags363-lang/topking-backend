@@ -29,7 +29,7 @@ import { withSingleLive, useSingleLiveHost } from '../utils/singleLive';
 import { useLive } from '../context/LiveContext';
 import { createLiveSocket } from '../utils/liveSocket';
 import { reportVoiceAbuse } from '../utils/voiceReport';
-import OfficialLiveTools from '../components/live/OfficialLiveTools';
+import _OfficialLiveTools from '../components/live/OfficialLiveTools';
 import LiveSwipeShell from '../components/live/LiveSwipeShell';
 import { blockIfProfane } from '../utils/guardText';
 import { notifyNewFollower } from '../utils/pushNotify';
@@ -37,6 +37,8 @@ import React, { useEffect, useRef, useState, useCallback, memo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image, Platform, StatusBar, FlatList, Keyboard, Animated, Easing, PermissionsAndroid, ActivityIndicator, Share, AppState, Alert, Switch, TouchableWithoutFeedback } from 'react-native';
 import { runAfterInteractions } from '../utils/afterInteractions';
 import { scopedBackHandler } from '../utils/scopedBack';
+import { peekLivePreview } from "../utils/livePreview";
+import { useMiniHeal, healAud, fixJoinLine, getUserMini, mergeLine, isPlaceholder } from "../utils/userMini";
 import { useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
@@ -66,12 +68,36 @@ import { PkTimerPill } from '../components/videolive/PkWidgets';
 import { styles } from '../components/videolive/styles';
 import { db, auth } from '../components/videolive/vlFirebase';
 import { registerTick } from '../components/videolive/tickScheduler';
-import { BackgroundStage, PkPills, GuestTiles, TopHeader, BottomControls } from '../components/videolive/LiveOverlays';
-import { ExitModal, GiftModal, ViewerListModal, RankModal, ProfileCardModal, ChatMenuModal, ReportModal, SettingsModal, SummaryModal, GuestsMenuModals, FilterModal } from '../components/videolive/LiveModals';
-import { PkSheetModal, PkMatchingModal, PkInviteModal } from '../components/videolive/PkModals';
+import { BackgroundStage as _BackgroundStage, PkPills as _PkPills, GuestTiles as _GuestTiles, TopHeader as _TopHeader, BottomControls as _BottomControls } from '../components/videolive/LiveOverlays';
+import { ExitModal as _ExitModal, GiftModal as _GiftModal, ViewerListModal as _ViewerListModal, RankModal as _RankModal, ProfileCardModal as _ProfileCardModal, ChatMenuModal as _ChatMenuModal, ReportModal as _ReportModal, SettingsModal as _SettingsModal, SummaryModal as _SummaryModal, GuestsMenuModals as _GuestsMenuModals, FilterModal as _FilterModal } from '../components/videolive/LiveModals';
+import { PkSheetModal as _PkSheetModal, PkMatchingModal as _PkMatchingModal, PkInviteModal as _PkInviteModal } from '../components/videolive/PkModals';
 import { peekHostInfo } from '../components/videolive/hostStats';
 // @ts-ignore (JS file)
-import LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
+import _LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
+import stableMemo from "../utils/stableMemo";
+// SMOOTH (TikTok jaisa): har chhote badlav (viewer / like / gift / PK score) par ye sab dobara NA bane,
+// sirf tab jab inka apna data badle. Handlers hamesha latest chalte hain (stableMemo dekho).
+const OfficialLiveTools = stableMemo(_OfficialLiveTools);
+const BackgroundStage = stableMemo(_BackgroundStage);
+const PkPills = stableMemo(_PkPills);
+const GuestTiles = stableMemo(_GuestTiles);
+const TopHeader = stableMemo(_TopHeader);
+const BottomControls = stableMemo(_BottomControls);
+const ExitModal = stableMemo(_ExitModal);
+const GiftModal = stableMemo(_GiftModal);
+const ViewerListModal = stableMemo(_ViewerListModal);
+const RankModal = stableMemo(_RankModal);
+const ProfileCardModal = stableMemo(_ProfileCardModal);
+const ChatMenuModal = stableMemo(_ChatMenuModal);
+const ReportModal = stableMemo(_ReportModal);
+const SettingsModal = stableMemo(_SettingsModal);
+const SummaryModal = stableMemo(_SummaryModal);
+const GuestsMenuModals = stableMemo(_GuestsMenuModals);
+const FilterModal = stableMemo(_FilterModal);
+const PkSheetModal = stableMemo(_PkSheetModal);
+const PkMatchingModal = stableMemo(_PkMatchingModal);
+const PkInviteModal = stableMemo(_PkInviteModal);
+const LiveSharePopup = stableMemo(_LiveSharePopup);
 
 function VideoLive() {
   const insets = useSafeAreaInsets();
@@ -82,6 +108,8 @@ function VideoLive() {
 
   // roomId always comes from the list / from livevideostart.tsx.
   const roomId = params?.id ? String(params.id) : null;
+  // TURANT ENTRY: list / For You se aaye to host ka naam, DP, cover pehle se (room doc ka intezar nahi)
+  const preview = React.useMemo(() => peekLivePreview(roomId), [roomId]);
   const isHost = String(params?.role || "viewer") === "host";
   useSingleLiveHost(isHost); // EK ID = EK LIVE
   const { handOffLive } = useLive();
@@ -135,8 +163,34 @@ function VideoLive() {
   const [rawChatMessages, setChatMessages] = useState<any[]>([]);
   const [rawAudienceMap, setAudienceMap] = useState<any>({});
   // BLOCK: blocked (dono taraf) users ke msgs / viewers hide
-  const chatMessages = React.useMemo(() => rawChatMessages.filter((m: any) => !(m && m.senderId && blockedIds.has(m.senderId))), [rawChatMessages, blockedIds]);
-  const audienceMap = React.useMemo(() => { const o: any = {}; for (const k in rawAudienceMap) { if (!blockedIds.has(k)) o[k] = rawAudienceMap[k]; } return o; }, [rawAudienceMap, blockedIds]);
+  // DP/NAAM FIX (receiver side): kisi ki entry / viewer row me "User" + default (kaali) DP aaye
+  // (uske phone par net slow tha, profile load hone se pehle entry likh gayi) -> yahan se uska asli
+  // naam / DP users doc se laake dikhao. Sirf placeholder wale (baaki ko koi extra read nahi).
+  const healItems = React.useMemo(() => {
+    const out: any[] = [];
+    for (const k in rawAudienceMap) {
+      const a = rawAudienceMap[k];
+      if (a) out.push({ uid: a.uid || k, name: a.username || a.name, img: a.img });
+    }
+    for (const m of rawChatMessages) {
+      if (m && m.senderId) out.push({ uid: m.senderId, name: m.senderName || m.username, img: m.userImg === undefined ? "-" : m.userImg });
+    }
+    return out;
+  }, [rawAudienceMap, rawChatMessages]);
+  const miniTick = useMiniHeal(healItems, STABLE_AVATAR);
+  const chatMessages = React.useMemo(
+    () => rawChatMessages
+      .filter((m: any) => !(m && m.senderId && blockedIds.has(m.senderId)))
+      .map((m: any) => fixJoinLine(m, STABLE_AVATAR)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rawChatMessages, blockedIds, miniTick]
+  );
+  const audienceMap = React.useMemo(() => {
+    const o: any = {};
+    for (const k in rawAudienceMap) { if (!blockedIds.has(k)) o[k] = healAud(rawAudienceMap[k], STABLE_AVATAR); }
+    return o;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawAudienceMap, blockedIds, miniTick]);
   
   // BLOCK: host se block-relation ho to room me rehne hi mat do
   useEffect(() => {
@@ -361,8 +415,8 @@ function VideoLive() {
   const [guestFollowed, setGuestFollowed] = useState<Set<string>>(new Set());
   const guestPublishingRef = useRef(false);
   const remoteUsersRef = useRef<number[]>([]);
-  const hostName = roomData?.hostName || "Host";
-  const hostImg = roomData?.hostImg || STABLE_AVATAR;
+  const hostName = roomData?.hostName || preview?.hostName || "Host";
+  const hostImg = roomData?.hostImg || preview?.hostImg || STABLE_AVATAR;
   const hostId = roomData?.hostId || (isHost ? currentUid : null);
   const hostStars = Number(roomData?.seatStars?.[hostId] || 0);
   const hostMicMuted = !!roomData?.hostMicMuted;
@@ -548,12 +602,25 @@ function VideoLive() {
         if (cached.level) setMyLevel(cached.level);
         setProfileReady(true);
       }
+      // SLOW NET FIX: profile padhna fail ho to 4 baar dobara (0.8s, 1.6s, 2.4s, 3.2s).
+      // Pehle fail par bhi "ready" ho jaata tha -> entry "User" + kaali DP ke saath likh jaati thi.
+      let snap: any = null;
+      let walletSnap: any = null;
+      for (let attempt = 0; attempt < 5 && alive; attempt++) {
+        try {
+          [snap, walletSnap] = await Promise.all([
+            getDoc(doc(db, "users", currentUid)),
+            getDoc(doc(db, "wallets", currentUid)),
+          ]);
+          break;
+        } catch (e) {
+          __DEV__ && console.log("MY PROFILE LOAD retry", attempt, e);
+          if (attempt < 4) await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+        }
+      }
+      if (!alive) return;
       try {
-        const [snap, walletSnap] = await Promise.all([
-          getDoc(doc(db, "users", currentUid)),
-          getDoc(doc(db, "wallets", currentUid)),
-        ]);
-        if (!alive) return;
+        if (!snap) throw new Error("profile load failed");
         const data: any = snap.exists() ? snap.data() : {};
         const id = cleanIdentity(data, auth?.currentUser, STABLE_AVATAR);
         const lvl = walletSnap.exists() ? walletSnap.data()?.level || 1 : 1;
@@ -571,6 +638,13 @@ function VideoLive() {
         });
       } catch (e) {
         __DEV__ && console.log("MY PROFILE LOAD ERROR:", e);
+        // net bilkul nahi chala: login wala naam / photo (agar hai) — "User" se behtar
+        const a = cleanIdentity({}, auth?.currentUser, "");
+        if (alive && !cached && a.username !== "User") {
+          setCurrentName(a.username);
+          setCurrentRealName(a.name);
+          if (a.img) setCurrentAvatar(a.img);
+        }
       }
       if (alive) setProfileReady(true);
     })();
@@ -578,6 +652,20 @@ function VideoLive() {
       alive = false;
     };
   }, [currentUid]);
+
+  // DP/NAAM FIX: entry "User" / default DP ke saath likh gayi thi aur baad me asli profile aayi ->
+  // meri audience doc turant sahi kar do (sabko viewer list / chat me asli naam-DP dikhe).
+  useEffect(() => {
+    const p = presencePayloadRef.current;
+    if (!p || isHost || !db || !roomId || !currentUid || movedAwayRef.current) return;
+    const img = currentAvatar || STABLE_AVATAR;
+    if (p.name === currentRealName && p.username === currentName && p.img === img) return;
+    if (currentName === "User" && img === STABLE_AVATAR) return; // abhi bhi placeholder
+    const next = { ...p, name: currentRealName, username: currentName, img };
+    presencePayloadRef.current = next;
+    setDoc(doc(db, "rooms", roomId, "audience", currentUid), next, { merge: true }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentName, currentRealName, currentAvatar]);
 
   // ---------- listen to the room doc (rooms/{roomId}) ----------
   useEffect(() => {
@@ -861,6 +949,17 @@ function VideoLive() {
 
   const showJoinBanner = (data: any) => {
     if (data?.senderId && blockedRef.current.has(data.senderId)) return;
+    // DP/NAAM FIX: entry me "User" / default DP aaye to pehle asli naam/DP lao (cache me ho to turant)
+    if (data?.senderId && isPlaceholder(data.senderName || data.username, data.userImg, STABLE_AVATAR)) {
+      const fixed = fixJoinLine(data, STABLE_AVATAR);
+      if (fixed === data) {
+        getUserMini(data.senderId).then((m) => {
+          setJoinBanner({ ...cleanVerified(mergeLine(data, m, STABLE_AVATAR)), _k: Date.now() + Math.random() });
+        });
+        return;
+      }
+      data = fixed;
+    }
     // _k: har naye join par JoinEntry animation restart (LiveRoom jaisa)
     setJoinBanner({ ...cleanVerified(data), _k: Date.now() + Math.random() });
   };
@@ -2252,7 +2351,7 @@ function VideoLive() {
           // Host sees his own camera right now — no need to wait for the token.
           if (mounted) setLocalReady(true);
         } else {
-          await engine.setClientRole(ClientRoleType.ClientRoleAudience);
+          await engine.setClientRole(ClientRoleType.ClientRoleAudience, { audienceLatencyLevel: 1 });
           if (!mounted) return;
         }
 
@@ -2460,6 +2559,26 @@ function VideoLive() {
       updateDoc(doc(db, "rooms", roomId), { hostVideoOff: false }).catch(() => {});
     }
   };
+
+  // AGORA MINUTES BACHAO (viewer): app background me ho to video dekh hi nahi raha ->
+  // remote VIDEO band (Agora video minute ~3x mehnga, ab sirf awaaz ka minute). Wapas aate hi turant video.
+  // Host / guest (khud camera chala rahe) par kuch nahi.
+  useEffect(() => {
+    if (isHost) return;
+    let off = false;
+    const sub = AppState.addEventListener("change", (st) => {
+      const eng = agoraEngineRef.current;
+      if (!eng || amGuestRef.current) return;
+      try {
+        if (st === "background" && !off) { off = true; eng.muteAllRemoteVideoStreams(true); }
+        else if (st === "active" && off) { off = false; eng.muteAllRemoteVideoStreams(false); }
+      } catch (_) {}
+    });
+    return () => {
+      sub.remove();
+      if (off) { try { agoraEngineRef.current?.muteAllRemoteVideoStreams(false); } catch (_) {} }
+    };
+  }, [isHost]);
 
   useEffect(() => {
     if (!isHost || !roomId || !db) return;
@@ -2906,7 +3025,7 @@ function VideoLive() {
       });
     } catch (_) {}
     try {
-      engine.setClientRole(ClientRoleType.ClientRoleAudience);
+      engine.setClientRole(ClientRoleType.ClientRoleAudience, { audienceLatencyLevel: 1 });
     } catch (_) {}
   };
 
@@ -4369,6 +4488,36 @@ function VideoLive() {
     if (showLocalVideo) return <RtcSurfaceView style={StyleSheet.absoluteFill} canvas={{ uid: 0 }} />;
     if (showRemoteVideo)
       return <RtcSurfaceView style={StyleSheet.absoluteFill} canvas={{ uid: hostRemoteUid as number }} />;
+    // VIEWER (TikTok jaisa): video aane tak kaali screen + bada spinner NAHI ->
+    // host ka cover / DP dhundhla (blur) poori screen par + beech me DP + chhota "Connecting".
+    const waitCover = !isHost ? roomData?.roomCover || preview?.cover || roomData?.hostImg || preview?.hostImg || "" : "";
+    if (waitCover && !agoraFailed) {
+      return (
+        <View style={[StyleSheet.absoluteFill, styles.loadingBg]}>
+          <ExpoImage
+            source={{ uri: waitCover }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            blurRadius={18}
+            cachePolicy="memory-disk"
+            transition={0}
+          />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.35)" }]} />
+          <ExpoImage
+            source={{ uri: hostImg }}
+            style={{ width: 84, height: 84, borderRadius: 42, borderWidth: 2, borderColor: "rgba(255,255,255,0.85)" }}
+            cachePolicy="memory-disk"
+            transition={0}
+          />
+          <View style={{ flexDirection: "row", alignItems: "center", marginTop: 14 }}>
+            <ActivityIndicator size="small" color="#fff" />
+            <Text style={[styles.loadingText, { marginTop: 0, marginLeft: 8 }]}>
+              {agoraStatus === "Live" ? "Waiting for host's camera..." : "Connecting..."}
+            </Text>
+          </View>
+        </View>
+      );
+    }
     return (
       <View style={[StyleSheet.absoluteFill, styles.loadingBg]}>
         {isHost || agoraStatus !== "Live" ? (

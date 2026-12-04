@@ -7,12 +7,12 @@ import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import { withDeferredMount } from '../components/DeferredScreen';
 import TCoin from '../components/TCoin';
 import TKCoin from '../components/TKCoin';
-import LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
+import _LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
 import { withSingleLive, useSingleLiveHost } from '../utils/singleLive';
 import LevelBadge from '../components/LevelBadge';
 import { LevelPrefix } from '../components/live/UserLabel';
 import { reportVoiceAbuse } from "../utils/voiceReport";
-import OfficialLiveTools from "../components/live/OfficialLiveTools";
+import _OfficialLiveTools from "../components/live/OfficialLiveTools";
 import LiveSwipeShell from '../components/live/LiveSwipeShell';
 import { blockIfProfane } from "../utils/guardText";
   import React, { useEffect, useState, useRef, useCallback, useMemo, memo, forwardRef, useImperativeHandle } from 'react';
@@ -103,6 +103,7 @@ import { gifts } from "../assets/giftsData";
 import GiftSheet from "../components/live/GiftSheet";
 import { isGifReaction, gifSource } from '../assets/emojiGifs';
 import { Image as ExpoImage } from 'expo-image';
+import { peekLivePreview } from '../utils/livePreview';
 import FastImage from '../components/FastImage';
 import LevelFrame from '../components/LevelFrame';
 import { getAdminFrameKey } from '../components/adminFrames';
@@ -110,11 +111,11 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { LinearGradient } from 'expo-linear-gradient';
 import JoinEntry, { JoinSlot } from '../components/live/JoinEntry';
 import { useJoinDelay } from '../components/live/useJoinDelay';
-import { ViewersSheet, GiftersSheet, RoomMenuSheet, EmojiStrip } from '../components/live/RoomSheets';
+import { ViewersSheet as _ViewersSheet, GiftersSheet as _GiftersSheet, RoomMenuSheet as _RoomMenuSheet, EmojiStrip } from '../components/live/RoomSheets';
 import { T } from '../components/live/liveTheme';
-import { useRoomMusic, MusicFab, MusicSheet } from '../components/live/RoomMusic';
-import TeenPattiGame from '../components/live/TeenPattiGame';
-import GreedyGame from '../components/live/GreedyGame';
+import { useRoomMusic, MusicFab, MusicSheet as _MusicSheet } from '../components/live/RoomMusic';
+import _TeenPattiGame from '../components/live/TeenPattiGame';
+import _GreedyGame from '../components/live/GreedyGame';
 
 
 import { useSafeAreaInsets, SafeAreaProvider } from 'react-native-safe-area-context';
@@ -132,7 +133,7 @@ import ProfileSheet, { SheetChip } from '../components/live/ProfileSheet';
 // ===== split modules (components/liveroom/) =====
 import { ChatTextInput, chatKeyExtractor, chatUserPressRef, renderChatItem } from '../components/liveroom/ChatParts';
 import { GiftLayer } from '../components/liveroom/GiftLayer';
-import { HostPanelSheet } from '../components/liveroom/HostPanel';
+import { HostPanelSheet as _HostPanelSheet } from '../components/liveroom/HostPanel';
 import { ProfileAvatar } from '../components/liveroom/ProfileParts';
 import { GiftButtonLottie, LiveTimer, TimeBackground } from '../components/liveroom/RoomWidgets';
 import { SpeakingSeat, speakingStore } from '../components/liveroom/SeatParts';
@@ -140,6 +141,21 @@ import { GuardedFrame, SafeModal } from '../components/liveroom/SharedUI';
 import { BOTTOM_BAR_H, EMPTY_SEAT, FRAME_HOST38, JOIN_ANIM_VARIANT, SEAT_CELL_W, SEAT_CELL_W4, SEAT_KEYS, SEAT_OPTIONS, STABLE_AVATAR, WELCOME_TEXT, height, log, width } from '../components/liveroom/constants';
 import { cleanVerified, fmtCount, getLevelTheme, isVerified, normTickColor, runWhenIdle, uidToNum } from '../components/liveroom/helpers';
 import { styles } from '../components/liveroom/styles';
+import stableMemo from '../utils/stableMemo';
+import { useMiniHeal, healAud, fixJoinLine, getUserMini, mergeLine, isPlaceholder } from '../utils/userMini';
+// Sunne wale (audience) ka buffer: LowLatency (1) -> awaaz ruk-ruk ke nahi aati
+const AUDIENCE_SMOOTH = { audienceLatencyLevel: 1 };
+// SMOOTH: room ke har chhote badlav (seat / gift / chat) par ye sheets dobara NA banein,
+// sirf jab inka apna data badle. Handlers hamesha latest (utils/stableMemo).
+const ViewersSheet = stableMemo(_ViewersSheet);
+const GiftersSheet = stableMemo(_GiftersSheet);
+const RoomMenuSheet = stableMemo(_RoomMenuSheet);
+const MusicSheet = stableMemo(_MusicSheet);
+const HostPanelSheet = stableMemo(_HostPanelSheet);
+const TeenPattiGame = stableMemo(_TeenPattiGame);
+const GreedyGame = stableMemo(_GreedyGame);
+const OfficialLiveTools = stableMemo(_OfficialLiveTools);
+const LiveSharePopup = stableMemo(_LiveSharePopup);
 
 // import LottieView from "lottie-react-native";
 // Phone ki system font-size setting se layout na bigde
@@ -177,6 +193,8 @@ const from = params?.from;
   const resumeAudio = params?.resumeAudio;
   const router = useRouter();
   const roomId = params?.id ? String(params.id) : null;
+  // TURANT ENTRY: list se aaye to host DP / cover pehle se ("Entering..." kaali screen nahi)
+  const livePreview = useMemo(() => peekLivePreview(roomId), [roomId]);
 
   const [roomData, setRoomData] = useState(null);
   const [currentUserRole, setCurrentUserRole] = useState('listener');
@@ -317,6 +335,18 @@ const oldMsgIdsRef = useRef(new Set());
 
 const showJoinBanner = (data) => {
   if (data?.senderId && blockedRef.current.has(data.senderId)) return;
+  // DP/NAAM FIX: entry me "User" / default DP aaye to pehle asli naam/DP lao (cache me ho to turant)
+  if (data?.senderId && isPlaceholder(data.senderName || data.username, data.userImg, STABLE_AVATAR)) {
+    const fixed = fixJoinLine(data, STABLE_AVATAR);
+    if (fixed === data) {
+      getUserMini(data.senderId).then((m) => {
+        if (blockedRef.current.has(data.senderId)) return;
+        setJoinBanner({ ...cleanVerified(mergeLine(data, m, STABLE_AVATAR)), _k: Date.now() + Math.random() });
+      });
+      return;
+    }
+    data = fixed;
+  }
   // _k: har naye join par animation restart ho (JoinEntry isi key se reset hota hai)
   setJoinBanner({ ...cleanVerified(data), _k: Date.now() + Math.random() });
 };
@@ -481,6 +511,7 @@ const [myAgoraUid, setMyAgoraUid] = useState(null);
 const voiceDiagnosticRef = useRef({ agora: "Starting...", mic: false, remote: false, remoteCount: 0 });
 
 const currentUid = auth?.currentUser?.uid;
+const [sockViewers, setSockViewers] = useState(null); // server se online ginti (party room)
 // (yahan upar isliye: neeche ke useCallback deps me ye pehle use hote hain, baad me declare karne par undefined milta tha)
 const [currentName, setCurrentName] = useState("User");
 const [currentAvatar, setCurrentAvatar] = useState(STABLE_AVATAR);
@@ -494,14 +525,34 @@ const { blocked: blockedIds, ref: blockedRef } = useBlockedIds();
 const [rawChatMessages, setChatMessages] = useState([]);
 const [rawAudienceMap, setAudienceMap] = useState({});
 // BLOCK: blocked (dono taraf) users ke msgs / viewers hide
-const audienceMap = React.useMemo(() => { const o = {}; for (const k in rawAudienceMap) { if (!blockedIds.has(k)) o[k] = rawAudienceMap[k]; } return o; }, [rawAudienceMap, blockedIds]);
+// DP/NAAM FIX (receiver side): kisi ki audience doc / chat me "User" + default (kaali) DP ho
+// (uske phone par net slow tha) -> users doc se asli naam/DP laake dikhao. Sirf placeholder walon ka.
+const healItems = React.useMemo(() => {
+  const out = [];
+  for (const k in rawAudienceMap) {
+    const a = rawAudienceMap[k];
+    if (a) out.push({ uid: a.uid || k, name: a.username || a.name, img: a.img });
+  }
+  for (const m of rawChatMessages) {
+    if (m && m.senderId) out.push({ uid: m.senderId, name: m.senderName || m.username, img: m.userImg === undefined ? '-' : m.userImg });
+  }
+  return out;
+}, [rawAudienceMap, rawChatMessages]);
+const miniTick = useMiniHeal(healItems, STABLE_AVATAR);
+const audienceMap = React.useMemo(() => {
+  const o = {};
+  for (const k in rawAudienceMap) { if (!blockedIds.has(k)) o[k] = healAud(rawAudienceMap[k], STABLE_AVATAR); }
+  return o;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [rawAudienceMap, blockedIds, miniTick]);
 // LIVE PROFILE: kisi ne naam/photo badli to purane chat messages me bhi turant nayi dikhe
 // (audience doc hi source of truth). Jo message badla nahi uska object same rehta hai -> row re-render nahi.
 const chatMessages = React.useMemo(() => {
   const out = [];
-  for (const m of rawChatMessages) {
+  for (let m of rawChatMessages) {
     if (!m) continue;
     if (m.senderId && blockedIds.has(m.senderId)) continue;
+    m = fixJoinLine(m, STABLE_AVATAR); // nikal chuke user ki line bhi asli naam/DP
     const a = m.senderId ? audienceMap[m.senderId] : null;
     // DP/NAAM FIX: placeholder ("User" / default photo) se asli naam/photo overwrite nahi
     const aImg = a && a.img && a.img !== STABLE_AVATAR ? a.img : null;
@@ -519,7 +570,7 @@ const chatMessages = React.useMemo(() => {
     }
   }
   return out;
-}, [rawChatMessages, blockedIds, audienceMap]);
+}, [rawChatMessages, blockedIds, audienceMap, miniTick]);
 
 const audiencePayloadRef = useRef(null);   // meri audience doc (heartbeat ke liye)
 const audSeenRef = useRef({});             // uid -> { v: lastSeen, at: LOCAL time jab value badli }
@@ -1799,6 +1850,7 @@ useEffect(() => {
     const u = audienceMap[uid];
     if (u && u.uid && u.uid !== roomData?.hostId && u.uid !== currentUid) n++;
   }
+  if (sockViewers !== null) n = sockViewers; // All Live me bhi asli online ginti
   viewerCountLatestRef.current = n;
   if (n === lastWrittenViewerCountRef.current) return;
   if (viewerCountTimerRef.current) return;   // write pehle se line me hai; wo latest count likhega
@@ -1813,7 +1865,7 @@ useEffect(() => {
     viewerCountWriteAtRef.current = Date.now();
     updateDoc(doc(db, "rooms", roomId), { viewerCount: v }).catch(() => {});
   }, delay);
-}, [audienceMap, roomData?.hostId, roomId, currentUserRole, currentUid]);
+}, [audienceMap, roomData?.hostId, roomId, currentUserRole, currentUid, sockViewers]);
 useEffect(() => () => {
   if (viewerCountTimerRef.current) { clearTimeout(viewerCountTimerRef.current); viewerCountTimerRef.current = null; }
 }, []);
@@ -2670,7 +2722,13 @@ useEffect(() => {
   const rt = createLiveSocket({
     roomId,
     fxOnly: true,
-    onStatus: (up) => { if (up) setTimeout(() => flushJoinFx(), 0); },
+    isHost: roomId === currentUid, // party room id = host uid; host ginti me nahi
+    onStatus: (up) => {
+      if (up) setTimeout(() => flushJoinFx(), 0);
+      else setSockViewers(null); // socket gaya -> purani (Firestore) ginti
+    },
+    // YOUTUBE JAISI GINTI: server par abhi ONLINE log (1000 = 1000). Nikla hua turant ghat-ta.
+    onViewers: (n) => setSockViewers((p) => (p === n ? p : n)),
     onFx: (m) => fxHandlerRef.current?.(m),
   });
   fxSockRef.current = rt;
@@ -2829,7 +2887,7 @@ const minimizeToBox = () => {
   setControlModalVisible(false);
   agoraEngineRef.current = null;          // screen band hone par engine release NA ho (box chalayega)
   try { engine.muteLocalAudioStream(true); } catch (_) {}
-  try { engine.setClientRole(ClientRoleType.ClientRoleAudience); } catch (_) {}
+  try { engine.setClientRole(ClientRoleType.ClientRoleAudience, AUDIENCE_SMOOTH); } catch (_) {}
   try { engine.muteAllRemoteAudioStreams(false); } catch (_) {}
   try { engine.setEnableSpeakerphone(true); } catch (_) {}
   const rd = roomDataRef.current || {};
@@ -3222,7 +3280,7 @@ const stopSpeaking = (e) => {
       autoSubscribeAudio: true,
     });
   } catch (_) {}
-  try { e.setClientRole(ClientRoleType.ClientRoleAudience); } catch (_) {}
+  try { e.setClientRole(ClientRoleType.ClientRoleAudience, AUDIENCE_SMOOTH); } catch (_) {}
   try { e.muteAllRemoteAudioStreams(false); } catch (_) {}
   try { e.setEnableSpeakerphone(true); } catch (_) {}
   voiceDiagnosticRef.current = { ...voiceDiagnosticRef.current, mic: false };
@@ -3420,7 +3478,7 @@ const initAgora = async (userRole) => {
 
       await engine.enableAudio();
       await engine.setEnableSpeakerphone(true);
-      await engine.setClientRole(role);
+      await engine.setClientRole(role, role === ClientRoleType.ClientRoleAudience ? AUDIENCE_SMOOTH : undefined);
       engine.enableAudioVolumeIndication(500, 3, false);
 
       if (role === ClientRoleType.ClientRoleBroadcaster) {
@@ -3436,7 +3494,9 @@ const initAgora = async (userRole) => {
       await engine.joinChannel(token, roomId, backendUid, {
         channelProfile: ChannelProfileType.ChannelProfileLiveBroadcasting,
         clientRoleType: role,
-        audienceLatencyLevel: AudienceLatencyLevelType?.AudienceLatencyLevelUltraLowLatency,
+        // AWAAZ RUK-RUK FIX: UltraLow me buffer ~0 tha -> net zara hila to awaaz kat-ti thi.
+        // LowLatency = chhota buffer (~1 sec), awaaz lagataar smooth (TikTok live jaisa).
+        audienceLatencyLevel: AudienceLatencyLevelType?.AudienceLatencyLevelLowLatency ?? 1,
         autoSubscribeAudio: true,
         publishMicrophoneTrack: role === ClientRoleType.ClientRoleBroadcaster,
       });
@@ -3956,9 +4016,7 @@ const leaveOwnSeat = async () => {
 
     if (agoraEngineRef.current) {
 
-      await agoraEngineRef.current.setClientRole(
-        ClientRoleType.ClientRoleAudience
-      );
+      await agoraEngineRef.current.setClientRole(ClientRoleType.ClientRoleAudience, AUDIENCE_SMOOTH);
 
       await agoraEngineRef.current.enableLocalAudio(false);
 
@@ -4388,7 +4446,8 @@ const audienceArray = useMemo(() => sortViewers(Object.values(audienceMap).filte
   (user) => user && user.uid && user.uid !== roomData?.hostId
 ), roomData?.topGifters), [audienceMap, roomData?.hostId, roomData?.topGifters]);
 const topUsers = useMemo(() => audienceArray.slice(0, 3), [audienceArray]);
-const totalViewers = audienceArray.length;
+// socket ki asli online ginti (1000 log = 1000). Socket na ho to purani (audience docs) ginti
+const totalViewers = sockViewers !== null ? sockViewers : audienceArray.length;
 // GIFT POPUP: sirf wahi users jo seat pe baithe hain (khud ko chhod kar, duplicate nahi)
 const giftUsers = useMemo(() => {
   const out = [];
@@ -4412,6 +4471,29 @@ const requestsArray = useMemo(() => (
 
   if (loading) return (
     <View style={styles.loader}>
+      {/* TikTok jaisa: room ka cover dhundhla + host DP, turant (data aate hi asli room) */}
+      {(livePreview?.cover || livePreview?.hostImg) ? (
+        <>
+          <ExpoImage
+            source={{ uri: livePreview.cover || livePreview.hostImg }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            blurRadius={18}
+            cachePolicy="memory-disk"
+            transition={0}
+          />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.4)' }]} />
+          <ExpoImage
+            source={{ uri: livePreview.hostImg || livePreview.cover }}
+            style={{ width: 84, height: 84, borderRadius: 42, borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)', marginBottom: 14 }}
+            cachePolicy="memory-disk"
+            transition={0}
+          />
+          {!!livePreview.hostName && (
+            <Text style={{ color: '#fff', fontWeight: '800', fontSize: 15, marginBottom: 6 }} numberOfLines={1}>{livePreview.hostName}</Text>
+          )}
+        </>
+      ) : null}
       <Text style={{color:'#fff'}}>Entering Live Room...</Text>
       {showLoadBack && (
         <TouchableOpacity

@@ -244,6 +244,7 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
       const ret = engine.joinChannel(res.token || '', roomId, numericUid, {
         channelProfile: ChannelProfileType.ChannelProfileLiveBroadcasting,
         clientRoleType: ClientRoleType.ClientRoleAudience,
+        audienceLatencyLevel: 1, // AWAAZ RUK-RUK FIX: ultra-low (default) ki jagah low -> chhota buffer, smooth
         publishCameraTrack: false,
         publishMicrophoneTrack: false,
         autoSubscribeAudio: true,
@@ -343,7 +344,7 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
         try { engine.enableDualStreamMode(true); } catch (_) {}
         try { engine.setVideoEncoderConfiguration(SEAT_VIDEO_PROFILE); } catch (_) {}
         try { engine.enableAudioVolumeIndication(400, 3, true); } catch (_) {}
-        await engine.setClientRole(ClientRoleType.ClientRoleAudience);
+        await engine.setClientRole(ClientRoleType.ClientRoleAudience, { audienceLatencyLevel: 1 });
         if (!mounted) return;
         await getTokenAndJoin();
         if (mounted) setReady(true);
@@ -422,7 +423,7 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
               publishMicrophoneTrack: false,
             });
           } catch (_) {}
-          try { engine.setClientRole(ClientRoleType.ClientRoleAudience); } catch (_) {}
+          try { engine.setClientRole(ClientRoleType.ClientRoleAudience, { audienceLatencyLevel: 1 }); } catch (_) {}
         }
       } catch (e) {
         __DEV__ && console.log('PUBLISH ERROR:', e?.message || e);
@@ -470,7 +471,7 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
     try { engine.muteLocalAudioStream(true); } catch (_) {}
     try { engine.muteLocalVideoStream(true); } catch (_) {}
     try { engine.stopPreview(); } catch (_) {}
-    try { engine.setClientRole(ClientRoleType.ClientRoleAudience); } catch (_) {}
+    try { engine.setClientRole(ClientRoleType.ClientRoleAudience, { audienceLatencyLevel: 1 }); } catch (_) {}
     try { engine.muteAllRemoteAudioStreams(false); } catch (_) {}
     return engine;
   };
@@ -827,6 +828,24 @@ function MultiGuestRoom() {
   );
   const mySeat = mySeatKey ? seats[mySeatKey] : null;
   mySeatRef.current = mySeat;
+  // AGORA MINUTES BACHAO: seat par nahi (sirf dekh raha) aur app background -> remote VIDEO band
+  // (video minute ~3x mehnga), awaaz chalti rahe. Wapas aate hi video turant.
+  useEffect(() => {
+    if (isHost) return undefined;
+    let off = false;
+    const sub = AppState.addEventListener('change', (st) => {
+      const eng = engineRef.current;
+      if (!eng || mySeatRef.current) return;
+      try {
+        if (st === 'background' && !off) { off = true; eng.muteAllRemoteVideoStreams(true); }
+        else if (st === 'active' && off) { off = false; eng.muteAllRemoteVideoStreams(false); }
+      } catch (_) {}
+    });
+    return () => {
+      sub.remove();
+      if (off) { try { engineRef.current?.muteAllRemoteVideoStreams(false); } catch (_) {} }
+    };
+  }, [isHost]);
   const myMicOn = !!mySeat && !mySeat.isMuted && !mySeat.hostMuted;
   const myCamOn = !!mySeat && !mySeat.isCamOff;
 

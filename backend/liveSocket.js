@@ -302,9 +302,42 @@ function register({ server, admin, db }) {
     });
   }
 
+  // PARTY ROOM (fx-only) ki ONLINE ginti: roomId -> Map(uid -> Set(socketId)). Host nahi gina jaata.
+  // YouTube jaisa: 1000 log = 1000 (pehle Firestore audience docs (max 200, nikle hue bhi) gine jaate the)
+  const fxRooms = new Map();
+  const fxHostOf = new Map(); // roomId -> host uid (host ne fx join me host:true bheja)
+  const fxDirty = new Set();
+  const fxSent = new Map();
+  const fxAdd = (roomId, u, sid, isHost) => {
+    if (isHost) { fxHostOf.set(roomId, u); fxDirty.add(roomId); return; }
+    let m = fxRooms.get(roomId);
+    if (!m) { m = new Map(); fxRooms.set(roomId, m); }
+    let set = m.get(u);
+    if (!set) { set = new Set(); m.set(u, set); }
+    set.add(sid);
+    fxDirty.add(roomId);
+  };
+  const fxRemove = (roomId, u, sid) => {
+    const m = fxRooms.get(roomId);
+    if (!m) return;
+    const set = m.get(u);
+    if (!set) return;
+    set.delete(sid);
+    if (!set.size) m.delete(u);
+    if (!m.size) fxRooms.delete(roomId);
+    fxDirty.add(roomId);
+  };
+  const fxCount = (roomId) => {
+    const m = fxRooms.get(roomId);
+    if (!m) return 0;
+    const h = fxHostOf.get(roomId);
+    return m.size - (h && m.has(h) ? 1 : 0);
+  };
+
   io.on("connection", (socket) => {
     const uid = socket.data.uid;
     socket.data.hostRooms = new Set();
+    socket.data.fxRooms = new Set();
 
     socket.on("join", (msg, ack) => {
       try {
@@ -317,7 +350,9 @@ function register({ server, admin, db }) {
         if (msg && msg.fx) {
           socket.join("r:" + roomId);
           socket.data.rooms.add(roomId);
-          return ack && ack({ ok: true, fx: true });
+          socket.data.fxRooms.add(roomId);
+          fxAdd(roomId, uid, socket.id, !!msg.host);
+          return ack && ack({ ok: true, fx: true, viewers: fxCount(roomId) });
         }
         const isHost = !!(msg && msg.host);
         if (!isHost) moveViewer(uid, roomId); // EK ID = EK LIVE
@@ -339,6 +374,7 @@ function register({ server, admin, db }) {
         socket.leave("r:" + roomId);
         socket.data.rooms.delete(roomId);
         socket.data.hostRooms.delete(roomId);
+        if (socket.data.fxRooms.delete(roomId)) { fxRemove(roomId, uid, socket.id); return; }
         reg.leave(roomId, uid, socket.id);
       } catch (_) {}
     });
@@ -370,13 +406,16 @@ function register({ server, admin, db }) {
 
     socket.on("disconnect", () => {
       try {
+        socket.data.fxRooms.forEach((roomId) => fxRemove(roomId, uid, socket.id));
         socket.data.rooms.forEach((roomId) => {
+          if (socket.data.fxRooms.has(roomId)) return; // party room: upar ho gaya
           reg.leave(roomId, uid, socket.id);
           // viewer ka socket bina "leave" ke toota (app kill / net) -> thodi der baad naam hatao
           if (!socket.data.hostRooms.has(roomId) && !reg.hasViewer(roomId, uid)) scheduleGone(uid, roomId);
         });
         socket.data.rooms.clear();
         socket.data.hostRooms.clear();
+        socket.data.fxRooms.clear();
       } catch (_) {}
     });
   });
@@ -387,6 +426,16 @@ function register({ server, admin, db }) {
       reg.takeViewerUpdates().forEach(({ roomId, n, u }) => {
         io.to("r:" + roomId).emit("viewers", u ? { n, u } : { n });
       });
+      // party rooms: sirf ginti (badli ho tab)
+      fxDirty.forEach((roomId) => {
+        const n = fxCount(roomId);
+        if (fxSent.get(roomId) !== n) {
+          fxSent.set(roomId, n);
+          io.to("r:" + roomId).emit("viewers", { n });
+        }
+        if (!fxRooms.has(roomId)) { fxSent.delete(roomId); fxHostOf.delete(roomId); }
+      });
+      fxDirty.clear();
     } catch (e) {
       console.error("LIVE SOCKET viewers error:", e && e.message);
     }

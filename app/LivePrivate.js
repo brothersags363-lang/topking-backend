@@ -127,6 +127,9 @@ import { sortViewers } from '../utils/viewerSort';
 import UserTick from '../components/UserTick';
 import ProfileSheet, { SheetChip } from '../components/live/ProfileSheet';
 import CarGiftRide, { isRideGift, rideTopBelowPopup } from '../components/live/CarGiftRide';
+import { useMiniHeal, healAud, fixJoinLine, getUserMini, mergeLine, isPlaceholder } from '../utils/userMini';
+// Sunne wale (audience) ka buffer: LowLatency (1) -> awaaz ruk-ruk ke nahi aati
+const AUDIENCE_SMOOTH = { audienceLatencyLevel: 1 };
 
 // import LottieView from "lottie-react-native";
 // import { gifts } from "../assets/giftsData";
@@ -1255,6 +1258,18 @@ const oldMsgIdsRef = useRef(new Set());
 
 const showJoinBanner = (data) => {
   if (data?.senderId && blockedRef.current.has(data.senderId)) return;
+  // DP/NAAM FIX: entry me "User" / default DP aaye to pehle asli naam/DP lao (cache me ho to turant)
+  if (data?.senderId && isPlaceholder(data.senderName || data.username, data.userImg, STABLE_AVATAR)) {
+    const fixed = fixJoinLine(data, STABLE_AVATAR);
+    if (fixed === data) {
+      getUserMini(data.senderId).then((m) => {
+        if (blockedRef.current.has(data.senderId)) return;
+        setJoinBanner({ ...cleanVerified(mergeLine(data, m, STABLE_AVATAR)), _k: Date.now() + Math.random() });
+      });
+      return;
+    }
+    data = fixed;
+  }
   // _k: har naye join par animation restart ho (JoinEntry isi key se reset hota hai)
   setJoinBanner({ ...cleanVerified(data), _k: Date.now() + Math.random() });
 };
@@ -1401,7 +1416,26 @@ const { blocked: blockedIds, ref: blockedRef } = useBlockedIds();
 const [rawChatMessages, setChatMessages] = useState([]);
 const [rawAudienceMap, setAudienceMap] = useState({});
 // BLOCK: blocked (dono taraf) users ke msgs / viewers hide
-const audienceMap = React.useMemo(() => { const o = {}; for (const k in rawAudienceMap) { if (!blockedIds.has(k)) o[k] = rawAudienceMap[k]; } return o; }, [rawAudienceMap, blockedIds]);
+// DP/NAAM FIX (receiver side): kisi ki audience doc / chat me "User" + default (kaali) DP ho
+// (uske phone par net slow tha) -> users doc se asli naam/DP laake dikhao. Sirf placeholder walon ka.
+const healItems = React.useMemo(() => {
+  const out = [];
+  for (const k in rawAudienceMap) {
+    const a = rawAudienceMap[k];
+    if (a) out.push({ uid: a.uid || k, name: a.username || a.name, img: a.img });
+  }
+  for (const m of rawChatMessages) {
+    if (m && m.senderId) out.push({ uid: m.senderId, name: m.senderName || m.username, img: m.userImg === undefined ? '-' : m.userImg });
+  }
+  return out;
+}, [rawAudienceMap, rawChatMessages]);
+const miniTick = useMiniHeal(healItems, STABLE_AVATAR);
+const audienceMap = React.useMemo(() => {
+  const o = {};
+  for (const k in rawAudienceMap) { if (!blockedIds.has(k)) o[k] = healAud(rawAudienceMap[k], STABLE_AVATAR); }
+  return o;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [rawAudienceMap, blockedIds, miniTick]);
 // LIVE PROFILE: kisi ne naam/photo badli to purane chat messages me bhi turant nayi dikhe
 // (audience doc hi source of truth). Jo message badla nahi uska object same rehta hai -> row re-render nahi.
 const chatMessages = React.useMemo(() => {
@@ -3569,6 +3603,7 @@ function flushJoinFx() {
   if (Date.now() - (j.createdAt || 0) > 15000) { pendingJoinFxRef.current = null; return; }
   if (fxSockRef.current?.sendFx?.("join", j)) pendingJoinFxRef.current = null;
 }
+const [sockViewers, setSockViewers] = useState(null); // server se online ginti (party room)
 fxHandlerRef.current = (m) => {
   if (!m || !m.d || !m.from || m.roomId !== roomId) return;
   const d = { ...m.d, senderId: m.from };
@@ -3580,7 +3615,13 @@ useEffect(() => {
   const rt = createLiveSocket({
     roomId,
     fxOnly: true,
-    onStatus: (up) => { if (up) setTimeout(() => flushJoinFx(), 0); },
+    isHost: roomId === currentUid, // party room id = host uid; host ginti me nahi
+    onStatus: (up) => {
+      if (up) setTimeout(() => flushJoinFx(), 0);
+      else setSockViewers(null); // socket gaya -> purani (Firestore) ginti
+    },
+    // YOUTUBE JAISI GINTI: server par abhi ONLINE log (1000 = 1000). Nikla hua turant ghat-ta.
+    onViewers: (n) => setSockViewers((p) => (p === n ? p : n)),
     onFx: (m) => fxHandlerRef.current?.(m),
   });
   fxSockRef.current = rt;
@@ -3743,7 +3784,7 @@ const minimizeToBox = () => {
   setControlModalVisible(false);
   agoraEngineRef.current = null;          // screen band hone par engine release NA ho (box chalayega)
   try { engine.muteLocalAudioStream(true); } catch (_) {}
-  try { engine.setClientRole(ClientRoleType.ClientRoleAudience); } catch (_) {}
+  try { engine.setClientRole(ClientRoleType.ClientRoleAudience, AUDIENCE_SMOOTH); } catch (_) {}
   try { engine.muteAllRemoteAudioStreams(false); } catch (_) {}
   try { engine.setEnableSpeakerphone(true); } catch (_) {}
   const rd = roomDataRef.current || {};
@@ -4127,7 +4168,7 @@ const stopSpeaking = (e) => {
       autoSubscribeAudio: true,
     });
   } catch (_) {}
-  try { e.setClientRole(ClientRoleType.ClientRoleAudience); } catch (_) {}
+  try { e.setClientRole(ClientRoleType.ClientRoleAudience, AUDIENCE_SMOOTH); } catch (_) {}
   try { e.muteAllRemoteAudioStreams(false); } catch (_) {}
   try { e.setEnableSpeakerphone(true); } catch (_) {}
   voiceDiagnosticRef.current = { ...voiceDiagnosticRef.current, mic: false };
@@ -4322,7 +4363,7 @@ const initAgora = async (userRole) => {
 
       await engine.enableAudio();
       await engine.setEnableSpeakerphone(true);
-      await engine.setClientRole(role);
+      await engine.setClientRole(role, role === ClientRoleType.ClientRoleAudience ? AUDIENCE_SMOOTH : undefined);
       engine.enableAudioVolumeIndication(500, 3, false);
 
       if (role === ClientRoleType.ClientRoleBroadcaster) {
@@ -4338,7 +4379,9 @@ const initAgora = async (userRole) => {
       await engine.joinChannel(token, roomId, backendUid, {
         channelProfile: ChannelProfileType.ChannelProfileLiveBroadcasting,
         clientRoleType: role,
-        audienceLatencyLevel: AudienceLatencyLevelType?.AudienceLatencyLevelUltraLowLatency,
+        // AWAAZ RUK-RUK FIX: UltraLow me buffer ~0 tha -> net zara hila to awaaz kat-ti thi.
+        // LowLatency = chhota buffer (~1 sec), awaaz lagataar smooth (TikTok live jaisa).
+        audienceLatencyLevel: AudienceLatencyLevelType?.AudienceLatencyLevelLowLatency ?? 1,
         autoSubscribeAudio: true,
         publishMicrophoneTrack: role === ClientRoleType.ClientRoleBroadcaster,
       });
@@ -4922,9 +4965,7 @@ const leaveOwnSeat = async () => {
 
     if (agoraEngineRef.current) {
 
-      await agoraEngineRef.current.setClientRole(
-        ClientRoleType.ClientRoleAudience
-      );
+      await agoraEngineRef.current.setClientRole(ClientRoleType.ClientRoleAudience, AUDIENCE_SMOOTH);
 
       await agoraEngineRef.current.enableLocalAudio(false);
 
@@ -5297,7 +5338,8 @@ const audienceArray = useMemo(() => sortViewers(Object.values(audienceMap).filte
   (user) => user && user.uid && user.uid !== roomData?.hostId
 ), roomData?.topGifters), [audienceMap, roomData?.hostId, roomData?.topGifters]);
 const topUsers = useMemo(() => audienceArray.slice(0, 3), [audienceArray]);
-const totalViewers = audienceArray.length;
+// socket ki asli online ginti (1000 log = 1000). Socket na ho to purani (audience docs) ginti
+const totalViewers = sockViewers !== null ? sockViewers : audienceArray.length;
 const heartTotal = useMemo(() => Object.values(audienceMap).reduce(
   (a, u) => a + ((u && u.hearts) || 0), 0
 ), [audienceMap]);
