@@ -47,6 +47,35 @@ export async function fetchUserVideos(uid, max = 60, { force = false } = {}) {
   return list;
 }
 
+// IS MAHINE (India time, 1 tarikh se) ki videos — creator tick pages ke liye.
+// Pehle newest 300 videos laate the (bhaari, page der se khulta / kaala dikhta) aur pichhle mahine
+// ki videos bhi "complete" gin leta tha. Ab sirf is mahine ki (max 300), 2 min cache.
+const monthCache = new Map();
+export async function fetchMonthVideos(uid, { force = false } = {}) {
+  if (!uid) return [];
+  const IST = 5.5 * 60 * 60 * 1000;
+  const d = new Date(Date.now() + IST);
+  const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - IST);
+  const key = uid + ':' + start.getTime();
+  if (!force) {
+    const hit = fresh(monthCache, key);
+    if (hit) return hit;
+  }
+  const col = collection(db, 'all_videos');
+  let list;
+  try {
+    const snap = await getDocs(
+      query(col, where('userId', '==', uid), where('createdAt', '>=', start), orderBy('createdAt', 'desc'), limit(300))
+    );
+    list = snap.docs.map((x) => ({ id: x.id, ...x.data() }));
+  } catch (e) {
+    // index / net dikkat -> purana tareeka (newest 300), rules file khud is mahine wali chhaant leti hai
+    list = await fetchUserVideos(uid, 300);
+  }
+  monthCache.set(key, { ts: Date.now(), v: list });
+  return list;
+}
+
 // {likes, views, count} - server par gin/jod (docs download nahi hote, 1 read / 1000 videos).
 // COUNT FIX: pehle count + likes-sum + views-sum EK hi query me the; wo fail hoti to count bhi
 // null ho jata aur profile par sirf loaded 30 videos dikhte. Ab count alag (sabse bharosemand

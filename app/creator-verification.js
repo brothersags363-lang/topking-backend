@@ -16,7 +16,7 @@ import { doc, getDoc, onSnapshot } from "@react-native-firebase/firestore";
 import { useRouter } from "../utils/safeRouter";
 import useBackStep from "../utils/useBackStep";
 import { auth, db } from "./firebaseConfig";
-import { fetchUserVideos } from "../utils/userVideos";
+import { fetchMonthVideos, fetchUserVideoTotals } from "../utils/userVideos";
 import { callApi } from "../utils/api";
 import { daysAgo, shortDate, splitTickVideos } from "../utils/creatorTickRules";
 
@@ -109,15 +109,17 @@ export default function CreatorVerification() {
   useEffect(() => {
     if (!uid) return;
     let dead = false;
-    fetchUserVideos(uid, 300)
-      .then((l) => {
-        if (dead) return;
-        let plays = 0, likes = 0;
-        l.forEach((v) => { plays += Number(v.views || 0); likes += Number(v.likes || 0); });
-        setVids((p) => ({ ...p, plays, likes }));
-        setList(l);
-      })
+    // SPEED: sirf IS MAHINE ki videos (tick progress) — pehle newest 300 (bhaari, page der se / kaala).
+    // Kul plays / likes server se gin ke (docs download nahi)
+    fetchMonthVideos(uid)
+      .then((l) => { if (!dead) setList(l); })
       .catch(() => !dead && setList([]));
+    fetchUserVideoTotals(uid)
+      .then((t) => {
+        if (dead || !t || t.views == null) return;
+        setVids((p) => ({ ...p, plays: Number(t.views || 0), likes: Number(t.likes || 0) }));
+      })
+      .catch(() => {});
     return () => { dead = true; };
   }, [uid]);
 
@@ -172,7 +174,11 @@ export default function CreatorVerification() {
   useEffect(() => {
     if (first.current) { first.current = false; return; }
     fade.setValue(0);
-    Animated.timing(fade, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    Animated.timing(fade, { toValue: 1, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true })
+      .start(({ finished }) => { if (!finished) fade.setValue(1); });
+    // FIX "page kaala": animation beech me ruk jaaye to bhi screen kabhi invisible na rahe
+    const t = setTimeout(() => fade.setValue(1), 400);
+    return () => clearTimeout(t);
   }, [view, fade]);
 
   const openHub = useCallback(() => setView("hub"), []);

@@ -38,7 +38,8 @@ try {
 }
 
 import { auth, db, storage } from "./firebaseConfig";
-import { fetchUserVideos } from "../utils/userVideos";
+import { fetchMonthVideos } from "../utils/userVideos";
+import { splitTickVideos } from "../utils/creatorTickRules";
 import { callApi } from "../utils/api";
 
 /*
@@ -119,34 +120,39 @@ export default function Creator() {
   };
 
   // ---------- live user data ----------
+  // FIX "page kaala / gayab": error par bhi khaali data (spinner par atka nahi rehta)
   useEffect(() => {
-    if (!uid) return;
-    const unsub = onSnapshot(doc(db, "users", uid), (snap) =>
-      setData(snap.exists() ? snap.data() : {})
+    if (!uid) { setData({}); return; }
+    const unsub = onSnapshot(
+      doc(db, "users", uid),
+      (snap) => setData(snap.exists() ? snap.data() : {}),
+      () => setData((p) => p || {})
     );
     return unsub;
   }, [uid]);
 
-  // ---------- live video stats (all_videos) ----------
+  // ---------- video stats: SIRF IS MAHINE ki videos (India time, 1 tarikh se) ----------
+  // FIX: pehle saari (newest 300) videos gini jaati thin -> pichhle mahine ki videos bhi "5/5 complete"
+  // dikhta tha. Ab server wala hi rule (utils/creatorTickRules): is mahine ki, aur jo videos pehle se
+  // White / Grey me lock hain wo dobara nahi gini jaati.
+  const [monthList, setMonthList] = useState(null);
   useEffect(() => {
     if (!uid) return;
-    // SPEED: live listener hataya (har view par saare videos dubara download hote the) -> 1 baar load
     let dead = false;
-    fetchUserVideos(uid, 300)
-      .then((list) => {
-        if (dead) return;
-        let ok300 = 0; // White Tick: har video par 300+ views
-        let ok3000 = 0; // Grey V: har video par 3000+ views
-        list.forEach((d) => {
-          const v = Number(d.views || 0);
-          if (v >= 300) ok300 += 1;
-          if (v >= 3000) ok3000 += 1;
-        });
-        setStats({ videosWith300: ok300, videosWith3000: ok3000 });
-      })
-      .catch(() => {});
+    fetchMonthVideos(uid)
+      .then((list) => { if (!dead) setMonthList(list); })
+      .catch(() => { if (!dead) setMonthList([]); });
     return () => { dead = true; };
   }, [uid]);
+  useEffect(() => {
+    if (!monthList || !data) return;
+    const t = splitTickVideos(monthList, data);
+    setStats((p) =>
+      p.videosWith300 === t.whiteCount && p.videosWith3000 === t.greyCount
+        ? p
+        : { videosWith300: t.whiteCount, videosWith3000: t.greyCount }
+    );
+  }, [monthList, data]);
 
   // ---------- hardware back ----------
   useEffect(() => {
