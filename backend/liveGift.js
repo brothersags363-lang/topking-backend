@@ -17,6 +17,7 @@
 
 const { readLevelStars, spendFields } = require("./levelStars");
 const { monthKey, walletMonthPart, readAgencies, writeAgencies } = require("./monthStars");
+const familyPts = require("./familyPoints");
 
 // GIFT FIX: pehle yahan `ring` (Diamond Ring) aur `bike` (Golden Bike) the hi nahi -> server
 // "Invalid gift" (400) bolta tha aur app me gift lagta hi nahi tha. Camera / Sports Car ki price bhi
@@ -128,6 +129,18 @@ module.exports = function registerLiveGift(app, { admin, db, verifyUser }) {
         const mKey = monthKey();
         const agencyOf = ids.map((id, i) => (userSnaps[i].exists ? (userSnaps[i].data() || {}).agencyId || "" : ""));
         const agencySnaps = await readAgencies(tx, db, agencyOf);
+        // FAMILY (Tiki jaisa): SIRF FAMILY ROOM (family live) me. Room me KOI BHI gift bheje -> us family
+        // ke points (poora gift). Family members ka yogdaan alag (jo bheja / paaya). Normal live se kuch nahi.
+        const rd = roomSnap.data() || {};
+        const roomFam = rd.roomType === "family" && typeof rd.familyId === "string" ? rd.familyId : "";
+        const famAdds = !roomFam
+          ? []
+          : [
+              { familyId: roomFam, amount: total, total: true },
+              { familyId: roomFam, uid, amount: total },
+              ...ids.map((id) => ({ familyId: roomFam, uid: id, amount: unit })),
+            ];
+        const famSnaps = await familyPts.readFamilies(tx, db, famAdds);
 
         const balance = sSnap.exists ? Number(sSnap.data().stars || 0) : 0;
         if (balance < total) throw new Error("NO_STARS");
@@ -193,6 +206,9 @@ module.exports = function registerLiveGift(app, { admin, db, verifyUser }) {
         const agAdds = new Map();
         agencyOf.forEach((ag) => { if (ag) agAdds.set(ag, (agAdds.get(ag) || 0) + unit); });
         writeAgencies(tx, FieldValue, agencySnaps, agAdds, mKey);
+        familyPts.writeFamilies(tx, db, FieldValue, famSnaps, famAdds);
+        // Family Room card par "is live me family ko kitne points" (+X)
+        if (roomFam) tx.update(roomSnap.ref, { famPts: FieldValue.increment(total) });
 
         const after = balance - total;
         tx.set(reqRef, {

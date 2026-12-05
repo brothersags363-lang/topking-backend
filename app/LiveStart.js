@@ -83,7 +83,21 @@ const [loadingButton, setLoadingButton] = useState(null);
   const [isPrivate, setIsPrivate] = useState(false);
   const [roomLayout, setRoomLayout] = useState('chat');
   const [showTypeModal, setShowTypeModal] = useState(false);
+  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const startingRef = useRef(false);   // double-tap guard (state async hota hai)
+  // FAMILY ROOM (Tiki jaisa): meri family ho to "Family Room" chun sakte hain
+  const [myFamily, setMyFamily] = useState(null); // { id, name, logo }
+  const [familyMode, setFamilyMode] = useState(false);
+  useEffect(() => {
+    const uid = auth?.currentUser?.uid;
+    if (!db || !uid) return;
+    getDoc(doc(db, 'users', uid))
+      .then((sn) => {
+        const u = sn.exists() ? sn.data() || {} : {};
+        if (u.familyId) setMyFamily({ id: u.familyId, name: u.familyName || '', logo: u.familyLogo || '' });
+      })
+      .catch(() => {});
+  }, []);
 
   // FIXED & ADDED: MOBILE HARDWARE BACK BUTTON LOGIC WITH MODERN CRASH PROTECTION
   useEffect(() => {
@@ -230,6 +244,10 @@ const [loadingButton, setLoadingButton] = useState(null);
         status: 'active', 
         type: 'audio', 
         roomType: roomType,
+        // FAMILY ROOM: sab dekh / sun sakte hain, seat par sirf isi family ke members (LiveRoom check karta hai)
+        ...(familyMode && myFamily && roomType === 'family'
+          ? { familyId: myFamily.id, familyName: myFamily.name, familyLogo: myFamily.logo, isFamily: true }
+          : {}),
         // NOTE: chat + viewer presence now live in subcollections
         // (rooms/{roomId}/chats, rooms/{roomId}/audience) instead of
         // fields on this document — keeps this doc small and cheap to
@@ -319,11 +337,13 @@ if (roomLayout === "multiguest") {
     }
   };
 
-  const startLabel = isPrivate
-    ? 'START (Private Room)'
-    : roomLayout === 'multiguest'
-      ? 'START (Multi-Guest Room)'
-      : 'START (chet Room)';
+  // Tiki jaisa label
+  const familyOn = familyMode && !!myFamily && !isPrivate;
+  const multiOn = roomLayout === 'multiguest';
+  const startLabel = familyOn
+    ? multiOn ? 'START (Family Multi-Guest)' : 'START (Family Room)'
+    : multiOn ? 'START (Multi-Guest Room)'
+    : isPrivate ? 'START (Private Room)' : 'START';
 
   return (
     <View style={styles.container}>
@@ -387,30 +407,36 @@ if (roomLayout === "multiguest") {
             </View>
           </View>
 
-          {/* ===== Floating brush button (left) ===== */}
-          <TouchableOpacity style={styles.brushBtn} activeOpacity={0.85} onPress={pickImage}>
-            <Ionicons name="brush" size={18} color="#fff" />
-          </TouchableOpacity>
 
         </ScrollView>
 
-        {/* ===== Room Type / Privacy ===== */}
-        <View style={styles.optionsRow}>
-          <TouchableOpacity
-            style={styles.optionItem}
-            activeOpacity={0.8}
-            onPress={() => setShowTypeModal(true)}
-          >
-            <Ionicons name={roomLayout === 'multiguest' ? 'grid' : 'grid-outline'} size={22} color={roomLayout === 'multiguest' ? YELLOW : '#fff'} />
-            <Text style={styles.optionText}>{roomLayout === 'multiguest' ? 'Multi-Guest' : 'Room Type'}</Text>
-          </TouchableOpacity>
+        {/* ===== FAMILY ROOM chuna: beech me family logo + naam (Tiki jaisa) ===== */}
+        {familyOn && (
+          <View style={styles.famCenter} pointerEvents="none">
+            <View style={styles.famRing}>
+              <Image source={{ uri: myFamily.logo || DEFAULT_AVATAR }} style={styles.famLogo} />
+            </View>
+            <Text style={styles.famName} numberOfLines={1}>{myFamily.name || 'My Family'}</Text>
+          </View>
+        )}
 
+        {/* ===== Room Type / Privacy (Tiki jaisa) ===== */}
+        <View style={styles.optionsRow}>
+          <TouchableOpacity style={styles.optionItem} activeOpacity={0.8} onPress={() => setShowTypeModal(true)}>
+            <Ionicons name="apps-outline" size={22} color="#fff" />
+            <Text style={styles.optionText}>Room Type</Text>
+          </TouchableOpacity>
+          {/* MULTI-GUEST: chalu karke Family ya Normal dono me chala sakte ho */}
           <TouchableOpacity
-            style={[styles.optionItem, { marginLeft: 36 }]}
+            style={[styles.optionItem, { marginLeft: 40 }]}
             activeOpacity={0.8}
-            onPress={() => setIsPrivate((p) => !p)}
+            onPress={() => setRoomLayout((l) => (l === 'multiguest' ? 'chat' : 'multiguest'))}
           >
-            <Ionicons name={isPrivate ? 'lock-closed' : 'lock-open-outline'} size={22} color="#fff" />
+            <Ionicons name={multiOn ? 'grid' : 'grid-outline'} size={22} color={multiOn ? YELLOW : '#fff'} />
+            <Text style={[styles.optionText, multiOn && { color: YELLOW }]}>Multi-Guest</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.optionItem, { marginLeft: 40 }]} activeOpacity={0.8} onPress={() => setShowPrivacyModal(true)}>
+            <Ionicons name={isPrivate ? 'lock-closed-outline' : 'lock-open-outline'} size={22} color="#fff" />
             <Text style={styles.optionText}>Privacy</Text>
           </TouchableOpacity>
         </View>
@@ -420,7 +446,7 @@ if (roomLayout === "multiguest") {
           style={[styles.startBtn, !roomTitle.trim() && styles.startBtnDim]}
           activeOpacity={0.85}
           disabled={busy}
-          onPress={() => handleStartLive(isPrivate ? 'private' : 'public')}
+          onPress={() => handleStartLive(isPrivate ? 'private' : familyOn ? 'family' : 'public')}
         >
           {busy ? (
             <ActivityIndicator size="small" color="#000" />
@@ -458,33 +484,67 @@ if (roomLayout === "multiguest") {
         >
           <View style={styles.modalSheet} onStartShouldSetResponder={() => true}>
             <Text style={styles.modalTitle}>Room Type</Text>
-            {ROOM_LAYOUTS.map((l) => {
-              const active = roomLayout === l.key;
-              return (
-                <TouchableOpacity
-                  key={l.key}
-                  style={[styles.typeRow, active && styles.typeRowActive]}
-                  activeOpacity={0.85}
-                  onPress={() => {
-                    setRoomLayout(l.key);
-                    setShowTypeModal(false);
-                  }}
-                >
-                  <View style={styles.typeIconWrap}>
-                    <Ionicons name={l.icon} size={22} color="#fff" />
-                  </View>
-                  <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text style={styles.typeTitle}>{l.title}</Text>
-                    <Text style={styles.typeDesc}>{l.desc}</Text>
-                  </View>
-                  {active && <Image source={require('../assets/images/grey-v-tick.webp')} style={{ width: 22, height: 22 }} resizeMode="contain" />}
-                </TouchableOpacity>
-              );
-            })}
+            <View style={styles.choiceRow}>
+              <Choice
+                label="Common Room"
+                active={!familyMode}
+                onPress={() => { setFamilyMode(false); setShowTypeModal(false); }}
+              />
+              <Choice
+                label="Family Room"
+                active={familyMode && !!myFamily}
+                onPress={() => {
+                  if (!myFamily) {
+                    Alert.alert('Family Room', 'Join a family first to start a Family Room.');
+                    return;
+                  }
+                  setFamilyMode(true);
+                  setIsPrivate(false);
+                  setShowTypeModal(false);
+                }}
+              />
+            </View>
+            <TouchableOpacity style={styles.cancelRow} onPress={() => setShowTypeModal(false)}>
+              <Text style={styles.cancelTxt}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* ===== Privacy (Tiki jaisa) ===== */}
+      <Modal visible={showPrivacyModal} transparent animationType="slide" onRequestClose={() => setShowPrivacyModal(false)}>
+        <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setShowPrivacyModal(false)}>
+          <View style={styles.modalSheet} onStartShouldSetResponder={() => true}>
+            <Text style={styles.modalTitle}>Privacy</Text>
+            <View style={styles.choiceRow}>
+              <Choice label="Visible to everyone" active={!isPrivate} onPress={() => { setIsPrivate(false); setShowPrivacyModal(false); }} />
+              <Choice
+                label="Visible to invited users only"
+                active={isPrivate}
+                onPress={() => { setIsPrivate(true); setFamilyMode(false); setShowPrivacyModal(false); }}
+              />
+            </View>
+            <TouchableOpacity style={styles.cancelRow} onPress={() => setShowPrivacyModal(false)}>
+              <Text style={styles.cancelTxt}>Cancel</Text>
+            </TouchableOpacity>
           </View>
         </TouchableOpacity>
       </Modal>
     </View>
+  );
+}
+
+// Tiki jaisa choice card: chuna hua = peela border + kone me peela tick
+function Choice({ label, active, onPress }) {
+  return (
+    <TouchableOpacity activeOpacity={0.85} onPress={onPress} style={[styles.choice, active && styles.choiceOn]}>
+      {active && (
+        <View style={styles.choiceCorner}>
+          <Ionicons name="checkmark" size={10} color="#000" style={{ position: 'absolute', top: 1, left: 2 }} />
+        </View>
+      )}
+      <Text style={styles.choiceTxt} numberOfLines={2}>{label}</Text>
+    </TouchableOpacity>
   );
 }
 
@@ -595,4 +655,26 @@ const styles = StyleSheet.create({
   typeTitle: { color: '#fff', fontSize: 15, fontWeight: '800' },
   typeDesc: { color: 'rgba(255,255,255,0.65)', fontSize: 12, marginTop: 2 },
   bottomTabDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: YELLOW, marginTop: 4 },
+  // Tiki jaisa Room Type / Privacy cards
+  choiceRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  choice: {
+    flex: 1, marginHorizontal: 5, minHeight: 56, borderRadius: 10, backgroundColor: 'rgba(255,255,255,0.10)',
+    alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, borderWidth: 1.5, borderColor: 'transparent', overflow: 'hidden',
+  },
+  choiceOn: { borderColor: YELLOW, backgroundColor: 'rgba(0,0,0,0.25)' },
+  choiceTxt: { color: '#fff', fontSize: 14, fontWeight: '700', textAlign: 'center' },
+  choiceCorner: {
+    position: 'absolute', top: 0, left: 0, width: 0, height: 0,
+    borderTopWidth: 22, borderRightWidth: 22, borderTopColor: YELLOW, borderRightColor: 'transparent',
+  },
+  cancelRow: { marginTop: 18, paddingTop: 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.15)', alignItems: 'center' },
+  cancelTxt: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  // Family Room chuna: beech me logo + naam
+  famCenter: { position: 'absolute', left: 0, right: 0, top: '32%', alignItems: 'center' },
+  famRing: {
+    width: 110, height: 110, borderRadius: 30, borderWidth: 6, borderColor: 'rgba(200,60,60,0.45)',
+    backgroundColor: 'rgba(0,0,0,0.25)', alignItems: 'center', justifyContent: 'center',
+  },
+  famLogo: { width: 86, height: 86, borderRadius: 24, backgroundColor: '#222' },
+  famName: { color: 'rgba(255,255,255,0.85)', fontSize: 20, fontWeight: '900', fontStyle: 'italic', marginTop: 14, maxWidth: '80%' },
 });

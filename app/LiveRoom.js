@@ -104,6 +104,7 @@ import GiftSheet from "../components/live/GiftSheet";
 import { isGifReaction, gifSource } from '../assets/emojiGifs';
 import { Image as ExpoImage } from 'expo-image';
 import { peekLivePreview } from '../utils/livePreview';
+import FamilyRoomCard from '../components/live/FamilyRoomCard';
 import FastImage from '../components/FastImage';
 import LevelFrame from '../components/LevelFrame';
 import { getAdminFrameKey } from '../components/adminFrames';
@@ -512,6 +513,15 @@ const voiceDiagnosticRef = useRef({ agora: "Starting...", mic: false, remote: fa
 
 const currentUid = auth?.currentUser?.uid;
 const [sockViewers, setSockViewers] = useState(null); // server se online ginti (party room)
+// FAMILY ROOM: meri family (seat ke liye check). Hook UPAR (loading wale return se pehle) — warna crash
+const myFamilyIdRef = useRef("");
+useEffect(() => {
+  if (!db || !currentUid) return;
+  getDoc(doc(db, "users", currentUid))
+    .then((sn) => { myFamilyIdRef.current = (sn.exists() && sn.data().familyId) || ""; })
+    .catch(() => {});
+}, [currentUid]);
+
 // (yahan upar isliye: neeche ke useCallback deps me ye pehle use hote hain, baad me declare karne par undefined milta tha)
 const [currentName, setCurrentName] = useState("User");
 const [currentAvatar, setCurrentAvatar] = useState(STABLE_AVATAR);
@@ -4549,6 +4559,11 @@ const handleSeatPress = (key) => {
 
   if (!seat.userId && currentUserRole === "listener") {
     if (isAdmin) { adminTakeSeat(key); return; }   // admin = host jaisa: bina request ke seat
+    // FAMILY ROOM (Tiki jaisa): sab sun sakte hain, seat sirf isi family ke members ki
+    if (roomData?.roomType === "family" && roomData?.familyId && myFamilyIdRef.current !== roomData.familyId) {
+      Alert.alert("Family Room", `Only ${roomData.familyName || "this family's"} members can take a seat. You can still watch and chat.`);
+      return;
+    }
     sendSeatRequest(key);
     return;
   }
@@ -4715,7 +4730,19 @@ return (
         <Ionicons name="stats-chart" size={11} color="#f1c40f" style={{ flexShrink: 0 }} />
         <Text allowFontScaling={false} style={styles.monthlyTxt} numberOfLines={1}>Monthly Host</Text>
       </View>
-
+      {/* FAMILY ROOM (Tiki jaisa): daayein family card — logo, naam, rank, is live ke family points */}
+      {roomData?.roomType === "family" && !!roomData?.familyId && (
+        <>
+          <View style={{ flex: 1 }} />
+          <FamilyRoomCard
+            familyId={roomData.familyId}
+            familyName={roomData.familyName}
+            familyLogo={roomData.familyLogo}
+            livePoints={roomData.famPts || 0}
+            onPress={() => router.push({ pathname: "/familyDetail", params: { id: roomData.familyId } })}
+          />
+        </>
+      )}
     </View>
 
     {/* ================= MAIN CONTENT ================= */}

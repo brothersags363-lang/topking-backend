@@ -9,7 +9,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { collection, query, where, onSnapshot, doc } from "@react-native-firebase/firestore";
 import { auth, db } from "./firebaseConfig";
 import {
-  Y, DEFAULT_AVATAR, toMs, remainingText, fmtPoints, syncMyFamily,
+  Y, DEFAULT_AVATAR, toMs, remainingText, fmtPoints, syncMyFamily, famPoints, periodEndsIn,
 } from "../utils/familyUtils";
 
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -25,6 +25,8 @@ export default function Family() {
   const [me, setMe] = useState(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  // TIKI JAISA: Weekly / Monthly family ranking (apne aap reset: Monday / 1 tarikh, India time)
+  const [period, setPeriod] = useState("week");
   const [, setTick] = useState(0);
 
   useEffect(() => { if (uid) syncMyFamily(uid).catch(() => {}); }, [uid]);
@@ -49,8 +51,11 @@ export default function Family() {
   useEffect(() => { const t = setInterval(() => setTick((x) => x + 1), 60000); return () => clearInterval(t); }, []);
 
   const ranked = useMemo(
-    () => [...families].sort((a, b) => (b.points || 0) - (a.points || 0)).map((f, i) => ({ ...f, rank: i + 1 })),
-    [families]
+    () => [...families]
+      .map((f) => ({ ...f, pts: famPoints(f, period) }))
+      .sort((a, b) => b.pts - a.pts)
+      .map((f, i) => ({ ...f, rank: i + 1 })),
+    [families, period]
   );
   const shown = useMemo(() => {
     const t = search.trim().toLowerCase();
@@ -108,7 +113,7 @@ export default function Family() {
         <Text style={s.slogan} numberOfLines={1}>{item.slogan}</Text>
       </View>
       <View style={{ alignItems: "flex-end" }}>
-        <Text style={s.pts}>🔥 {fmtPoints(item.points)}</Text>
+        <Text style={s.pts}>🔥 {fmtPoints(item.pts)}</Text>
         <Text style={s.mem}><Ionicons name="people" size={11} /> {item.memberCount || 1}</Text>
       </View>
     </TouchableOpacity>
@@ -141,7 +146,16 @@ export default function Family() {
                 <Ionicons name="search" size={16} color="#888" />
                 <TextInput value={search} onChangeText={setSearch} placeholder="Search families" placeholderTextColor="#777" style={s.searchInput} />
               </View>
-              <Text style={s.month}>This Month: {MONTHS[new Date().getMonth()]}</Text>
+              <View style={s.periodRow}>
+                {[["week", "Weekly"], ["month", "Monthly"]].map(([k, label]) => (
+                  <TouchableOpacity key={k} onPress={() => setPeriod(k)} style={[s.periodBtn, period === k && s.periodOn]}>
+                    <Text style={[s.periodTxt, period === k && s.periodTxtOn]}>{label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Text style={s.month}>
+                {period === "week" ? "This Week" : `This Month: ${MONTHS[new Date().getMonth()]}`} · Ends in {periodEndsIn(period)}
+              </Text>
             </View>
           }
           ListEmptyComponent={<Text style={s.empty}>{search ? "No family found" : "No families yet. Be the first to create one!"}</Text>}
@@ -169,7 +183,12 @@ const s = StyleSheet.create({
   myName: { color: "#000", fontSize: 17, fontWeight: "800" },
   searchBox: { flexDirection: "row", alignItems: "center", backgroundColor: "#1e1e1e", marginHorizontal: 12, borderRadius: 10, paddingHorizontal: 10 },
   searchInput: { flex: 1, color: "#fff", paddingVertical: 8, marginLeft: 6 },
-  month: { color: "#aaa", marginHorizontal: 14, marginTop: 14, marginBottom: 6, fontSize: 13 },
+  month: { color: "#aaa", marginHorizontal: 14, marginTop: 8, marginBottom: 6, fontSize: 13 },
+  periodRow: { flexDirection: "row", marginHorizontal: 14, marginTop: 14, backgroundColor: "#1c1c1c", borderRadius: 20, padding: 3 },
+  periodBtn: { flex: 1, paddingVertical: 7, borderRadius: 17, alignItems: "center" },
+  periodOn: { backgroundColor: Y },
+  periodTxt: { color: "#aaa", fontWeight: "700", fontSize: 13 },
+  periodTxtOn: { color: "#000" },
   row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#262626" },
   rank: { width: 30, fontSize: 18, fontWeight: "800" },
   logo: { width: 48, height: 48, borderRadius: 12, marginRight: 10, backgroundColor: "#222" },

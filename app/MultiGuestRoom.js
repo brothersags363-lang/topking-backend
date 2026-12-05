@@ -67,6 +67,7 @@ import ProfileSheet, { SheetChip } from '../components/live/ProfileSheet';
 import { confirmBlockFromLive } from '../components/live/LiveBlockReport';
 import { Image as ExpoImage } from 'expo-image';
 import LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
+import FamilyRoomCard from '../components/live/FamilyRoomCard';
 
 let db = null;
 let auth = null;
@@ -664,6 +665,15 @@ function MultiGuestRoom() {
 
   // ---------- room ----------
   const [room, setRoom] = useState(null);
+  // FAMILY MULTI-GUEST: meri family (seat sirf isi family ke members ki)
+  const myFamilyIdRef = useRef('');
+  useEffect(() => {
+    const u = auth?.currentUser?.uid;
+    if (!db || !u) return;
+    getDoc(doc(db, 'users', u))
+      .then((sn) => { myFamilyIdRef.current = (sn.exists() && sn.data().familyId) || ''; })
+      .catch(() => {});
+  }, []);
   const roomRef = useRef(null);
   const [loading, setLoading] = useState(true);
   const leftRef = useRef(false);
@@ -1331,6 +1341,11 @@ function MultiGuestRoom() {
   const takeSeat = async (key) => {
     if (ghostRef.current) { ghostNotice(); return; } // Hidden ID: ye kaam band
     if (!db || !myUid || busySeat) return;
+    // FAMILY ROOM: sab dekh sakte hain, seat sirf isi family ke members ki (host khud bula sakta hai)
+    if (!isHost && room?.roomType === 'family' && room?.familyId && myFamilyIdRef.current !== room.familyId) {
+      Alert.alert('Family Room', `Only ${room.familyName || "this family's"} members can take a seat. You can still watch and chat.`);
+      return;
+    }
     setBusySeat(true);
     try {
       await runTransaction(db, async (tx) => {
@@ -1972,11 +1987,14 @@ function MultiGuestRoom() {
                   color={agora.netQuality >= 4 ? '#FF5252' : agora.netQuality === 3 ? '#FFC107' : '#69F0AE'} />
               )}
             </View>
-            {room?.family?.name ? (
-              <LinearGradient colors={['#ff7a59', '#ff4d6d']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.familyCard}>
-                <Text style={styles.familyName} numberOfLines={1}>{room.family.name}</Text>
-                <Text style={styles.familySub}>No.{room.family.rank || '-'}  +{room.family.points || 0}</Text>
-              </LinearGradient>
+            {room?.roomType === 'family' && room?.familyId ? (
+              <FamilyRoomCard
+                familyId={room.familyId}
+                familyName={room.familyName}
+                familyLogo={room.familyLogo}
+                livePoints={room.famPts || 0}
+                onPress={() => router.push({ pathname: '/familyDetail', params: { id: room.familyId } })}
+              />
             ) : null}
           </View>
 

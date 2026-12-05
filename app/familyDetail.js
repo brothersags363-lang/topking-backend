@@ -14,7 +14,7 @@ import {
 import { auth, db } from "./firebaseConfig";
 import { useLiveHost } from "../components/liveHosts";
 import {
-  Y, MAX_MEMBERS, DEFAULT_AVATAR, toMs, remainingText, fmtPoints,
+  Y, MAX_MEMBERS, DEFAULT_AVATAR, toMs, remainingText, fmtPoints, famPoints, memberPoints,
 } from "../utils/familyUtils";
 import UserTick from "../components/UserTick";
 
@@ -99,7 +99,8 @@ function MemberRow({ item, myUid, onOpen, onKick, canKick }) {
           <UserTick uid={item.uid} verified={!!info.verified} verifiedColor={info.verifiedColor} size={15} />
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", marginTop: 3 }}>
-          <Text style={s.mPts}>🔥 {item.points || 0}</Text>
+          {/* is mahine ka yogdaan (gift bheje + mile) */}
+          <Text style={s.mPts}>🔥 {fmtPoints(memberPoints(item, "month"))}</Text>
           <Ionicons name="caret-down" size={10} color="#888" style={{ marginLeft: 3 }} />
         </View>
       </View>
@@ -129,7 +130,8 @@ function useFamilyRank(fid, enabled) {
     let alive = true;
     getDocs(query(collection(db, "families"), where("status", "==", "approved")))
       .then((snap) => {
-        const list = snap.docs.map((d) => ({ id: d.id, points: d.data().points || 0 }))
+        // is mahine ke family points se rank (Tiki jaisa monthly)
+        const list = snap.docs.map((d) => ({ id: d.id, points: famPoints(d.data(), "month") }))
           .sort((a, b) => b.points - a.points);
         const i = list.findIndex((f) => f.id === fid);
         if (alive) setRank(i >= 0 ? i + 1 : null);
@@ -249,7 +251,7 @@ export default function FamilyDetail() {
   const leader = members.find((m) => m.role === "leader");
   const others = members
     .filter((m) => m.role !== "leader")
-    .sort((a, b) => (b.points || 0) - (a.points || 0));
+    .sort((a, b) => memberPoints(b, "month") - memberPoints(a, "month")); // sabse zyada yogdaan upar
   const showMembers = fam.status === "approved";
   const openUser = (m) => router.push({ pathname: "/userProfile", params: { userId: m.uid } });
 
@@ -326,7 +328,7 @@ export default function FamilyDetail() {
               <Ionicons name="chevron-forward" size={16} color="#ddd" />
             </View>
             <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <Text style={s.ptsT}>🔥 {fmtPoints(fam.points)} Points</Text>
+              <Text style={s.ptsT}>🔥 {fmtPoints(famPoints(fam, "month"))} Points</Text>
               <Ionicons name="caret-down" size={11} color="#ddd" style={{ marginLeft: 3 }} />
             </View>
           </View>
