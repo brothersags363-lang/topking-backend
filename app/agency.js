@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState, memo } from "react";
+import React, { useCallback, useEffect, useState, memo, useRef } from "react";
 
 
 import {
@@ -333,6 +333,7 @@ const [hostVisible,setHostVisible]=useState(false);
 const [newLogo,setNewLogo]=useState("");
 
 const [hosts,setHosts]=useState([]);
+const agencyOwnerRef=useRef(""); // owner ko members list / ginti me nahi
 
 // JOIN REQUESTS (user -> agency)
 const [requests,setRequests]=useState([]);
@@ -427,6 +428,7 @@ setAgency({
   logo: agencyData.logo || agencyData.agencyLogo || "",
 });
 
+agencyOwnerRef.current = agencyData.ownerUserId || "";
 loadHosts(data.id);
 
 calculateAgencyStars(data.id, agencyData);
@@ -452,13 +454,22 @@ if (!(isStaff && paramAgencyId)) {
 
 const loadHosts = async (agencyId) => {
 
+// FIX "147 add kiye par 116 dikhe": pehle sirf agencyHost == true wale aate the; kuch members ke paas
+// ye flag nahi tha (purane join raste) -> list se gayab. Ab: jinka agencyId isi agency ka hai (owner chhod ke)
 const q = query(
 collection(db,"users"),
-where("agencyId","==",agencyId),
-where("agencyHost","==",true)
+where("agencyId","==",agencyId)
 );
 
-const snap = await getDocs(q);
+const snap0 = await getDocs(q);
+const ownerUid = agencyOwnerRef.current;
+const snap = { docs: snap0.docs.filter((d) => d.id !== ownerUid) };
+// Members counter bhi asli ginti se sahi (server par)
+callApi("/agency/sync-members", { agencyId })
+  .then((r) => {
+    if (r && typeof r.members === "number") setAgency((p) => (p ? { ...p, totalMembers: r.members } : p));
+  })
+  .catch(() => {});
 
 // PERF FIX: pehle har host ke liye wallet ek-ek karke (sequentially)
 // getDoc se load ho raha tha -> agar 20 hosts hon to 20 network

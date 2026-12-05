@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 
 
 import {
@@ -210,6 +210,7 @@ setAgency({
   id: agencySnap.id,
   ...agencySnap.data(),
 });
+agencyOwnerRef.current = agencySnap.data().ownerUserId || "";
 
 setLoading(false); // UI turant open hogi
 
@@ -233,15 +234,21 @@ catch (e) {
 
 
 
+const agencyOwnerRef = useRef(""); // owner ko members ginti / list me nahi
+
 const loadHosts = async (agencyId) => {
 
+// FIX: sirf agencyHost == true wale aate the (kuch members ke paas flag nahi tha -> gayab).
+// Ab jinka agencyId isi agency ka hai, owner chhod ke. Members ginti bhi wahi (asli).
 const q = query(
 collection(db,"users"),
-where("agencyId","==",agencyId),
-where("agencyHost","==",true)
+where("agencyId","==",agencyId)
 );
 
-const snap = await getDocs(q);
+const snap0 = await getDocs(q);
+const ownerUid = agencyOwnerRef.current;
+const snap = { docs: snap0.docs.filter((d) => d.id !== ownerUid) };
+setAgency((p) => (p ? { ...p, totalMembers: snap.docs.length } : p));
 
 
 

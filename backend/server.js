@@ -6970,6 +6970,36 @@ async function notifyAgencyOwnerWithdraw(hostUid, tk, wdId, status) {
   }
 }
 
+// AGENCY MEMBERS ASLI GINTI: totalMembers counter kai jagah se +1 / -1 hota tha (kuch purane rasto me
+// bina check ke) -> galat number (jaise 147 ki jagah 116 / ulta). Ab asli ginti: users jinka agencyId
+// isi agency ka hai (owner ko chhod ke). Owner / admin ke Agency page kholne par counter sahi kar deta hai.
+app.post("/agency/sync-members", generalLimiter, verifyUser, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const agId = String((req.body && req.body.agencyId) || "");
+    if (!agId || agId.length > 128) return res.status(400).json({ success: false, error: "Invalid agency" });
+    const ref = db.collection("agencies").doc(agId);
+    const agSnap = await ref.get();
+    if (!agSnap.exists) return res.status(404).json({ success: false, error: "Agency not found" });
+    const ag = agSnap.data() || {};
+    const owner = String(ag.ownerUserId || "");
+    const agg = await db.collection("users").where("agencyId", "==", agId).count().get();
+    let n = Number(agg.data().count) || 0;
+    if (owner) {
+      const o = await db.collection("users").doc(owner).get();
+      if (o.exists && o.get("agencyId") === agId) n = Math.max(0, n - 1);
+    }
+    const canWrite = owner === uid || (await isAdminUser({ uid }));
+    if (canWrite && Number(ag.totalMembers) !== n) {
+      await ref.update({ totalMembers: n }).catch(() => {});
+    }
+    return res.json({ success: true, members: n, fixed: canWrite && Number(ag.totalMembers) !== n });
+  } catch (e) {
+    console.error("AGENCY SYNC MEMBERS ERROR:", e);
+    return res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
 // Owner (ya admin) apni agency ke hosts ke withdrawals dekhe. body: { agencyId, markSeen? }
 app.post("/agency/host-withdrawals", generalLimiter, verifyUser, async (req, res) => {
   try {
