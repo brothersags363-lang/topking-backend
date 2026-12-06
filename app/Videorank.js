@@ -5,6 +5,7 @@ import {
   collection,
   doc,
   getDocs,
+  getCountFromServer,
   query,
   serverTimestamp,
   setDoc,
@@ -293,10 +294,28 @@ export default function VideoRank() {
     try {
       setError("");
 
-      const [vSnap, fersSnap, fingSnap, statsSnap] = await Promise.all([
+      // BUDGET: pehle followers / following ke SAARE docs padhte the (10k followers = 10k reads har baar).
+      // Ab server par ginti (count) — 2 chhote reads. Index na ho to purana tareeka.
+      const nowKey0 = monthKey(new Date());
+      const { start: mS, end: mE } = monthRange(nowKey0);
+      const followInfo = async (field) => {
+        const base = query(collection(db, "follows"), where(field, "==", uid));
+        try {
+          const [all, mon] = await Promise.all([
+            getCountFromServer(base),
+            getCountFromServer(query(base, where("createdAt", ">=", new Date(mS)), where("createdAt", "<", new Date(mE)))),
+          ]);
+          return { size: Number(all.data().count) || 0, gained: Number(mon.data().count) || 0 };
+        } catch (e) {
+          const sn = await getDocs(base);
+          const t = sn.docs.map((d) => toMillis(d.data().createdAt));
+          return { size: sn.size, gained: t.filter((x) => x >= mS && x < mE).length };
+        }
+      };
+      const [vSnap, fersInfo, fingInfo, statsSnap] = await Promise.all([
         fetchUserVideos(uid, 300).then((l) => ({ docs: l.map((v) => ({ id: v.id, data: () => v })) })),
-        getDocs(query(collection(db, "follows"), where("followingId", "==", uid))),
-        getDocs(query(collection(db, "follows"), where("followerId", "==", uid))),
+        followInfo("followingId"),
+        followInfo("followerId"),
         getDocs(collection(db, "users", uid, "videoRank")).catch(() => null),
       ]);
 
@@ -324,14 +343,12 @@ export default function VideoRank() {
         });
       });
 
-      const followersTimes = fersSnap.docs.map((d) => toMillis(d.data().createdAt));
-      const followingTimes = fingSnap.docs.map((d) => toMillis(d.data().createdAt));
 
       const live = {
         views: totalViews,
         likes: totalLikes,
-        followers: fersSnap.size,
-        following: fingSnap.size,
+        followers: fersInfo.size,
+        following: fingInfo.size,
         videoViews: perVideoViews,
         videoLikes: perVideoLikes,
       };
@@ -346,8 +363,8 @@ export default function VideoRank() {
       const { start: mStart, end: mEnd } = monthRange(nowKey);
       const inMonth = (t) => t >= mStart && t < mEnd;
 
-      const fersGainedNow = followersTimes.filter(inMonth).length;
-      const fingGainedNow = followingTimes.filter(inMonth).length;
+      const fersGainedNow = fersInfo.gained;
+      const fingGainedNow = fingInfo.gained;
 
       // Is month ka baseline pehli baar bana rahe hain?
       // Previous month ka 'end' hi is month ka 'start' hai (agar hai).
@@ -376,6 +393,9 @@ export default function VideoRank() {
         endFollowing: live.following,
         endVideoViews: perVideoViews,
         endVideoLikes: perVideoLikes,
+        // is mahine kitne naye followers / following (server ginti) — purane mahine dekhne ke liye bhi
+        fersGained: fersGainedNow,
+        fingGained: fingGainedNow,
       };
 
       existing[nowKey] = merged;
@@ -389,13 +409,13 @@ export default function VideoRank() {
 
       setCurrent(live);
       setSnaps(existing);
-      setFollowTimes({ followers: followersTimes, following: followingTimes });
+      setFollowTimes({ followers: [], following: [] }); // ab saare follow docs nahi padhte (budget)
       setVideoList(vids);
       gotLiveRef.current = true;
       writeScreenCache("videorank_" + uid, {
         current: live,
         snaps: existing,
-        followTimes: { followers: followersTimes, following: followingTimes },
+        followTimes: { followers: [], following: [] },
         videoList: vids,
       });
     } catch (e) {
@@ -442,16 +462,19 @@ export default function VideoRank() {
       const { start, end } = monthRange(key);
       const inMonth = (t) => t >= start && t < end;
 
-      const fersGained = followTimes.followers.filter(inMonth).length;
-      const fingGained = followTimes.following.filter(inMonth).length;
+      // mahine ka "naye followers" snapshot me save hai (server ginti); purane data me na ho to
+      // purana tareeka (follow times) — wo bhi na ho to undefined (net se andaza)
+      const fromTimes = (arr) => (arr && arr.length ? arr.filter(inMonth).length : undefined);
+      const fersGained = typeof snap?.fersGained === "number" ? snap.fersGained : fromTimes(followTimes.followers);
+      const fingGained = typeof snap?.fingGained === "number" ? snap.fingGained : fromTimes(followTimes.following);
 
       if (!snap) {
         return {
           hasData: false,
           views: { total: 0, gain: 0, loss: 0, net: 0 },
           likes: { total: 0, gain: 0, loss: 0, net: 0 },
-          followers: { total: 0, gain: fersGained, loss: 0, net: fersGained },
-          following: { total: 0, gain: fingGained, loss: 0, net: fingGained },
+          followers: { total: 0, gain: fersGained || 0, loss: 0, net: fersGained || 0 },
+          following: { total: 0, gain: fingGained || 0, loss: 0, net: fingGained || 0 },
         };
       }
 

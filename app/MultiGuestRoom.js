@@ -827,7 +827,8 @@ function MultiGuestRoom() {
 
   const mods = room?.mods || {};
   const mutedUsers = room?.mutedUsers || {};
-  const isMod = isHost || !!(myUid && mods[myUid]);
+  // OFFICIAL: live me kahin bhi ho, moderator jaisa — kisi ko bhi kick / mute kar sake
+  const isMod = isHost || !!(myUid && mods[myUid]) || meOfficial === true;
   const amMuted = !!(myUid && mutedUsers[myUid]);
   const chatLocked = !!room?.chatLocked;
   const roomTitle = room?.title || '';

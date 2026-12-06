@@ -171,7 +171,8 @@ export const TabGrid = memo(function TabGrid({ mode, data, live, loading, onOpen
           updateCellsBatchingPeriod={40}
           windowSize={5}
           overScrollMode="never"
-          removeClippedSubviews
+          // header (live strip) baad me bada hota hai -> Android par ye ON ho to neeche ki rows draw nahi hoti
+          removeClippedSubviews={false}
         />
       </View>
     );

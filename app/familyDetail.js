@@ -17,6 +17,7 @@ import { useLiveHost } from "../components/liveHosts";
 import {
   Y, MAX_MEMBERS, DEFAULT_AVATAR, toMs, remainingText, fmtPoints, famPoints, memberPoints,
 } from "../utils/familyUtils";
+import pollQuery from "../utils/pollQuery";
 import UserTick from "../components/UserTick";
 
 // Users doc me photo ka field `profileImg` hai (photoURL nahi) - isliye har member ka
@@ -161,8 +162,9 @@ export default function FamilyDetail() {
   useEffect(() => {
     if (!fid) return;
     const u1 = onSnapshot(doc(db, "families", fid), (s) => setFam(s.exists() ? { id: s.id, ...s.data() } : null), () => setFam(null));
-    const u2 = onSnapshot(collection(db, "families", fid, "members"),
-      (s) => setMembers(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => {});
+    // BUDGET: members ka yogdaan har gift par badalta hai -> realtime ki jagah har 20 sec
+    const u2 = pollQuery(collection(db, "families", fid, "members"),
+      (s) => setMembers(s.docs.map((d) => ({ id: d.id, ...d.data() }))), () => {}, 20000);
     return () => { u1(); u2(); };
   }, [fid]);
 

@@ -1720,6 +1720,9 @@ const isHost = currentUserRole === 'host';
 // Sirf host-account ka: host seat (seat_1), host heartbeat / live reward (host ki kamai).
 const isAdmin = !isHost && !!(currentUid && roomData?.admins?.[currentUid]);
 const canManage = isHost || isAdmin;
+// OFFICIAL (Tiki jaisa): live me kahin bhi ho (viewer / seat), kisi ko bhi KICK ya MUTE kar sake.
+// (Host / room-admin ki baaki powers jaise room band, admin banana — official ko nahi)
+const canModerate = canManage || meOfficialState;
 
 const toggleAdmin = useCallback(async (uid, name) => {
   if (!db || !roomId || !uid || !canManage || uid === currentUid || uid === roomData?.hostId) return;
@@ -5426,8 +5429,8 @@ const handleSeatPress = (key) => {
   }
 
   // host aur admin dono kisi bhi speaker par (remove/mute/make-admin) chala sakte hain
-  const canActOnSeat = canManage;
-  if (canManage && canActOnSeat && seat.userId && key !== "seat_1") {
+  const canActOnSeat = canModerate; // host / admin / OFFICIAL
+  if (canActOnSeat && seat.userId && key !== "seat_1") {
     setSelectedSeatKey(key);
     setSelectedSpeaker(seat);
     setSpeakerModalVisible(true);
@@ -6457,7 +6460,7 @@ onPress={sendInvite}
       onClose={() => setViewersVisible(false)}
       users={audienceArray}
       onUserPress={openUserPopup}
-      isHost={canManage}
+      isHost={canModerate}
       onKick={kickUser}
       gifters={roomData?.topGifters}
       db={db}

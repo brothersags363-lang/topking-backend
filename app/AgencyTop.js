@@ -24,6 +24,7 @@ import { db } from "./firebaseConfig";
 import { callApi } from "../utils/api";
 import { peekScreenCache, readScreenCache, writeScreenCache } from "../utils/screenCache";
 import { agencyMonthStars, monthlyActive } from "../utils/monthStars";
+import pollQuery from "../utils/pollQuery";
 
 /**
  * Agency Top / Leaderboard
@@ -461,7 +462,8 @@ export default function AgencyTop({ navigation, router }) {
       ? query(collection(db, "agencies"))
       : query(collection(db, "agencies"), orderBy("totalStars", "desc"));
 
-    const unsubscribe = onSnapshot(
+    // BUDGET: realtime ki jagah har 60 sec (har gift par agency badalti hai -> sabko reads)
+    const unsubscribe = pollQuery(
       q,
       (snapshot) => {
         const prev = prevRef.current;

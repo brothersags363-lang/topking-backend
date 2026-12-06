@@ -538,7 +538,8 @@ function VideoLive() {
   // ---------- premium derived values ----------
   const mods = roomData?.mods || {};
   const mutedUsers = roomData?.mutedUsers || {};
-  const isMod = isHost || !!(currentUid && mods[currentUid]);
+  // OFFICIAL: live me kahin bhi ho, moderator jaisa — kisi ko bhi kick / mute kar sake
+  const isMod = isHost || !!(currentUid && mods[currentUid]) || meOfficial === true;
   const amMuted = !!(currentUid && mutedUsers[currentUid]);
   const chatLocked = !!roomData?.chatLocked;
   const roomTitle: string = roomData?.title || "";

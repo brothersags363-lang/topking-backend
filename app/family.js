@@ -12,6 +12,7 @@ import { auth, db } from "./firebaseConfig";
 import {
   Y, DEFAULT_AVATAR, toMs, remainingText, fmtPoints, syncMyFamily, famPoints, periodEndsIn,
 } from "../utils/familyUtils";
+import pollQuery from "../utils/pollQuery";
 
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const RANK_COLORS = { 1: "#FFE500", 2: "#C9CCE8", 3: "#B7A6E8" };
@@ -33,7 +34,8 @@ export default function Family() {
   useEffect(() => { if (uid) syncMyFamily(uid).catch(() => {}); }, [uid]);
 
   useEffect(() => {
-    const unsub = onSnapshot(
+    // BUDGET: realtime ki jagah har 60 sec (Family Room ke har gift par family badalti hai -> sabko reads)
+    const unsub = pollQuery(
       query(collection(db, "families"), where("status", "==", "approved")),
       (s) => { setFamilies(s.docs.map((d) => ({ id: d.id, ...d.data() }))); setLoading(false); },
       () => setLoading(false)
