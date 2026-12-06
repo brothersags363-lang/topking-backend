@@ -1461,8 +1461,8 @@ const [moreVisible, setMoreVisible] = useState(false); // 3-line menu
 // ===== TEEN PATTI GAME (aadhi screen, nav bar ke upar) =====
 // gameOpen: false | 'teen' | 'greedy'
 const [gameOpen, setGameOpen] = useState(false);
-// GAME SWITCH: server (Firestore config/games) se game band ho to button chhupta hai. Default: chalu.
-const [gameSwitch, setGameSwitch] = useState({ greedy: true, teenPatti: true });
+// GAME SWITCH: server (Firestore config/games) me true ho tabhi game button dikhta hai. Default: band.
+const [gameSwitch, setGameSwitch] = useState({ greedy: false, teenPatti: false }); // default band
 useEffect(() => {
   let alive = true;
   getGameSwitch().then((g) => { if (alive && g) setGameSwitch(g); }).catch(() => {});
@@ -6536,14 +6536,14 @@ onPress={sendInvite}
               </TouchableOpacity>
             )}
 
-            {gameSwitch.teenPatti !== false && (
+            {gameSwitch.teenPatti === true && (
               <TouchableOpacity style={styles.moreTile} activeOpacity={0.7} onPress={() => moreGo(() => setGameOpen('teen'))}>
                 <View style={styles.moreIcon}><Text allowFontScaling={false} style={{ fontSize: 22 }}>🎴</Text></View>
                 <Text allowFontScaling={false} style={styles.moreTxt} numberOfLines={1}>Teen Patti</Text>
               </TouchableOpacity>
             )}
 
-            {gameSwitch.greedy !== false && (
+            {gameSwitch.greedy === true && (
               <TouchableOpacity style={styles.moreTile} activeOpacity={0.7} onPress={() => moreGo(() => setGameOpen('greedy'))}>
                 <View style={styles.moreIcon}><Text allowFontScaling={false} style={{ fontSize: 22 }}>🐰</Text></View>
                 <Text allowFontScaling={false} style={styles.moreTxt} numberOfLines={1}>Greedy</Text>

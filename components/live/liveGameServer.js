@@ -38,8 +38,8 @@ export async function syncServerClock() {
 
 // ---- GAME SWITCH (server se band/chalu) ----
 // Firestore config/games { greedy, teenPatti } -> getServerTime ke jawab me aata hai.
-// Fail ho to game chalu maana jata hai (purana server / net issue par game gayab na ho). 2 min cache.
-let switchCache = { at: 0, val: { greedy: true, teenPatti: true }, job: null };
+// Server se 'true' aaye tabhi game dikhta hai; fail / purana server = band. 2 min cache.
+let switchCache = { at: 0, val: { greedy: false, teenPatti: false }, job: null }; // DEFAULT: BAND
 export async function getGameSwitch() {
   if (switchCache.job) return switchCache.job;
   if (Date.now() - switchCache.at < 2 * 60 * 1000) return switchCache.val;
@@ -49,7 +49,7 @@ export async function getGameSwitch() {
       const res = await callable('getServerTime')({});
       noteServerTime(res?.data?.now, sent, Date.now());
       const g = res?.data?.games;
-      if (g && typeof g === 'object') switchCache.val = { greedy: g.greedy !== false, teenPatti: g.teenPatti !== false };
+      if (g && typeof g === 'object') switchCache.val = { greedy: g.greedy === true, teenPatti: g.teenPatti === true };
     } catch (_) {}
     switchCache.at = Date.now();
     switchCache.job = null;

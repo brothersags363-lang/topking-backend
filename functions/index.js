@@ -155,15 +155,15 @@ async function getOrCreateRound(ref, game, roomId, roundId) {
 }
 
 // GAME SWITCH (server se game band/chalu): Firestore me doc  config/games  { greedy: true/false, teenPatti: true/false }
-// false = us game ka button app me chhup jata hai aur yahan bet settle nahi hoti. Doc na ho = sab chalu.
+// true = game chalu. false / field na ho / doc na ho = game BAND (button chhupta hai, bet settle nahi hoti).
 // 60 sec cache -> har call par Firestore read nahi.
-let gameSwitchCache = { at: 0, val: { greedy: true, teenPatti: true } };
+let gameSwitchCache = { at: 0, val: { greedy: false, teenPatti: false } }; // DEFAULT: BAND
 async function getGameSwitch() {
   if (Date.now() - gameSwitchCache.at < 60 * 1000) return gameSwitchCache.val;
   try {
     const snap = await db.doc('config/games').get();
     const d = snap.exists ? snap.data() || {} : {};
-    gameSwitchCache = { at: Date.now(), val: { greedy: d.greedy !== false, teenPatti: d.teenPatti !== false } };
+    gameSwitchCache = { at: Date.now(), val: { greedy: d.greedy === true, teenPatti: d.teenPatti === true } };
   } catch (_) {
     gameSwitchCache.at = Date.now(); // read fail -> purana value, 1 min baad dobara
   }
