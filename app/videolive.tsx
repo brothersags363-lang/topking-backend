@@ -58,6 +58,8 @@ import { useRoomMusic, MusicSheet } from '../components/live/RoomMusic';
 import { doc, getDoc, getDocs, onSnapshot, setDoc, updateDoc, addDoc, deleteDoc, deleteField, increment, collection, query, where, orderBy, limit, writeBatch, runTransaction, serverTimestamp } from '@react-native-firebase/firestore';
 import { createAgoraRtcEngine, ChannelProfileType, ClientRoleType, RtcSurfaceView } from 'react-native-agora';
 import useLiveSwipe from '../utils/useLiveSwipe';
+// @ts-ignore (JS file)
+import { getServerRoomsOnly } from '../utils/recentRooms';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image as ExpoImage } from 'expo-image';
 import { AGORA_APP_ID, STABLE_AVATAR, isVerified, normTickColor, cleanVerified, JOIN_ANIM_VARIANT, HEARTBEAT_INTERVAL, PK_DURATION_SEC, PK_RESULT_SHOW_MS, PK_INVITE_TTL, PK_UID_OFFSET, PK_FRIEND_MODE, PK_FRIEND_LIMIT, VIDEO_PROFILE, VIDEO_PROFILE_LOW, MAX_GUESTS, GUEST_REQUEST_TTL, GUEST_JOIN_GRACE_MS, GUEST_TILE_W, pkPanelHFixed, PK_BAR_H, MATCH_TIMEOUT_SEC, WELCOME_TEXT, uidToNum, fmtK, FILTERS, RECHARGE_ROUTE, GIFT_WRITE_GAP, width, height } from '../components/videolive/constants';
@@ -410,7 +412,7 @@ function VideoLive() {
   // ---------- guest seats ----------
   const [guestSheetVisible, setGuestSheetVisible] = useState(false); // host: requests / guests sheet
   const [guestMicOn, setGuestMicOn] = useState(true); // guest: my own mic switch
-  const [guestCamOn, setGuestCamOn] = useState(false); // guests are AUDIO ONLY // guest: my own camera switch
+  const [guestCamOn, setGuestCamOn] = useState(false); // guest seat par pehle sirf awaaz; menu se camera on/off
   const [remoteVideoOn, setRemoteVideoOn] = useState<Record<number, boolean>>({}); // uid → video is really decoding
   const [guestFollowed, setGuestFollowed] = useState<Set<string>>(new Set());
   const guestPublishingRef = useRef(false);
@@ -1564,12 +1566,16 @@ function VideoLive() {
       const x: any = d.data();
       if (!x?.hostId || x.hostId === currentUid) return;
       if (blockedRef.current.has(x.hostId)) return; // BLOCK: PK list me blocked host nahi
-      const hb = x.lastHeartbeat?.toMillis?.() || 0;
+      // server list (number ms) aur Firestore (Timestamp) dono
+      if (x.status != null && x.status !== "active") return;
+      const hbRaw = x.lastHeartbeat;
+      const hb = typeof hbRaw === "number" ? hbRaw : hbRaw?.toMillis?.() || 0;
       // FIX: host heartbeat ab 60s par likhta hai (HEARTBEAT_INTERVAL), to 45s ka filter har minute me
       // ~15s ke liye live host ko list se gayab kar deta tha. 2.5 x heartbeat = 150s.
       if (!hb || now - hb > 150000) return; // not really live anymore
       // voice rooms can't PK / already in a PK or has a pending invite
-      const busy = x.seatsData ? "Voice room" : x.pk || x.pkInvite ? "In PK" : "";
+      const isVoice = !!x.seatsData && Object.keys(x.seatsData).length > 0;
+      const busy = isVoice ? "Voice room" : x.pk || x.pkInvite || x.pkBusy ? "In PK" : "";
       list.push({
         busy,
         id: d.id,
@@ -1594,8 +1600,18 @@ function VideoLive() {
     if (!force && cached && Date.now() - cached.at < 10000) {
       return includeBusy ? cached.list : cached.list.filter((c: any) => !c.busy);
     }
-    const snap = await getDocs(query(collection(db, "rooms"), where("status", "==", "active")));
-    const list = buildPkCandidates(snap);
+    // BUDGET: pehle har baar SAARE active rooms Firestore se padhte the (random match me har 10s).
+    // Ab server ki cached live list (/live/list, 0 Firestore read). Server purana ho (pkBusy field
+    // nahi) ya fail ho to pehle jaisa Firestore. Invite bhejne se pehle getDoc se taaza check hota hi hai.
+    let list: any[] | null = null;
+    const srv: any[] | null = await getServerRoomsOnly(force ? 0 : 20000);
+    if (srv && srv.every((r: any) => r && typeof r.pkBusy === "boolean")) {
+      list = buildPkCandidates({ forEach: (fn: any) => srv.forEach((r: any) => fn({ id: r.id, data: () => r })) });
+    }
+    if (!list) {
+      const snap = await getDocs(query(collection(db, "rooms"), where("status", "==", "active")));
+      list = buildPkCandidates(snap);
+    }
     pkCandCacheRef.current = { at: Date.now(), list };
     return includeBusy ? list : list.filter((c: any) => !c.busy);
   };
@@ -3092,13 +3108,41 @@ function VideoLive() {
     } catch (_) {}
   }, [amGuest, hostMutedMe, guestMicOn]);
 
-  // guest: camera switch
+  // GUEST CAMERA (Tiki jaisa): seat par aate hi sirf awaaz. 3-line menu se "Camera" dabao -> camera on,
+  // tile me apna video aur sab viewers / host ko dikhe. Dobara dabao -> band (phir sirf awaaz).
   useEffect(() => {
-    if (!amGuest) return;
+    const engine = agoraEngineRef.current;
+    if (!amGuest || !engine || !guestPublishingRef.current) return;
     try {
-      agoraEngineRef.current?.muteLocalVideoStream(true); // audio only
-    } catch (_) {}
+      if (guestCamOn) {
+        engine.enableVideo();
+        engine.enableLocalVideo(true);
+        try { engine.startPreview(); } catch (_) {}
+        engine.muteLocalVideoStream(false);
+        engine.updateChannelMediaOptions({ publishCameraTrack: true });
+      } else {
+        engine.muteLocalVideoStream(true);
+        engine.updateChannelMediaOptions({ publishCameraTrack: false });
+        engine.enableLocalVideo(false);
+      }
+    } catch (e: any) {
+      __DEV__ && console.log("GUEST CAM ERROR:", e?.message || e);
+    }
   }, [amGuest, guestCamOn]);
+
+  const toggleGuestCam = async () => {
+    if (!amGuest) return;
+    if (!guestCamOn && Platform.OS === "android") {
+      try {
+        const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA);
+        if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+          showToast("Camera permission needed");
+          return;
+        }
+      } catch (_) { return; }
+    }
+    setGuestCamOn((v) => !v);
+  };
 
   const toggleGuestMic = () => {
     if (hostMutedMe) {
@@ -4379,6 +4423,16 @@ function VideoLive() {
                 icon: <Ionicons name={hostMutedMe || !guestMicOn ? "mic-off" : "mic"} size={24} color="#fff" />,
                 onPress: toggleGuestMic,
               },
+              {
+                key: "gcam",
+                label: guestCamOn ? "Camera off" : "Camera on",
+                active: guestCamOn,
+                icon: <Ionicons name={guestCamOn ? "videocam" : "videocam-off"} size={24} color="#fff" />,
+                onPress: toggleGuestCam,
+              },
+              ...(guestCamOn
+                ? [{ key: "gflip", label: "Flip", icon: <Ionicons name="camera-reverse-outline" size={24} color="#fff" />, onPress: () => { try { agoraEngineRef.current?.switchCamera(); } catch (_) {} } }]
+                : []),
               {
                 key: "gleave",
                 label: "Leave call",

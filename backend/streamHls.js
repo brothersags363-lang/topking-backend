@@ -123,7 +123,14 @@ module.exports = function registerStreamHls({ app, db, verifyUser, uploadLimiter
 
       for (const docSnap of snap.docs) {
         const d = docSnap.data() || {};
-        if (!d.streamUid) continue;
+        if (!d.streamUid) {
+          // BUDGET: bina streamUid wali doc har minute dobara padhi jaati thi (hamesha ke liye).
+          // 1 ghante se purani ho to "failed" -> query me dobara nahi aayegi (video mp4 se chalta rahega).
+          if (tsMs(d.createdAt) > 0 && Date.now() - tsMs(d.createdAt) > GIVE_UP_MS) {
+            await docSnap.ref.update({ hlsReady: "failed" }).catch(() => {});
+          }
+          continue;
+        }
         try {
           const v = await getVideo(d.streamUid);
           const state = v && v.status && v.status.state;

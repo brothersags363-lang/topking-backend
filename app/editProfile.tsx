@@ -113,7 +113,7 @@ export default function EditProfileScreen() {
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const [orig, setOrig] = useState({ username: '', usernameChangedAt: 0 });
+  const [orig, setOrig] = useState({ username: '', usernameChangedAt: 0, photo: '' });
   const [email, setEmail] = useState('');
   const [photo, setPhoto] = useState('');
   const [name, setName] = useState('');
@@ -140,7 +140,7 @@ export default function EditProfileScreen() {
         const uname = d.username || user.email?.split('@')[0] || 'user';
         const forced = d.usernameSet === false;
         if (forced) setMustSetUsername(true);
-        setOrig({ username: uname, usernameChangedAt: forced ? 0 : toMillis(d.usernameChangedAt) });
+        setOrig({ username: uname, usernameChangedAt: forced ? 0 : toMillis(d.usernameChangedAt), photo: d.profileImg || '' });
         setUsername(forced ? '' : uname); // forced: khali field, user khud likhe
         setName(sanitizeName(d.name || ''));
         setBio(cleanBio(d.bioText));
@@ -249,7 +249,10 @@ export default function EditProfileScreen() {
       );
 
       // Naam / dp badla hai to videos + comments me bhi (background, wait nahi)
-      syncMyIdentity(user.uid, cleanUsername, imageUrl);
+      // BUDGET: sirf bio / naam / category badla ho to saare videos + comments dobara padhna-likhna bekaar tha
+      if (usernameChanged || (imageUrl || '') !== (orig.photo || '')) {
+        syncMyIdentity(user.uid, cleanUsername, imageUrl);
+      }
 
       if (mustSetUsername) {
         setMustSetUsername(false);

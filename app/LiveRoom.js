@@ -840,9 +840,9 @@ useEffect(() => {
   }
 }, [isAdmin, !!roomData]); // eslint-disable-line react-hooks/exhaustive-deps
 
-// host 9 ya 12 seat rakh sakta hai (room doc ke `seatCount` se). 9 = 3-3-3, 12 = 4-4-4-4
-const seatCount = roomData?.seatCount === 12 ? 12 : 9;
-const seatCols = seatCount === 12 ? 4 : 3;
+// SIRF 9 SEAT (3-3-3). "3 Seat Add" (12 seat) wala option hata diya.
+const seatCount = 9;
+const seatCols = 3;
 const seatCellW = seatCols === 4 ? SEAT_CELL_W4 : SEAT_CELL_W;
 
 const changeSeatCount = useCallback(async (n) => {
@@ -859,6 +859,11 @@ const changeSeatCount = useCallback(async (n) => {
   });
   try { await updateDoc(doc(db, 'rooms', roomId), updates); } catch (e) { log(e); }
 }, [roomId, canManage, roomData?.seatsData]);
+// Purana room 12 seat par chal raha ho -> host / admin ke kholte hi 9 (seat 10-12 wale neeche utar jaate hain,
+// warna wo dikhte nahi par mic chalta rehta)
+useEffect(() => {
+  if (canManage && roomData?.seatCount === 12) changeSeatCount(9);
+}, [canManage, roomData?.seatCount, changeSeatCount]);
 const chatLocked = !!roomData?.chatLocked;
 const [hostPanelVisible, setHostPanelVisible] = useState(false);
 const [inviteBusy, setInviteBusy] = useState(false);
@@ -1812,7 +1817,9 @@ useEffect(() => {
   const roomRef = doc(db, "rooms", roomId);
   const beat = () => { updateDoc(roomRef, { hostHeartbeat: serverTimestamp() }).catch(() => {}); };
   beat();
-  const timer = setInterval(beat, 60000);
+  // BUDGET: har heartbeat write room ke HAR viewer ko 1 read padta hai. Live list / viewers
+  // 10 min ka timeout rakhte hain, isliye 1 min ki jagah 2 min kaafi hai (reads aadhe).
+  const timer = setInterval(beat, 120000);
   const sub = AppState.addEventListener("change", (st) => { if (st === "active") beat(); });
   return () => { clearInterval(timer); sub.remove(); };
 }, [roomId, currentUserRole]);
@@ -3768,7 +3775,7 @@ const approveRequest = (user) => {
       // user ko bhi sirf ek hop me. Seat sirf dotted-path se likhi jati hai, isliye baaki seats nahi chhedti.
       const data = roomDataRef.current || {};
       const seats = data.seatsData || {};
-      const maxSeats = data.seatCount === 12 ? 12 : 9;
+      const maxSeats = 9; // sirf 9 seat
       const justTaken = justApprovedSeatsRef.current;
 
       // request ab bhi maujood hai? (user ne cancel ya host ne reject kar diya ho to skip)
@@ -3897,6 +3904,13 @@ const muteSpeaker = async () => {
 
     const roomRef = doc(db, "rooms", roomId);
 
+    // USER NE KHUD MUTE KIYA hai -> host / admin unmute NAHI kar sakte (sirf user khud)
+    if (selectedSpeaker?.isMuted && selectedSpeaker?.selfMuted && !selectedSpeaker?.mutedByHost) {
+      setSpeakerModalVisible(false);
+      Alert.alert("Muted by user", "This user muted their own mic. Only they can unmute.");
+      return;
+    }
+
     await updateDoc(roomRef,{
   [`seatsData.${selectedSeatKey}.isMuted`]:
     !selectedSpeaker.isMuted,
@@ -3976,8 +3990,9 @@ if(mySeatData?.mutedByHost){
   {
     [`seatsData.${mySeat}.isMuted`]:newValue,
 
-    // khud mute/unmute kiya
-    [`seatsData.${mySeat}.mutedByHost`]:false
+    // khud mute/unmute kiya (selfMuted = host isse unmute nahi kar sakta)
+    [`seatsData.${mySeat}.mutedByHost`]:false,
+    [`seatsData.${mySeat}.selfMuted`]:newValue
   }
 );
 
@@ -5219,7 +5234,7 @@ user?.seatKey
   {speakerModalVisible && (
     <>
       <SheetChip label="❌ Remove" color="#DC2626" onPress={() => { removeSpeaker(selectedSeatKey); setSpeakerModalVisible(false); }} />
-      <SheetChip label={selectedSpeaker?.isMuted ? "🔇 Unmute" : "🔊 Mute"} color="#374151" onPress={muteSpeaker} />
+      <SheetChip label={selectedSpeaker?.isMuted && selectedSpeaker?.selfMuted && !selectedSpeaker?.mutedByHost ? "🔇 Muted by user" : selectedSpeaker?.isMuted ? "🔇 Unmute" : "🔊 Mute"} color="#374151" onPress={muteSpeaker} />
     </>
   )}
   {canManage && !!selectedSpeaker?.userId && selectedSpeaker.userId !== currentUid && selectedSpeaker.userId !== roomData?.hostId && (

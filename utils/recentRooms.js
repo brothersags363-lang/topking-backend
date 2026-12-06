@@ -303,3 +303,21 @@ export async function getRecentRooms(db) {
     }
   }
 }
+
+// BUDGET: sirf server ki cached list (koi Firestore read nahi). PK random match / PK sheet
+// isse lete hain. Shared list 20 sec se taaza ho to wahi, warna ek fetch. Fail par null
+// (caller apna purana Firestore rasta chalata hai).
+export async function getServerRoomsOnly(maxAgeMs = 20000) {
+  try {
+    if (shared && shared.loaded && Date.now() - (shared.lastAt || 0) < maxAgeMs) {
+      const arr = [];
+      shared.rooms.forEach((v) => arr.push(v.data));
+      return arr;
+    }
+    if (isGuest()) return null;
+    const rooms = await fetchList();
+    return Array.isArray(rooms) ? rooms : null;
+  } catch (_) {
+    return null;
+  }
+}

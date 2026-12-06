@@ -53,6 +53,8 @@ function trim(id, d) {
     createdAt: ms(d.createdAt),
     hostHeartbeat: ms(d.hostHeartbeat),
     lastHeartbeat: ms(d.lastHeartbeat),
+    // PK random match / PK sheet ab isi list se (phone se Firestore read nahi)
+    pkBusy: !!(d.pk || d.pkInvite),
   };
   // sirf host ke stars (sort ke liye)
   if (hostId && d.seatStars && d.seatStars[hostId] != null) {

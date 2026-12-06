@@ -4,7 +4,7 @@
 // Firestore me kuch write nahi hota -> sasta aur safe. Ek hi listener poori app ke liye.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getAuth, onAuthStateChanged } from '@react-native-firebase/auth';
-import { collection, getFirestore, limit, onSnapshot, orderBy, query } from '@react-native-firebase/firestore';
+import { collection, getFirestore, limit, onSnapshot, orderBy, query, where, Timestamp } from '@react-native-firebase/firestore';
 import { useSyncExternalStore } from 'react';
 
 const KEY = (uid: string) => `inbox_last_seen_${uid}`;
@@ -54,7 +54,14 @@ async function start(u: string) {
 
   unsubs.push(
     onSnapshot(
-      query(collection(db, 'users', u, 'notifications'), orderBy('createdAt', 'desc'), limit(100)),
+      // BUDGET: pehle har app-open par aakhri 100 notifications padhte the (sirf badge ke liye).
+      // Ab sirf wo jo last "seen" ke BAAD aaye (badge me wahi gine jaate hain) -> aam taur par 0-5 reads.
+      query(
+        collection(db, 'users', u, 'notifications'),
+        where('createdAt', '>', Timestamp.fromMillis(lastSeen)),
+        orderBy('createdAt', 'desc'),
+        limit(100)
+      ),
       (snap) => {
         notifs = snap.docs
           .map((d) => ({ at: ms((d.data() as any).createdAt) }))

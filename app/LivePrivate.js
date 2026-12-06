@@ -933,23 +933,7 @@ const HostPanelSheet = memo(
               </TouchableOpacity>
             </View>
 
-            <View style={{ flexDirection: 'row', marginBottom: 14 }}>
-              {seatCount === 12 ? (
-                <TouchableOpacity
-                  onPress={() => onChangeSeats && onChangeSeats(9)}
-                  style={{ flex: 1, paddingVertical: 12, borderRadius: 14, alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.10)' }}
-                >
-                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 13 }}>➖ 3 Seat Kam (9 • 3-3-3)</Text>
-                </TouchableOpacity>
-              ) : (
-                <TouchableOpacity
-                  onPress={() => onChangeSeats && onChangeSeats(12)}
-                  style={{ flex: 1, paddingVertical: 12, borderRadius: 14, alignItems: 'center', backgroundColor: '#00c27a' }}
-                >
-                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 13 }}>➕ 3 Seat Add (12 • 4-4-4-4)</Text>
-                </TouchableOpacity>
-              )}
-            </View>
+            {/* 9 seat hi (3 Seat Add / Kam wala button hata diya) */}
 
             <Text style={{ color: '#bbb', fontSize: 13, marginBottom: 6 }}>
               👥 Listeners ({users.length})
@@ -1750,8 +1734,9 @@ useEffect(() => {
 }, [isAdmin, !!roomData]); // eslint-disable-line react-hooks/exhaustive-deps
 
 // host 9 ya 12 seat rakh sakta hai (room doc ke `seatCount` se). 9 = 3-3-3, 12 = 4-4-4-4
-const seatCount = roomData?.seatCount === 12 ? 12 : 9;
-const seatCols = seatCount === 12 ? 4 : 3;
+// SIRF 9 SEAT (3-3-3). "3 Seat Add" (12 seat) wala option hata diya.
+const seatCount = 9;
+const seatCols = 3;
 const seatCellW = seatCols === 4 ? SEAT_CELL_W4 : SEAT_CELL_W;
 
 const changeSeatCount = useCallback(async (n) => {
@@ -1768,6 +1753,10 @@ const changeSeatCount = useCallback(async (n) => {
   });
   try { await updateDoc(doc(db, 'rooms', roomId), updates); } catch (e) { log(e); }
 }, [roomId, canManage, roomData?.seatsData]);
+// Purana room 12 seat par ho -> host / admin ke kholte hi 9 (seat 10-12 wale neeche)
+useEffect(() => {
+  if (canManage && roomData?.seatCount === 12) changeSeatCount(9);
+}, [canManage, roomData?.seatCount, changeSeatCount]);
 const chatLocked = !!roomData?.chatLocked;
 const [hostPanelVisible, setHostPanelVisible] = useState(false);
 const [inviteBusy, setInviteBusy] = useState(false);
@@ -2677,7 +2666,9 @@ useEffect(() => {
   const roomRef = doc(db, "rooms", roomId);
   const beat = () => { updateDoc(roomRef, { hostHeartbeat: serverTimestamp() }).catch(() => {}); };
   beat();
-  const timer = setInterval(beat, 60000);
+  // BUDGET: har heartbeat write room ke HAR viewer ko 1 read padta hai. Live list / viewers
+  // 10 min ka timeout rakhte hain, isliye 1 min ki jagah 2 min kaafi hai (reads aadhe).
+  const timer = setInterval(beat, 120000);
   const sub = AppState.addEventListener("change", (st) => { if (st === "active") beat(); });
   return () => { clearInterval(timer); sub.remove(); };
 }, [roomId, currentUserRole]);
@@ -3976,31 +3967,38 @@ useEffect(() => () => {
 }, []);
 
 // ---- VIEWER HEARTBEAT (app kill hone par ghost user na bache) ----
-// Har 5 min me meri audience doc par chhota lastSeen write (merge => hearts/chat par asar nahi).
+// Har 15 min me meri audience doc par chhota lastSeen write (merge => hearts/chat par asar nahi).
 // Doc host ne galti se hata di ho (jaise app background tha) to ye use wapas bana deta hai.
+// BUDGET (LiveRoom jaisa): ye write audience listener se room ke HAR viewer ko read banta hai
+// (N viewers x har heartbeat = N^2 reads). Pehle 5 min + har foreground par; ab 15 min, aur
+// foreground par bhi 3 min me max ek baar. Host sweep ka STALE_MS isi hisaab se 40 min.
+const VIEWER_BEAT_MS = 15 * 60 * 1000;
 useEffect(() => {
   if (!db || !roomId || !currentUid) return;
+  let lastBeatAt = 0;
   const beat = () => {
     if (exitingRef.current || roomEndedRef.current || !audiencePayloadRef.current) return;
     if (ghostRef.current) return; // ghost: audience doc kabhi nahi
     if (roomDataRef.current?.kicked?.[currentUid]) return;
     if (roomDataRef.current?.hostId === currentUid) return;
+    if (Date.now() - lastBeatAt < 3 * 60 * 1000) return;
+    lastBeatAt = Date.now();
     setDoc(
       doc(db, 'rooms', roomId, 'audience', currentUid),
       { ...audiencePayloadRef.current, lastSeen: Date.now() },
       { merge: true }
     ).catch(() => {});
   };
-  const timer = setInterval(beat, 300000);
+  const timer = setInterval(beat, VIEWER_BEAT_MS);
   const sub = AppState.addEventListener('change', (st) => { if (st === 'active') beat(); });
   return () => { clearInterval(timer); sub.remove(); };
 }, [roomId, currentUid]);
 
-// ---- HOST SWEEP: 5 min tak heartbeat na aaye to user + uski seat hata do ----
+// ---- HOST SWEEP: 40 min tak heartbeat na aaye to user + uski seat hata do (2.5 x VIEWER_BEAT_MS) ----
 // Time host ke LOCAL clock se naapa jata hai (phones ki clock alag ho to bhi galat nahi hoga).
 useEffect(() => {
   if (!db || !roomId || currentUserRole !== 'host') return;
-  const STALE_MS = 12 * 60 * 1000;
+  const STALE_MS = 40 * 60 * 1000;
   const sweep = async () => {
     const now = Date.now();
     const seen = audSeenRef.current;
@@ -4707,7 +4705,7 @@ const approveRequest = (user) => {
       // user ko bhi sirf ek hop me. Seat sirf dotted-path se likhi jati hai, isliye baaki seats nahi chhedti.
       const data = roomDataRef.current || {};
       const seats = data.seatsData || {};
-      const maxSeats = data.seatCount === 12 ? 12 : 9;
+      const maxSeats = 9; // sirf 9 seat
       const justTaken = justApprovedSeatsRef.current;
 
       // request ab bhi maujood hai? (user ne cancel ya host ne reject kar diya ho to skip)
@@ -4836,6 +4834,13 @@ const muteSpeaker = async () => {
 
     const roomRef = doc(db, "rooms", roomId);
 
+    // USER NE KHUD MUTE KIYA hai -> host / admin unmute NAHI kar sakte (sirf user khud)
+    if (selectedSpeaker?.isMuted && selectedSpeaker?.selfMuted && !selectedSpeaker?.mutedByHost) {
+      setSpeakerModalVisible(false);
+      Alert.alert("Muted by user", "This user muted their own mic. Only they can unmute.");
+      return;
+    }
+
     await updateDoc(roomRef,{
   [`seatsData.${selectedSeatKey}.isMuted`]:
     !selectedSpeaker.isMuted,
@@ -4915,8 +4920,9 @@ if(mySeatData?.mutedByHost){
   {
     [`seatsData.${mySeat}.isMuted`]:newValue,
 
-    // khud mute/unmute kiya
-    [`seatsData.${mySeat}.mutedByHost`]:false
+    // khud mute/unmute kiya (selfMuted = host isse unmute nahi kar sakta)
+    [`seatsData.${mySeat}.mutedByHost`]:false,
+    [`seatsData.${mySeat}.selfMuted`]:newValue
   }
 );
 
@@ -6031,7 +6037,7 @@ user?.seatKey
   {speakerModalVisible && (
     <>
       <SheetChip label="❌ Remove" color="#DC2626" onPress={() => { removeSpeaker(selectedSeatKey); setSpeakerModalVisible(false); }} />
-      <SheetChip label={selectedSpeaker?.isMuted ? "🔇 Unmute" : "🔊 Mute"} color="#374151" onPress={muteSpeaker} />
+      <SheetChip label={selectedSpeaker?.isMuted && selectedSpeaker?.selfMuted && !selectedSpeaker?.mutedByHost ? "🔇 Muted by user" : selectedSpeaker?.isMuted ? "🔇 Unmute" : "🔊 Mute"} color="#374151" onPress={muteSpeaker} />
     </>
   )}
   {canManage && !!selectedSpeaker?.userId && selectedSpeaker.userId !== currentUid && selectedSpeaker.userId !== roomData?.hostId && (

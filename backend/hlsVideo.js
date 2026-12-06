@@ -180,10 +180,17 @@ module.exports = function registerHls({ app, db, admin, r2, ffmpegPath, verifyUs
   let busy = false;
 
   // pending (ya bahut der se atka processing) EK video uthao -- transaction se, taaki do jagah na chale
+  // BUDGET: khaali line par bhi har 20 sec 2 Firestore query chalti thi (~8,600 reads/din bina kaam).
+  // Ab "processing me atki" wali query 5 min me ek baar; pending query khaali mile to
+  // agla check dheere-dheere 20s -> 40s -> 80s -> max 2 min. Naya video aate hi (/hls/queue) turant.
+  let lastStuckCheck = 0;
+  let idleUntil = 0;
+  let idleStep = 0;
   async function claimOne() {
     const snap = await db.collection("all_videos").where("hlsState", "==", "pending").limit(3).get();
     let docs = snap.docs;
-    if (!docs.length) {
+    if (!docs.length && Date.now() - lastStuckCheck > 5 * 60 * 1000) {
+      lastStuckCheck = Date.now();
       const stuck = await db.collection("all_videos").where("hlsState", "==", "processing").limit(3).get();
       docs = stuck.docs.filter((d) => Date.now() - Number(d.data().hlsStartedAt || 0) > STUCK_MS);
     }
@@ -247,12 +254,20 @@ module.exports = function registerHls({ app, db, admin, r2, ffmpegPath, verifyUs
     }
   }
 
-  async function tick() {
+  async function tick(force) {
     if (busy) return;
+    if (force !== true && Date.now() < idleUntil) return;
     busy = true;
     let docSnap = null;
     try {
       docSnap = await claimOne();
+      if (docSnap) {
+        idleStep = 0;
+        idleUntil = 0;
+      } else {
+        idleStep = Math.min(idleStep + 1, 4);
+        idleUntil = Date.now() + Math.min(POLL_MS * Math.pow(2, idleStep - 1), 2 * 60 * 1000) - 1000;
+      }
       if (docSnap) await processDoc(docSnap);
     } catch (e) {
       console.error("hlsVideo error:", docSnap && docSnap.id, e && e.message);
@@ -266,7 +281,7 @@ module.exports = function registerHls({ app, db, admin, r2, ffmpegPath, verifyUs
     } finally {
       busy = false;
       // ek ho gaya to agla turant (line me aur hon to)
-      if (docSnap) setTimeout(tick, 1000);
+      if (docSnap) setTimeout(() => tick(true), 1000);
     }
   }
 
@@ -290,7 +305,7 @@ module.exports = function registerHls({ app, db, admin, r2, ffmpegPath, verifyUs
         if (d.hlsState || d.hlsReady === true) return res.json({ success: true, state: d.hlsState || "ready" });
         if (!keyFromUrl(d.videoUrl || d.video)) return res.json({ success: true, state: "skip" });
         await ref.update({ hlsState: "pending", feedAfter: Date.now() + 10 * 60 * 1000 });
-        if (ROLE !== "api") setTimeout(tick, 500); // isi server par worker ho to turant shuru
+        if (ROLE !== "api") setTimeout(() => tick(true), 500); // isi server par worker ho to turant shuru
         return res.json({ success: true, state: "pending" });
       } catch (e) {
         console.error("HLS QUEUE ERROR:", e && e.message);
@@ -303,7 +318,7 @@ module.exports = function registerHls({ app, db, admin, r2, ffmpegPath, verifyUs
     console.log("hlsVideo: API mode (sirf line me daalta hai; tukde alag worker server banata hai)");
     return;
   }
-  setInterval(tick, POLL_MS);
-  setTimeout(tick, 5000);
+  setInterval(() => tick(false), POLL_MS);
+  setTimeout(() => tick(true), 5000);
   console.log(`hlsVideo: ON${ROLE === "worker" ? " (WORKER)" : ""} (apna HLS -> R2, ek baar me ek video)`);
 };
