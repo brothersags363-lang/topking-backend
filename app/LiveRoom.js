@@ -115,9 +115,6 @@ import { useJoinDelay } from '../components/live/useJoinDelay';
 import { ViewersSheet as _ViewersSheet, GiftersSheet as _GiftersSheet, RoomMenuSheet as _RoomMenuSheet, EmojiStrip } from '../components/live/RoomSheets';
 import { T } from '../components/live/liveTheme';
 import { useRoomMusic, MusicFab, MusicSheet as _MusicSheet } from '../components/live/RoomMusic';
-import _TeenPattiGame from '../components/live/TeenPattiGame';
-import _GreedyGame from '../components/live/GreedyGame';
-import { getGameSwitch } from '../components/live/liveGameServer';
 
 
 import { useSafeAreaInsets, SafeAreaProvider } from 'react-native-safe-area-context';
@@ -154,8 +151,6 @@ const GiftersSheet = stableMemo(_GiftersSheet);
 const RoomMenuSheet = stableMemo(_RoomMenuSheet);
 const MusicSheet = stableMemo(_MusicSheet);
 const HostPanelSheet = stableMemo(_HostPanelSheet);
-const TeenPattiGame = stableMemo(_TeenPattiGame);
-const GreedyGame = stableMemo(_GreedyGame);
 const OfficialLiveTools = stableMemo(_OfficialLiveTools);
 const LiveSharePopup = stableMemo(_LiveSharePopup);
 
@@ -597,13 +592,6 @@ const [moreVisible, setMoreVisible] = useState(false); // 3-line menu
 // ===== TEEN PATTI GAME (aadhi screen, nav bar ke upar) =====
 // gameOpen: false | 'teen' | 'greedy'
 const [gameOpen, setGameOpen] = useState(false);
-// GAME SWITCH: server (Firestore config/games) me true ho tabhi game button dikhta hai. Default: band.
-const [gameSwitch, setGameSwitch] = useState({ greedy: false, teenPatti: false }); // default band
-useEffect(() => {
-  let alive = true;
-  getGameSwitch().then((g) => { if (alive && g) setGameSwitch(g); }).catch(() => {});
-  return () => { alive = false; };
-}, []);
 const [gamePickerOpen, setGamePickerOpen] = useState(false);
 const gameOpenRef = useRef(false);
 gameOpenRef.current = gameOpen;
@@ -4866,27 +4854,6 @@ return (
   />
 )}
 
-    {/* ===== TEEN PATTI: neeche aadha screen, navigation bar ke upar; upar seats dikhti rahengi ===== */}
-    {gameOpen === 'teen' && (
-      <TeenPattiGame
-        db={db}
-        uid={currentUid}
-        roomId={roomId}
-        stars={stars}
-        bottom={Math.max(insets.bottom, 10)}
-        onClose={() => setGameOpen(false)}
-      />
-    )}
-    {gameOpen === 'greedy' && (
-      <GreedyGame
-        db={db}
-        uid={currentUid}
-        roomId={roomId}
-        stars={stars}
-        bottom={Math.max(insets.bottom, 10)}
-        onClose={() => setGameOpen(false)}
-      />
-    )}
 
     {emojiOpen && (
       <ReAnimated.View
@@ -5731,19 +5698,7 @@ onPress={sendInvite}
               </TouchableOpacity>
             )}
 
-            {gameSwitch.teenPatti === true && (
-              <TouchableOpacity style={styles.moreTile} activeOpacity={0.7} onPress={() => moreGo(() => setGameOpen('teen'))}>
-                <View style={styles.moreIcon}><Text allowFontScaling={false} style={{ fontSize: 22 }}>🎴</Text></View>
-                <Text allowFontScaling={false} style={styles.moreTxt} numberOfLines={1}>Teen Patti</Text>
-              </TouchableOpacity>
-            )}
 
-            {gameSwitch.greedy === true && (
-              <TouchableOpacity style={styles.moreTile} activeOpacity={0.7} onPress={() => moreGo(() => setGameOpen('greedy'))}>
-                <View style={styles.moreIcon}><Text allowFontScaling={false} style={{ fontSize: 22 }}>🐰</Text></View>
-                <Text allowFontScaling={false} style={styles.moreTxt} numberOfLines={1}>Greedy</Text>
-              </TouchableOpacity>
-            )}
 
             <TouchableOpacity style={styles.moreTile} activeOpacity={0.7} onPress={() => moreGo(() => setMenuVisible(true))}>
               <View style={styles.moreIcon}><Ionicons name="ellipsis-horizontal" size={22} color="#fff" /></View>
