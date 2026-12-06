@@ -13,11 +13,11 @@ import {
   TouchableOpacity,
   ScrollView,
   Alert,
-  Image,
   PanResponder,
   Animated,
   Easing,
 } from 'react-native';
+import Image from '../components/FastImage'; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { scopedBackHandler } from '../utils/scopedBack';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

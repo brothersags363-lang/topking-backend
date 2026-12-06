@@ -70,7 +70,7 @@ module.exports = function mountPayments({ app, db, admin, verifyUser, rateLimit 
         if (balance < amount) throw new Error("NO_STARS");
         const lvlStars = await readLevelStars(tx, senderWalletRef, sSnap.data());
 
-        tx.update(senderWalletRef, spendFields(FieldValue, lvlStars, amount));
+        tx.update(senderWalletRef, spendFields(FieldValue, lvlStars, amount, sSnap.data()));
 
         tx.set(
           ownerWalletRef,

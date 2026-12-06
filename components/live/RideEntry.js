@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, memo } from 'react';
-import { View, Text, Image, Animated, Easing, Dimensions, StyleSheet } from 'react-native';
+import { View, Text, Animated, Easing, Dimensions, StyleSheet } from 'react-native';
+import Image from '../FastImage'; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';

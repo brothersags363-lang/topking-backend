@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   
   TextInput,
-  Image,
   Alert,
   StatusBar,
   ScrollView,
@@ -17,6 +16,7 @@ import {
   BackHandler,
   Modal
 } from 'react-native';
+import Image from '../components/FastImage'; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from '../utils/scopedBack';
 import * as ImagePicker from 'expo-image-picker';

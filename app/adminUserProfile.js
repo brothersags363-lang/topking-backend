@@ -3,13 +3,13 @@ import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
-  Image,
   ScrollView,
   StyleSheet,
   ActivityIndicator,
   TouchableOpacity,
   Alert,
 } from "react-native";
+import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { useLocalSearchParams } from "expo-router";
 import { useRouter } from "../utils/safeRouter";
 import { collection, doc, onSnapshot, query, where } from "@react-native-firebase/firestore";

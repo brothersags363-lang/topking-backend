@@ -6,10 +6,10 @@ import {
   TextInput,
   FlatList,
   TouchableOpacity,
-  Image,
   StyleSheet,
   ActivityIndicator,
 } from "react-native";
+import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { useRouter } from "../utils/safeRouter";
 import { collection, doc, getDoc, getDocs, query, limit, orderBy, startAt, endAt } from "@react-native-firebase/firestore";
 import { Ionicons } from "@expo/vector-icons";

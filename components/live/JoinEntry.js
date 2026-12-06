@@ -2,12 +2,12 @@ import React, { useEffect, useRef, useState, memo } from 'react';
 import {
   View,
   Text,
-  Image,
   Animated,
   Easing,
   Dimensions,
   StyleSheet,
 } from 'react-native';
+import Image from '../FastImage'; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import LevelFrame, { getTier } from '../LevelFrame';

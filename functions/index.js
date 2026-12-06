@@ -154,13 +154,30 @@ async function getOrCreateRound(ref, game, roomId, roundId) {
   }
 }
 
-exports.getServerTime = onCall({ region: REGION, maxInstances: 20 }, async () => ({ now: Date.now() }));
+// GAME SWITCH (server se game band/chalu): Firestore me doc  config/games  { greedy: true/false, teenPatti: true/false }
+// false = us game ka button app me chhup jata hai aur yahan bet settle nahi hoti. Doc na ho = sab chalu.
+// 60 sec cache -> har call par Firestore read nahi.
+let gameSwitchCache = { at: 0, val: { greedy: true, teenPatti: true } };
+async function getGameSwitch() {
+  if (Date.now() - gameSwitchCache.at < 60 * 1000) return gameSwitchCache.val;
+  try {
+    const snap = await db.doc('config/games').get();
+    const d = snap.exists ? snap.data() || {} : {};
+    gameSwitchCache = { at: Date.now(), val: { greedy: d.greedy !== false, teenPatti: d.teenPatti !== false } };
+  } catch (_) {
+    gameSwitchCache.at = Date.now(); // read fail -> purana value, 1 min baad dobara
+  }
+  return gameSwitchCache.val;
+}
+
+exports.getServerTime = onCall({ region: REGION, maxInstances: 20 }, async () => ({ now: Date.now(), games: await getGameSwitch() }));
 
 exports.settleLiveGame = onCall({ region: REGION, enforceAppCheck: false, maxInstances: 20, timeoutSeconds: 30 }, async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Please sign in before playing.');
   const uid = request.auth.uid;
   const { game, roundId, roomId } = request.data || {};
   if (!['greedy', 'teenPatti'].includes(game)) throw new HttpsError('invalid-argument', 'Unknown game.');
+  if ((await getGameSwitch())[game] === false) throw new HttpsError('failed-precondition', 'This game is turned off right now.');
   if (typeof roundId !== 'string' || !/^[A-Za-z0-9_-]{8,160}$/.test(roundId)) throw new HttpsError('invalid-argument', 'Invalid round ID.');
 
   // Round ID = "<prefix>-<bucket>". Sirf current bucket +-1 accept (slow network / chhota clock difference).
@@ -296,7 +313,7 @@ exports.moderatePrivateChat = onDocumentCreated(
 //  - Admin ne manualLevel diya ho to level uske neeche nahi girta
 // Client wallets.level likh nahi sakta (rules), sirf ye function likhta hai.
 // =====================================================================
-const LEVEL_STEPS = [10, 60, 100, 160, 200, 280, 360, 540, 670, 870, 1000, 1150, 1300, 1600, 1900, 2400, 2800, 3500, 4000, 5050, 6100, 7200, 8200, 9000, 10500, 12300, 14000, 17000, 19000, 23000, 26000, 31000, 43000, 51000, 67000, 78000, 89000, 99000, 101000, 110000, 125000, 155000, 189000, 210000, 260000, 299000, 310000, 385000, 440000, 499000]; // LEVEL_STEPS[i] = Level (i+1) ke liye kitna kharch chahiye
+const LEVEL_STEPS = [10, 60, 100, 160, 200, 280, 360, 540, 670, 870, 1000, 1150, 1300, 1600, 1900, 2400, 2800, 3500, 4000, 8050, 12100, 19000, 25200, 29000, 31150, 42300, 54000, 67000, 79000, 83000, 92000, 100000, 123000, 131000, 157000, 188000, 199000, 220000, 239100, 250000, 285000, 325000, 349000, 380000, 410000, 470000, 499000, 575000, 640000, 799000]; // WALLET TABLE (app/wallet.tsx getLevel) se same. Pehle Lv50 = 499000 tha, ab 799000 // LEVEL_STEPS[i] = Level (i+1) ke liye kitna kharch chahiye
 
 function levelFromSpent(spent) {
   const n = Number(spent) || 0;
@@ -314,7 +331,10 @@ exports.syncWalletLevel = onDocumentWritten(
     if (!after || !after.exists) return;
     const d = after.data() || {};
     const manual = Math.min(50, Math.max(0, Math.floor(Number(d.manualLevel) || 0)));
-    const target = Math.max(levelFromSpent(d.totalSpent), manual);
+    let target = Math.max(levelFromSpent(d.totalSpent), manual);
+    // LEVEL KABHI NA GIRE: naya (mehenga) table aane par purane users ka jo level zyada tha wahi rahe.
+    // Ghatana ho to admin /admin/recalc-levels (force) chalaye.
+    if (!d.manualLevel && (Number(d.level) || 0) > target) target = Number(d.level) || 0;
     if ((Number(d.level) || 0) === target) return; // koi change nahi -> dobara write nahi (loop nahi)
     await after.ref.update({ level: target });
   }

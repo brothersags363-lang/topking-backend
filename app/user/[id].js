@@ -4,7 +4,6 @@ import {
   View,
  Text,
   StyleSheet,
- Image,
   TouchableOpacity,
   
   Dimensions,
@@ -14,6 +13,7 @@ import {
   Platform,
   Alert,
 } from 'react-native';
+import Image from '../../components/FastImage'; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import SafeAreaView from '../../components/SafeView';
 
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';

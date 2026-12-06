@@ -16,7 +16,6 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -25,6 +24,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import Image from "../FastImage"; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { Ionicons } from "@expo/vector-icons";
 import { auth } from "../../app/firebaseConfig";
 import useIsOfficial from "../../app/useIsOfficial";

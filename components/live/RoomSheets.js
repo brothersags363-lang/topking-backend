@@ -3,8 +3,9 @@ import TCoin from '../TCoin';
 import React, { memo, useMemo, useEffect, useState } from 'react';
 import { doc, getDoc } from '@react-native-firebase/firestore';
 import {
-  View, Text, Image, Modal, FlatList, TouchableOpacity, Pressable, StyleSheet, ScrollView,
+  View, Text, Modal, FlatList, TouchableOpacity, Pressable, StyleSheet, ScrollView,
 } from 'react-native';
+import Image from '../FastImage'; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import LevelFrame from '../LevelFrame';
 import { T } from './liveTheme';

@@ -4,11 +4,11 @@ import {
   Text,
   TextInput,
   FlatList,
-  Image,
   TouchableOpacity,
   StyleSheet,
   Alert,
 } from "react-native";
+import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { collection, limit, onSnapshot, orderBy, query } from "@react-native-firebase/firestore";
 import { Ionicons } from "@expo/vector-icons";
 import { db } from "./firebaseConfig";

@@ -3,8 +3,9 @@ import React, { useState, useEffect, useCallback, memo } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TextInput, 
   TouchableOpacity, KeyboardAvoidingView, Platform, 
-  ActivityIndicator, Image, Keyboard
+  ActivityIndicator, Keyboard
 } from 'react-native';
+import Image from '../components/FastImage'; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { useLocalSearchParams } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
 import { Ionicons } from '@expo/vector-icons';

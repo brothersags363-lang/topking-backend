@@ -116,23 +116,7 @@ export const HostPanelSheet = memo(
               </TouchableOpacity>
             </View>
 
-            <View style={{ flexDirection: 'row', marginBottom: 14 }}>
-              {seatCount === 12 ? (
-                <TouchableOpacity
-                  onPress={() => onChangeSeats && onChangeSeats(9)}
-                  style={{ flex: 1, paddingVertical: 12, borderRadius: 14, alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.10)' }}
-                >
-                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 13 }}>➖ 3 Seat Kam (9 • 3-3-3)</Text>
-                </TouchableOpacity>
-              ) : (
-                <TouchableOpacity
-                  onPress={() => onChangeSeats && onChangeSeats(12)}
-                  style={{ flex: 1, paddingVertical: 12, borderRadius: 14, alignItems: 'center', backgroundColor: '#00c27a' }}
-                >
-                  <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 13 }}>➕ 3 Seat Add (12 • 4-4-4-4)</Text>
-                </TouchableOpacity>
-              )}
-            </View>
+            {/* 9 seat hi (3 Seat Add / Kam wala button hata diya) */}
 
             <Text style={{ color: '#bbb', fontSize: 13, marginBottom: 6 }}>
               👥 Listeners ({users.length})

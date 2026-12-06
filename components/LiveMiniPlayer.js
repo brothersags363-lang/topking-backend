@@ -17,11 +17,11 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Image,
   Animated,
   PanResponder,
   Dimensions,
 } from "react-native";
+import Image from "./FastImage"; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { Ionicons } from "@expo/vector-icons";
 import { usePathname } from "expo-router";
 

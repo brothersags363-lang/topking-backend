@@ -6,7 +6,6 @@ View,
 Text,
 StyleSheet,
 TouchableOpacity,
-Image,
 TextInput,
 Alert,
 ScrollView,
@@ -14,6 +13,7 @@ Modal,
 ActivityIndicator,
  BackHandler,
 } from "react-native";
+import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { scopedBackHandler } from "../utils/scopedBack";
 
 import { auth, db } from "./firebaseConfig";

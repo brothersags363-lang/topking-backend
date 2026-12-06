@@ -237,11 +237,11 @@ const getLevel = (stars) => {
   if (stars >= 540) return 8; // 75 rupaye = 600 stars = Level 8
   if (stars >= 360) return 7;
   if (stars >= 280) return 6;
-  if (stars >= 200) return 5; // 250 ka 2 level (approx)
+  if (stars >= 200) return 5;
   if (stars >= 160) return 4;
   if (stars >= 100) return 3; // 15 rupaye = 120 stars = Level 3
   if (stars >= 60) return 2;
-  if (stars >= 10) return 1;  // 100 star = 1 level shuruwat mein
+  if (stars >= 10) return 1;  // 10 star kharch = Level 1 (100 star = Level 3)
   return 0;
 };
 

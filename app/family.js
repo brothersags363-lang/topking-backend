@@ -1,8 +1,9 @@
 import useBackStep from '../utils/useBackStep';
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  View, Text, FlatList, TouchableOpacity, StyleSheet, Image, TextInput, ActivityIndicator,
+  View, Text, FlatList, TouchableOpacity, StyleSheet, TextInput, ActivityIndicator,
 } from "react-native";
+import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "../utils/safeRouter";
 import { Ionicons } from "@expo/vector-icons";

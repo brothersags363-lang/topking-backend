@@ -148,7 +148,7 @@ module.exports = function registerLiveGift(app, { admin, db, verifyUser }) {
 
         // ---- phir writes ----
         // sirf recharge/admin wale stars kharch hone par totalSpent (level) badhta hai
-        tx.update(senderWalletRef, spendFields(FieldValue, lvlStars, total));
+        tx.update(senderWalletRef, spendFields(FieldValue, lvlStars, total, sSnap.data()));
 
         ids.forEach((id, i) => {
           tx.set(

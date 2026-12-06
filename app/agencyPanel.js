@@ -8,11 +8,11 @@ TouchableOpacity,
 StyleSheet,
 TextInput,
 ActivityIndicator,
-Image,
 Modal,
 BackHandler,
 Alert,
 } from "react-native";
+import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { scopedBackHandler } from "../utils/scopedBack";
 
 import { useRouter } from "../utils/safeRouter";

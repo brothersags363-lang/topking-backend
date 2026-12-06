@@ -22,6 +22,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "../utils/safeRouter";
 import FastImage from "../components/FastImage";
 import { callApi } from "../utils/api";
+import { peekScreenCache, readScreenCache, writeScreenCache } from "../utils/screenCache";
 
 /* =====================================================
    EVENT SETTINGS  (yahin se badlo)
@@ -411,10 +412,25 @@ export default function EventScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
+  // INSTANT OPEN: pichli baar ka board turant (spinner nahi), naya peeche se aata hai
+  const gotLiveRef = useRef(false);
+  useEffect(() => {
+    const show = (c) => {
+      if (!c || gotLiveRef.current) return;
+      setBoard((b) => b || c);
+      setLoading(false);
+    };
+    const p = peekScreenCache("event_board");
+    if (p) show(p);
+    else readScreenCache("event_board").then(show).catch(() => {});
+  }, []);
+
   const load = useCallback(async (silent) => {
     try {
       const r = await callApi("/event/leaderboard");
+      gotLiveRef.current = true;
       setBoard(r);
+      writeScreenCache("event_board", r);
       setError("");
     } catch (e) {
       if (!silent) console.log("Event load error:", e && e.message);

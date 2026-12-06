@@ -36,6 +36,28 @@ export async function syncServerClock() {
   } catch (_) { /* optional: fail ho to bhi game chalega */ }
 }
 
+// ---- GAME SWITCH (server se band/chalu) ----
+// Firestore config/games { greedy, teenPatti } -> getServerTime ke jawab me aata hai.
+// Fail ho to game chalu maana jata hai (purana server / net issue par game gayab na ho). 2 min cache.
+let switchCache = { at: 0, val: { greedy: true, teenPatti: true }, job: null };
+export async function getGameSwitch() {
+  if (switchCache.job) return switchCache.job;
+  if (Date.now() - switchCache.at < 2 * 60 * 1000) return switchCache.val;
+  switchCache.job = (async () => {
+    try {
+      const sent = Date.now();
+      const res = await callable('getServerTime')({});
+      noteServerTime(res?.data?.now, sent, Date.now());
+      const g = res?.data?.games;
+      if (g && typeof g === 'object') switchCache.val = { greedy: g.greedy !== false, teenPatti: g.teenPatti !== false };
+    } catch (_) {}
+    switchCache.at = Date.now();
+    switchCache.job = null;
+    return switchCache.val;
+  })();
+  return switchCache.job;
+}
+
 // ---- settlement ----
 const RETRYABLE = /unavailable|deadline-exceeded|internal|unknown|aborted|network/i;
 
@@ -62,6 +84,7 @@ export async function callSettle(payload, tries = 3) {
 export function friendlyError(e) {
   const code = String(e?.code || '');
   const msg = String(e?.message || '');
+  if (/turned off/i.test(String(e?.message || ''))) return 'This game is turned off right now.';
   if (/not-found/.test(code)) return 'Game server not deployed (settleLiveGame not found). Run firebase deploy --only functions. [' + code + ']';
   if (/unauthenticated/.test(code)) return 'Login expired. Please reopen the app. [' + code + ']';
   if (/expired/i.test(msg)) return 'The round has ended. Place your bet in the next round.';

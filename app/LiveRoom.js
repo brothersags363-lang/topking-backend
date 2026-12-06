@@ -117,6 +117,7 @@ import { T } from '../components/live/liveTheme';
 import { useRoomMusic, MusicFab, MusicSheet as _MusicSheet } from '../components/live/RoomMusic';
 import _TeenPattiGame from '../components/live/TeenPattiGame';
 import _GreedyGame from '../components/live/GreedyGame';
+import { getGameSwitch } from '../components/live/liveGameServer';
 
 
 import { useSafeAreaInsets, SafeAreaProvider } from 'react-native-safe-area-context';
@@ -596,6 +597,13 @@ const [moreVisible, setMoreVisible] = useState(false); // 3-line menu
 // ===== TEEN PATTI GAME (aadhi screen, nav bar ke upar) =====
 // gameOpen: false | 'teen' | 'greedy'
 const [gameOpen, setGameOpen] = useState(false);
+// GAME SWITCH: server (Firestore config/games) se game band ho to button chhupta hai. Default: chalu.
+const [gameSwitch, setGameSwitch] = useState({ greedy: true, teenPatti: true });
+useEffect(() => {
+  let alive = true;
+  getGameSwitch().then((g) => { if (alive && g) setGameSwitch(g); }).catch(() => {});
+  return () => { alive = false; };
+}, []);
 const [gamePickerOpen, setGamePickerOpen] = useState(false);
 const gameOpenRef = useRef(false);
 gameOpenRef.current = gameOpen;
@@ -5720,15 +5728,19 @@ onPress={sendInvite}
               </TouchableOpacity>
             )}
 
-            <TouchableOpacity style={styles.moreTile} activeOpacity={0.7} onPress={() => moreGo(() => setGameOpen('teen'))}>
-              <View style={styles.moreIcon}><Text allowFontScaling={false} style={{ fontSize: 22 }}>🎴</Text></View>
-              <Text allowFontScaling={false} style={styles.moreTxt} numberOfLines={1}>Teen Patti</Text>
-            </TouchableOpacity>
+            {gameSwitch.teenPatti !== false && (
+              <TouchableOpacity style={styles.moreTile} activeOpacity={0.7} onPress={() => moreGo(() => setGameOpen('teen'))}>
+                <View style={styles.moreIcon}><Text allowFontScaling={false} style={{ fontSize: 22 }}>🎴</Text></View>
+                <Text allowFontScaling={false} style={styles.moreTxt} numberOfLines={1}>Teen Patti</Text>
+              </TouchableOpacity>
+            )}
 
-            <TouchableOpacity style={styles.moreTile} activeOpacity={0.7} onPress={() => moreGo(() => setGameOpen('greedy'))}>
-              <View style={styles.moreIcon}><Text allowFontScaling={false} style={{ fontSize: 22 }}>🐰</Text></View>
-              <Text allowFontScaling={false} style={styles.moreTxt} numberOfLines={1}>Greedy</Text>
-            </TouchableOpacity>
+            {gameSwitch.greedy !== false && (
+              <TouchableOpacity style={styles.moreTile} activeOpacity={0.7} onPress={() => moreGo(() => setGameOpen('greedy'))}>
+                <View style={styles.moreIcon}><Text allowFontScaling={false} style={{ fontSize: 22 }}>🐰</Text></View>
+                <Text allowFontScaling={false} style={styles.moreTxt} numberOfLines={1}>Greedy</Text>
+              </TouchableOpacity>
+            )}
 
             <TouchableOpacity style={styles.moreTile} activeOpacity={0.7} onPress={() => moreGo(() => setMenuVisible(true))}>
               <View style={styles.moreIcon}><Ionicons name="ellipsis-horizontal" size={22} color="#fff" /></View>

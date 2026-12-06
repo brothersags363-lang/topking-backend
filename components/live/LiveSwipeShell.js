@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Image, Animated, StyleSheet } from 'react-native';
+import { View, Text, Animated, StyleSheet } from 'react-native';
+import Image from '../FastImage'; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 
 // Index feed jaisa swipe: finger ke saath current room upar/neeche khisakta hai
 // aur uske peeche se agle (ya pichle) room ka hissa saath-saath aata hai.

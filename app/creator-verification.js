@@ -6,9 +6,10 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { categoryOf } from "../constants/creatorCategories";
 import {
-  View, Text, StyleSheet, ScrollView, FlatList, TouchableOpacity, Image,
+  View, Text, StyleSheet, ScrollView, FlatList, TouchableOpacity,
   ActivityIndicator, Animated, Dimensions, Easing, StatusBar,
 } from "react-native";
+import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons, FontAwesome5 } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";

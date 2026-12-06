@@ -15,8 +15,8 @@ import {
   Alert,
   ActivityIndicator,
   StatusBar,
-  Image,
 } from 'react-native';
+import Image from '../components/FastImage'; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import SafeAreaView from '../components/SafeView';
 
 import { Ionicons } from '@expo/vector-icons';

@@ -10,7 +10,6 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
-  Image,
   Modal,
   
   StatusBar,
@@ -19,9 +18,11 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import SafeAreaView from '../components/SafeView';
 import { db } from "./firebaseConfig";
 import { callApi } from "../utils/api";
+import { peekScreenCache, readScreenCache, writeScreenCache } from "../utils/screenCache";
 import { agencyMonthStars, monthlyActive } from "../utils/monthStars";
 
 /**
@@ -440,6 +441,19 @@ export default function AgencyTop({ navigation, router }) {
   const [selectedAgency, setSelectedAgency] = useState(null);
   const prevRef = useRef(new Map());
 
+  // INSTANT OPEN: pichli baar ki list turant, live data aate hi badal jaati hai
+  const gotLiveRef = useRef(false);
+  useEffect(() => {
+    const show = (c) => {
+      if (!Array.isArray(c) || !c.length || gotLiveRef.current) return;
+      setAgencies((a) => (a.length ? a : c));
+      setLoading(false);
+    };
+    const p = peekScreenCache("agency_top");
+    if (p) show(p);
+    else readScreenCache("agency_top").then(show).catch(() => {});
+  }, []);
+
   useEffect(() => {
     // 1 Jan 2027 se: server wala is mahine ka mStars. Usse pehle purana totalStars.
     // (orderBy mStars me sirf wahi agency aati jisme field ho -> isliye poori list, sort neeche)
@@ -470,8 +484,10 @@ export default function AgencyTop({ navigation, router }) {
 
         prevRef.current = next;
         rows.sort((a, b) => (b.totalStars || 0) - (a.totalStars || 0));
+        gotLiveRef.current = true;
         setAgencies(rows);
         setLoading(false);
+        writeScreenCache("agency_top", rows.slice(0, 60));
       },
       (error) => {
         console.log("Agency leaderboard error:", error);

@@ -9,8 +9,8 @@ import {
   TextInput,
   ActivityIndicator,
   Alert,
-  Image,
 } from "react-native";
+import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { collection, query, orderBy, onSnapshot, limit } from "@react-native-firebase/firestore";
 
 import { auth, db } from "./firebaseConfig";

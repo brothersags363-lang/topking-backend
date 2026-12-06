@@ -31,6 +31,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { auth, db } from "./firebaseConfig";
 import { fetchUserVideos } from "../utils/userVideos";
+import { peekScreenCache, readScreenCache, writeScreenCache } from "../utils/screenCache";
 
 const { width } = Dimensions.get("window");
 
@@ -390,6 +391,13 @@ export default function VideoRank() {
       setSnaps(existing);
       setFollowTimes({ followers: followersTimes, following: followingTimes });
       setVideoList(vids);
+      gotLiveRef.current = true;
+      writeScreenCache("videorank_" + uid, {
+        current: live,
+        snaps: existing,
+        followTimes: { followers: followersTimes, following: followingTimes },
+        videoList: vids,
+      });
     } catch (e) {
       if (__DEV__) console.log("VideoRank load error", e);
       setError("Could not load data. Check your internet connection and try again.");
@@ -398,6 +406,24 @@ export default function VideoRank() {
       setRefreshing(false);
     }
   }, [months]);
+
+  // INSTANT OPEN: pichli baar ka data turant (spinner nahi), taaza data peeche se
+  const gotLiveRef = useRef(false);
+  useEffect(() => {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    const show = (c) => {
+      if (!c || !c.current || gotLiveRef.current) return;
+      setCurrent(c.current);
+      setSnaps(c.snaps || {});
+      setFollowTimes(c.followTimes || { followers: [], following: [] });
+      setVideoList(Array.isArray(c.videoList) ? c.videoList : []);
+      setLoading(false);
+    };
+    const p = peekScreenCache("videorank_" + uid);
+    if (p) show(p);
+    else readScreenCache("videorank_" + uid).then(show).catch(() => {});
+  }, []);
 
   useEffect(() => {
     load();
@@ -527,7 +553,7 @@ export default function VideoRank() {
           <ActivityIndicator size="large" color={GOLD} />
           <Text style={styles.loadingText}>Building stats…</Text>
         </View>
-      ) : error ? (
+      ) : error && !current ? (
         <View style={styles.center}>
           <Ionicons name="cloud-offline-outline" size={46} color="#555" />
           <Text style={styles.errorText}>{error}</Text>

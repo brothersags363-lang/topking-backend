@@ -279,7 +279,7 @@ export const VideoItem = memo(function VideoItem({
             <AvatarFrame uid={item.userId} size={50} animated={false} />
             {hostLive && (
               <View style={styles.liveTagFeed} pointerEvents="none">
-                <Text style={styles.liveTagFeedText}>{hostLive.type === 'video' ? 'VIDEO' : 'CHAT'}</Text>
+                <Text style={styles.liveTagFeedText}>{hostLive.type === 'video' ? 'LIVE' : 'CHAT'}</Text>
               </View>
             )}
           </TouchableOpacity>

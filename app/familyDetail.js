@@ -1,8 +1,9 @@
 import useBackStep from '../utils/useBackStep';
 import React, { useEffect, useState } from "react";
 import {
-  View, Text, FlatList, TouchableOpacity, StyleSheet, Image, Alert, ActivityIndicator, Linking,
+  View, Text, FlatList, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, Linking,
 } from "react-native";
+import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams } from "expo-router";
 import { useRouter } from "../utils/safeRouter";

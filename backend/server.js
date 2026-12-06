@@ -5099,7 +5099,7 @@ async function grandfatherAgencyLiveOnce() {
 // body: { apply?: true }   apply na ho to sirf DRY-RUN (kuch badalta nahi, count batata hai)
 // manualLevel wale users ka level uske neeche nahi jata.
 // =====================================================
-const LEVEL_STEPS_SRV = [10, 60, 100, 160, 200, 280, 360, 540, 670, 870, 1000, 1150, 1300, 1600, 1900, 2400, 2800, 3500, 4000, 5050, 6100, 7200, 8200, 9000, 10500, 12300, 14000, 17000, 19000, 23000, 26000, 31000, 43000, 51000, 67000, 78000, 89000, 99000, 101000, 110000, 125000, 155000, 189000, 210000, 260000, 299000, 310000, 385000, 440000, 499000];
+const LEVEL_STEPS_SRV = [10, 60, 100, 160, 200, 280, 360, 540, 670, 870, 1000, 1150, 1300, 1600, 1900, 2400, 2800, 3500, 4000, 8050, 12100, 19000, 25200, 29000, 31150, 42300, 54000, 67000, 79000, 83000, 92000, 100000, 123000, 131000, 157000, 188000, 199000, 220000, 239100, 250000, 285000, 325000, 349000, 380000, 410000, 470000, 499000, 575000, 640000, 799000]; // WALLET TABLE se same (functions/index.js LEVEL_STEPS)
 function levelFromSpentSrv(spent) {
   const n = Number(spent) || 0;
   let lv = 0;
@@ -5181,7 +5181,7 @@ app.post("/wallet/gift", generalLimiter, verifyUser, async (req, res) => {
       const recvAgency = receiverData.agencyId || "";
       const agencySnaps = await monthStars.readAgencies(tx, db, [recvAgency]);
 
-      tx.update(senderRef, spendFields(FV, lvlStars, amount));
+      tx.update(senderRef, spendFields(FV, lvlStars, amount, sSnap.data()));
       tx.set(receiverRef, {
         earnings: FV.increment(amount),
         receivedStars: FV.increment(amount),

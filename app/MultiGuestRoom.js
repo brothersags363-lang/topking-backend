@@ -24,10 +24,11 @@ import React, {
   forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
 } from 'react';
 import {
-  ActivityIndicator, Alert, Animated, AppState, BackHandler, Dimensions, Easing, FlatList, Image,
+  ActivityIndicator, Alert, Animated, AppState, BackHandler, Dimensions, Easing, FlatList,
   Keyboard, KeyboardAvoidingView, Modal, PermissionsAndroid, Platform,  ScrollView,
   Share, StatusBar, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
+import Image from '../components/FastImage'; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from '../utils/scopedBack';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';

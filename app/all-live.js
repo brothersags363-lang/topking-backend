@@ -30,7 +30,7 @@ import { useRouter } from '../utils/safeRouter';
 import { listenRecentRooms } from '../utils/recentRooms';
 import { setLivePreview } from '../utils/livePreview';
 import useSwipeTabs from '../utils/useSwipeTabs';
-import { ensureUsername, hasUsernameCached } from '../utils/usernameGate';
+import { ensureUsername, hasUsernameCached, checkUsername } from '../utils/usernameGate';
 
 import AppBottomNav from "../components/AppBottomNav";
 // SMOOTH SCROLL: expo-image = disk+memory cache + photo ko card ke size me hi decode karta hai.
@@ -794,11 +794,21 @@ export default function AllLive() {
     // USERNAME GATE: username ke bina live me entry nahi.
     // Pehle confirm ho chuka ho to turant khulta hai (smooth), warna ek baar check.
     if (hasUsernameCached()) { go(); return; }
+    // 1-TAP FIX: pehle yahan Firestore ka jawab aane tak (slow net par 2-5 sec) kuch nahi hota tha,
+    // user ko lagta tha tap laga hi nahi -> 3-4 baar dabana padta tha. Video live aur audio LiveRoom
+    // khud andar username check karte hain, isliye unhe turant kholo. MultiGuest me andar check nahi,
+    // wahan purana tareeka.
+    if (stream.layout !== 'multiguest') { go(); checkUsername().catch(() => {}); return; }
     ensureUsername(router).then((ok) => {
       if (ok) { go(); }
       else { navLockRef.current = 0; setOpeningId(null); }
     });
   }, [router]);
+
+  // Username check pehle se (screen khulte hi) -> tap par wait nahi
+  useEffect(() => {
+    if (focused) checkUsername().catch(() => {});
+  }, [focused]);
 
   // Screen wapas aaye to lock + spinner saaf
   useEffect(() => {

@@ -21,12 +21,12 @@ import {
   TouchableOpacity,
   TextInput,
   FlatList,
-  Image,
   Alert,
   ActivityIndicator,
   Modal,
   Keyboard,
 } from "react-native";
+import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useLocalSearchParams } from "expo-router";
