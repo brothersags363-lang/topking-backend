@@ -81,6 +81,40 @@ const [ownerUsername, setOwnerUsername] = useState("");
 
 const [logo,setLogo]=useState("");
 
+// ---- ADMIN: agency ka owner badlo ----
+const [newOwner, setNewOwner] = useState("");
+const [keepOldOwner, setKeepOldOwner] = useState(true);
+const [changingOwner, setChangingOwner] = useState(false);
+
+const changeOwner = () => {
+  const u = newOwner.trim().replace(/^@+/, "");
+  if (!editingAgency || !u) { Alert.alert("Change owner", "Enter the new owner's username"); return; }
+  Alert.alert(
+    "Change agency owner?",
+    `${editingAgency.agencyName || "This agency"} will move to @${u}. Hosts, stars and ranking stay the same.\n\nOld owner: ${keepOldOwner ? "stays in the agency as a host" : "is removed from the agency"}.`,
+    [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Change",
+        style: "destructive",
+        onPress: async () => {
+          setChangingOwner(true);
+          try {
+            const r = await callApi("/admin/agency/change-owner", { agencyId: editingAgency.id, newUsername: u, keepOldAsHost: keepOldOwner });
+            setOwnerName(r.ownerName || ownerName);
+            setEditingAgency((a) => (a ? { ...a, ownerUserId: r.ownerUserId, ownerName: r.ownerName, ownerUsername: r.ownerUsername } : a));
+            setNewOwner("");
+            Alert.alert("Owner changed ✅", `The agency now opens on @${r.ownerUsername}'s ID.`);
+          } catch (e) {
+            Alert.alert("Error", e.message || "Could not change the owner");
+          }
+          setChangingOwner(false);
+        },
+      },
+    ]
+  );
+};
+
 const pickLogo = async () => {
 
 const result = await ImagePicker.launchImageLibraryAsync({
@@ -297,6 +331,31 @@ setShowCreate(true);
           onChangeText={setOwnerUsername}
           style={styles.input}
         />
+      )}
+
+      {editingAgency && isAdmin === true && (
+        <View style={styles.ownerBox}>
+          <Text style={styles.ownerTitle}>Change owner</Text>
+          <Text style={styles.ownerSub}>
+            Current owner: {editingAgency.ownerName || "-"}{editingAgency.ownerUsername ? ` (@${editingAgency.ownerUsername})` : ""}
+          </Text>
+          <TextInput
+            placeholder="New owner username"
+            placeholderTextColor="#999"
+            value={newOwner}
+            onChangeText={setNewOwner}
+            autoCapitalize="none"
+            autoCorrect={false}
+            style={styles.input}
+          />
+          <TouchableOpacity style={styles.ownerRow} onPress={() => setKeepOldOwner((v) => !v)} activeOpacity={0.8}>
+            <Ionicons name={keepOldOwner ? "checkbox" : "square-outline"} size={20} color="#FFD700" />
+            <Text style={styles.ownerRowTxt}>Keep old owner in the agency as a host</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.ownerBtn, changingOwner && { opacity: 0.6 }]} onPress={changeOwner} disabled={changingOwner}>
+            <Text style={styles.btnText}>{changingOwner ? "Changing..." : "Change owner"}</Text>
+          </TouchableOpacity>
+        </View>
       )}
 
       <TouchableOpacity
@@ -619,6 +678,12 @@ Delete
 }
 
 const styles=StyleSheet.create({
+  ownerBox: { backgroundColor: "#1a1a22", borderRadius: 12, padding: 12, marginBottom: 12, borderWidth: 1, borderColor: "#333" },
+  ownerTitle: { color: "#FFD700", fontSize: 15, fontWeight: "800" },
+  ownerSub: { color: "#aaa", fontSize: 12, marginTop: 2, marginBottom: 8 },
+  ownerRow: { flexDirection: "row", alignItems: "center", marginBottom: 10 },
+  ownerRowTxt: { color: "#ddd", fontSize: 13, marginLeft: 8, flex: 1 },
+  ownerBtn: { backgroundColor: "#7C3AED", borderRadius: 10, paddingVertical: 11, alignItems: "center" },
 
 container:{
 flex:1,

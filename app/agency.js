@@ -433,7 +433,10 @@ where("ownerUserId","==",uid)
 const snap=await getDocs(q);
 
 if(snap.empty){
-
+// ab owner nahi (admin ne owner badla) -> purani cache wali agency hatao
+setAgency(null);
+setHosts([]);
+writeScreenCache("agency_mine_" + uid, null);
 return;
 
 }

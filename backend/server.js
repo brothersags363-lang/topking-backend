@@ -7045,6 +7045,87 @@ async function notifyAgencyOwnerWithdraw(hostUid, tk, wdId, status) {
 // AGENCY MEMBERS ASLI GINTI: totalMembers counter kai jagah se +1 / -1 hota tha (kuch purane rasto me
 // bina check ke) -> galat number (jaise 147 ki jagah 116 / ulta). Ab asli ginti: users jinka agencyId
 // isi agency ka hai (owner ko chhod ke). Owner / admin ke Agency page kholne par counter sahi kar deta hai.
+// =====================================================
+// ADMIN: AGENCY KA OWNER BADLO (purana owner chala gaya / hataya)
+// body: { agencyId, newUsername, keepOldAsHost?: boolean }
+//  - naya owner: users.agencyId = ye agency, isAgencyOwner = true  -> "My Agency" me yahi agency khulti hai
+//  - agency doc: ownerUserId / ownerUsername / ownerName = naya owner (Agency Top, frames, withdraw notify sab isi se)
+//  - purana owner: keepOldAsHost = true -> agency me host bana rehta hai, warna agency se bahar
+//  - hosts, stars, ranking, logo sab waise hi rehte hain
+// =====================================================
+app.post("/admin/agency/change-owner", generalLimiter, verifyUser, requireAdminDoc, async (req, res) => {
+  try {
+    const agencyId = String((req.body && req.body.agencyId) || "");
+    const raw = String((req.body && req.body.newUsername) || "").trim().replace(/^@+/, "");
+    const keepOld = !!(req.body && req.body.keepOldAsHost);
+    if (!agencyId || agencyId.length > 128) return res.status(400).json({ success: false, error: "Invalid agency" });
+    if (!raw || raw.length > 80) return res.status(400).json({ success: false, error: "Enter the new owner's username" });
+
+    // username exact, phir chhote akshar me
+    let q = await db.collection("users").where("username", "==", raw).limit(1).get();
+    if (q.empty && raw.toLowerCase() !== raw) q = await db.collection("users").where("username", "==", raw.toLowerCase()).limit(1).get();
+    if (q.empty) return res.status(404).json({ success: false, error: "No user found with this username" });
+    const newUid = q.docs[0].id;
+
+    const agRef = db.collection("agencies").doc(agencyId);
+    const out = await db.runTransaction(async (tx) => {
+      const agSnap = await tx.get(agRef);
+      if (!agSnap.exists) throw httpErr(404, "Agency not found");
+      const ag = agSnap.data() || {};
+      const oldUid = String(ag.ownerUserId || "");
+      if (oldUid === newUid) throw httpErr(400, "This user is already the owner");
+
+      const newRef = db.collection("users").doc(newUid);
+      const oldRef = oldUid ? db.collection("users").doc(oldUid) : null;
+      const [nSnap, oSnap] = await Promise.all([tx.get(newRef), oldRef ? tx.get(oldRef) : Promise.resolve(null)]);
+      const nu = nSnap.exists ? nSnap.data() || {} : {};
+      if (nu.agencyId && nu.agencyId !== agencyId) {
+        throw httpErr(400, "This user is in another agency. Remove them from that agency first.");
+      }
+      // kisi doosri agency ka owner to nahi?
+      const owns = await tx.get(db.collection("agencies").where("ownerUserId", "==", newUid).limit(2));
+      if (owns.docs.some((d) => d.id !== agencyId)) throw httpErr(400, "This user already owns another agency");
+
+      const newName = nu.name || nu.username || raw;
+      tx.set(newRef, {
+        agencyId, agencyName: ag.agencyName || "", isAgencyOwner: true, agencyApproved: true, agencyHost: false,
+      }, { merge: true });
+
+      if (oSnap && oSnap.exists && (oSnap.data() || {}).agencyId === agencyId) {
+        tx.set(oldRef, keepOld
+          ? { isAgencyOwner: false, agencyHost: true }
+          : { agencyId: "", agencyName: "", isAgencyOwner: false, agencyHost: false, agencyApproved: false },
+        { merge: true });
+      }
+
+      tx.update(agRef, {
+        ownerUserId: newUid,
+        ownerUsername: nu.username || raw,
+        ownerName: newName,
+        ownerChangedAt: admin.firestore.FieldValue.serverTimestamp(),
+        ownerChangedBy: req.user.uid,
+        previousOwners: admin.firestore.FieldValue.arrayUnion(oldUid || "none"),
+      });
+      return { oldUid, newUid, newName, username: nu.username || raw };
+    });
+
+    // members ki ginti + agency frame naye owner ke hisaab se
+    try {
+      const agg = await db.collection("users").where("agencyId", "==", agencyId).count().get();
+      const n = Math.max(0, (Number(agg.data().count) || 0) - 1);
+      await agRef.update({ totalMembers: n });
+    } catch (_) {}
+    agencyFrameRecheck(agencyId);
+
+    console.log("AGENCY OWNER CHANGED:", agencyId, out.oldUid, "->", out.newUid, "by", req.user.uid);
+    return res.json({ success: true, ownerUserId: out.newUid, ownerName: out.newName, ownerUsername: out.username });
+  } catch (e) {
+    if (e && typeof e.code === "number") return res.status(e.code).json({ success: false, error: e.message });
+    console.error("AGENCY CHANGE OWNER ERROR:", e);
+    return res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
 app.post("/agency/sync-members", generalLimiter, verifyUser, async (req, res) => {
   try {
     const uid = req.user.uid;
