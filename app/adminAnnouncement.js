@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -26,6 +26,38 @@ export default function AdminAnnouncement() {
   const [text, setText] = useState("");
   const [photo, setPhoto] = useState(null);
   const [busy, setBusy] = useState(false);
+
+  // ---- bheje hue announcements: list + delete ----
+  const [old, setOld] = useState([]);
+  const [oldLoading, setOldLoading] = useState(false);
+  const loadOld = useCallback(async () => {
+    setOldLoading(true);
+    try {
+      const r = await callApi("/admin/announcements/list", {});
+      setOld(Array.isArray(r.list) ? r.list : []);
+    } catch (e) {}
+    setOldLoading(false);
+  }, []);
+  useEffect(() => { if (isAdmin) loadOld(); }, [isAdmin, loadOld]);
+
+  const removeOld = (a) => {
+    Alert.alert("Delete announcement?", (a.title || a.text || "").slice(0, 80), [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: async () => {
+          setOld((l) => l.filter((x) => x.id !== a.id));
+          try {
+            await callApi("/admin/announcements/delete", { id: a.id });
+          } catch (e) {
+            Alert.alert("Error", e.message || "Could not delete");
+            loadOld();
+          }
+        },
+      },
+    ]);
+  };
 
   const pickPhoto = async () => {
     try {
@@ -65,6 +97,7 @@ export default function AdminAnnouncement() {
             setTitle("");
             setText("");
             setPhoto(null);
+            setTimeout(loadOld, 1500);
           } catch (e) {
             Alert.alert("Error", e.message || "Could not send");
           }
@@ -139,6 +172,30 @@ export default function AdminAnnouncement() {
             </>
           )}
         </TouchableOpacity>
+
+        {/* ---- purane announcements ---- */}
+        <View style={s.oldHead}>
+          <Text style={s.label}>Sent announcements ({old.length})</Text>
+          <TouchableOpacity onPress={loadOld} hitSlop={10}>
+            <Ionicons name="refresh" size={18} color="#aaa" />
+          </TouchableOpacity>
+        </View>
+        <Text style={s.oldNote}>Only the latest 5 are shown to users. Older ones are removed automatically.</Text>
+        {oldLoading && !old.length ? <ActivityIndicator color="#8B5CF6" style={{ marginTop: 10 }} /> : null}
+        {!oldLoading && !old.length ? <Text style={s.oldEmpty}>No announcements</Text> : null}
+        {old.map((a) => (
+          <View key={a.id} style={s.oldCard}>
+            {a.imageUrl ? <Image source={{ uri: a.imageUrl }} style={s.oldImg} /> : null}
+            <View style={{ flex: 1 }}>
+              <Text style={s.oldTitle} numberOfLines={1}>{a.title || "Announcement"}</Text>
+              {a.text ? <Text style={s.oldText} numberOfLines={2}>{a.text}</Text> : null}
+              <Text style={s.oldTime}>{a.at ? new Date(a.at).toLocaleString() : ""}</Text>
+            </View>
+            <TouchableOpacity style={s.delBtn} onPress={() => removeOld(a)}>
+              <Ionicons name="trash-outline" size={18} color="#fff" />
+            </TouchableOpacity>
+          </View>
+        ))}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -182,4 +239,13 @@ const s = StyleSheet.create({
     gap: 8,
   },
   submitText: { color: "#fff", fontWeight: "bold", fontSize: 16 },
+  oldHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 18 },
+  oldNote: { color: "#666", fontSize: 11, marginBottom: 6 },
+  oldEmpty: { color: "#666", textAlign: "center", marginVertical: 14 },
+  oldCard: { flexDirection: "row", alignItems: "center", backgroundColor: "#15151a", borderRadius: 12, padding: 10, marginTop: 8 },
+  oldImg: { width: 54, height: 54, borderRadius: 8, marginRight: 10, backgroundColor: "#222" },
+  oldTitle: { color: "#fff", fontWeight: "bold", fontSize: 14 },
+  oldText: { color: "#aaa", fontSize: 12, marginTop: 2 },
+  oldTime: { color: "#666", fontSize: 11, marginTop: 3 },
+  delBtn: { backgroundColor: "#7f1d1d", borderRadius: 8, padding: 8, marginLeft: 8 },
 });

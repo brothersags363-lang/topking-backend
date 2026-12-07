@@ -58,7 +58,7 @@ export function useAdminInbox(uid: string | undefined) {
       setAnns([]);
       return;
     }
-    const q = query(collection(getFirestore(), 'announcements'), orderBy('createdAtMs', 'desc'), limit(30));
+    const q = query(collection(getFirestore(), 'announcements'), orderBy('createdAtMs', 'desc'), limit(5)); // sirf aakhri 5
     return onSnapshot(
       q,
       (snap) => setAnns(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),

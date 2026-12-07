@@ -39,7 +39,7 @@ export default function Announcements() {
 
   useEffect(() => {
     markAnnouncementsSeen(); // khulte hi unread badge 0
-    const q = query(collection(db, "announcements"), orderBy("createdAtMs", "desc"), limit(50));
+    const q = query(collection(db, "announcements"), orderBy("createdAtMs", "desc"), limit(5)); // sirf aakhri 5
     const unsub = onSnapshot(
       q,
       (snap) => {

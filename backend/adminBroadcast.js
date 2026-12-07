@@ -183,6 +183,35 @@ module.exports = function mountAdminBroadcast({ app, db, admin, verifyUser, requ
     }
   });
 
+  const KEEP_ANNOUNCEMENTS = 5; // Messages > Announcements me sirf itne
+
+  // Admin: bheje hue announcements ki list + delete (Admin Panel > Announcement)
+  app.post("/admin/announcements/list", verifyUser, requireAdminDoc, async (req, res) => {
+    try {
+      const snap = await db.collection("announcements").orderBy("createdAtMs", "desc").limit(30).get();
+      const list = snap.docs.map((d) => {
+        const x = d.data() || {};
+        return { id: d.id, title: x.title || "", text: x.text || "", imageUrl: x.imageUrl || "", at: Number(x.createdAtMs) || 0 };
+      });
+      return res.json({ success: true, list });
+    } catch (e) {
+      console.error("ANNOUNCEMENT LIST ERROR:", e);
+      return res.status(500).json({ success: false, error: "Server error" });
+    }
+  });
+
+  app.post("/admin/announcements/delete", verifyUser, requireAdminDoc, async (req, res) => {
+    try {
+      const id = String((req.body && req.body.id) || "");
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return res.status(400).json({ success: false, error: "Invalid id" });
+      await db.collection("announcements").doc(id).delete();
+      return res.json({ success: true });
+    } catch (e) {
+      console.error("ANNOUNCEMENT DELETE ERROR:", e);
+      return res.status(500).json({ success: false, error: "Server error" });
+    }
+  });
+
   // ---------------------------------------------------------------
   // 2) ANNOUNCEMENT  ->  sabhi users ko push
   // body: { title, text, imageUrl? }
@@ -212,6 +241,20 @@ module.exports = function mountAdminBroadcast({ app, db, admin, verifyUser, requ
       });
 
       res.json({ success: true, id: ref.id, queued: true });
+
+      // Sirf aakhri 5 announcement rakho: 6th aate hi sabse purana hat jaata hai
+      db.collection("announcements")
+        .orderBy("createdAtMs", "desc")
+        .offset(KEEP_ANNOUNCEMENTS)
+        .limit(50)
+        .get()
+        .then((old) => {
+          if (old.empty) return null;
+          const batch = db.batch();
+          old.docs.forEach((d) => batch.delete(d.ref));
+          return batch.commit().then(() => console.log("OLD ANNOUNCEMENTS REMOVED:", old.size));
+        })
+        .catch((e) => console.error("ANNOUNCEMENT CLEANUP ERROR:", e && e.message));
 
       // Sabhi users ke tokens, page-by-page (memory halki rahe)
       const message = baseMessage({
