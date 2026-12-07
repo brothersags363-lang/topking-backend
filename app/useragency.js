@@ -1,3 +1,4 @@
+import { walletLevelOf } from '../utils/levelProgress';
 import React, { useEffect, useState, useRef } from "react";
 
 
@@ -274,7 +275,7 @@ console.log(
   ...docItem.data(),
 
   level: walletSnap.exists()
-    ? walletSnap.data().level || 1
+    ? walletLevelOf(walletSnap.data()) || 1
     : 1,
 
   verified: docItem.data().verified || false,

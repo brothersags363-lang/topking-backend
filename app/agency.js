@@ -1,3 +1,4 @@
+import { walletLevelOf } from '../utils/levelProgress';
 import React, { useCallback, useEffect, useState, memo, useRef } from "react";
 
 
@@ -506,7 +507,7 @@ const loadHosts = (agencyId) => {
         profileImg: docData.profileImg || "",
         verified: !!docData.verified,
         verifiedColor: docData.verifiedColor || "white",
-        level: (w && w.level) || 1,
+        level: walletLevelOf(w) || 1,
       });
     });
     setHosts(arr);

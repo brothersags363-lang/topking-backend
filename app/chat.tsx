@@ -1,3 +1,4 @@
+import { walletLevelOf } from '../utils/levelProgress';
 import { withDeferredMount } from '../components/DeferredScreen';
 import LevelBadge from '../components/LevelBadge';
 // @ts-ignore (JS file)
@@ -913,7 +914,7 @@ function ChatScreen() {
       try {
         const walletSnap = await getDoc(doc(db, "wallets", userId));
         if (walletSnap.exists()) {
-          setUserLevel(walletSnap.data().level || 0);
+          setUserLevel(walletLevelOf(walletSnap.data()));
         }
       } catch (e) {
         console.log("WALLET LOAD ERROR =", e);

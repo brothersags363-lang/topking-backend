@@ -1,3 +1,4 @@
+import { walletLevelOf } from '../../utils/levelProgress';
 import { blockIfProfane } from "../../utils/guardText";
 import { checkVideoAction } from "../../utils/videoLocks";
 import { notifyVideoLike } from "../../utils/pushNotify";
@@ -1180,7 +1181,7 @@ export default function App() {
         setMyStars(snap.data().stars || 0);
         setMyTotalSpent(snap.data().totalSpent || 0);
         setMyLevelStars(snap.data().levelStars);
-        setMyWalletLevel(snap.data().level || 0);
+        setMyWalletLevel(walletLevelOf(snap.data()));
       }
     });
 

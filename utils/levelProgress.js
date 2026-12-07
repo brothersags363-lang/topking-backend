@@ -43,3 +43,11 @@ export function getLevelProgress(totalSpent, walletLevel) {
     isMax: false,
   };
 }
+
+// EK HI LEVEL SAB JAGAH: wallet doc se asli level.
+// Pehle profile / frames / chat "wallets.level" (save kiya hua) dikhate the aur gift panel kharch (totalSpent) se
+// ginta tha -> kahin 27 kahin 28, aur 30+ wale ka frame lock. Ab sab yahi use karte hain = dono me jo bada.
+export function walletLevelOf(w) {
+  if (!w) return 0;
+  return getLevelProgress(w.totalSpent, w.level).level || 0;
+}

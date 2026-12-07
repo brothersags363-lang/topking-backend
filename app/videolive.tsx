@@ -1,3 +1,4 @@
+import { walletLevelOf } from '../utils/levelProgress';
 import { cleanIdentity, loadMyLiveIdentity, makeRecent, makeSeen, saveMyLiveIdentity } from '../utils/liveFx';
 import { getMyGhost, ghostNotice, peekGhost, setHideId } from '../utils/ghostMode';
 import HideIdButton from '../components/live/HideIdButton';
@@ -791,8 +792,8 @@ function VideoLive() {
           setHostVerifiedColor(normTickColor(data?.verifiedColor));
           setHostLevel(data?.level || 1);
         }
-        if (walletSnap.exists() && walletSnap.data()?.level) {
-          setHostLevel(walletSnap.data().level);
+        if (walletSnap.exists() && walletLevelOf(walletSnap.data())) {
+          setHostLevel(walletLevelOf(walletSnap.data()));
         }
       } catch (e) {
         __DEV__ && console.log("HOST PROFILE LOAD ERROR:", e);

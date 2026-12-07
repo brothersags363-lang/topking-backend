@@ -1,3 +1,4 @@
+import { walletLevelOf } from '../utils/levelProgress';
 import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import TKCoin from '../components/TKCoin';
 import React, { useState, useEffect, useRef } from 'react';
@@ -171,7 +172,7 @@ setEarnings(
 );
 
 setLevel(
-snapshot.data().level || 1
+walletLevelOf(snapshot.data()) || 1
 );
 
 

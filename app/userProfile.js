@@ -1,3 +1,4 @@
+import { walletLevelOf } from '../utils/levelProgress';
 import { guardNotOfficial } from "../utils/officialGuard";
 import { setVideoListCache } from "../utils/videoListCache";
 import LevelBadge from '../components/LevelBadge';
@@ -761,7 +762,7 @@ export default function UserProfile() {
 
       if (walletSnap.exists()) {
         const wallet = walletSnap.data();
-        setUserLevel(wallet.level || 0);
+        setUserLevel(walletLevelOf(wallet));
         setHasStars((wallet.receivedStars || 0) > 0);
         loadUserRank(wallet.receivedStars || 0);
       } else {

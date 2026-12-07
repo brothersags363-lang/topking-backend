@@ -1,3 +1,4 @@
+import { walletLevelOf } from '../../utils/levelProgress';
 import { openLiveRoom } from '../../components/liveHosts';
 import { blockIfProfane } from '../../utils/guardText';
 import { checkVideoAction, getVideoLocks } from '../../utils/videoLocks';
@@ -1432,7 +1433,7 @@ useEffect(() => {
         if (snap.exists()) {
           setMyStars(snap.data().stars || 0);
           setMyTotalSpent(snap.data().totalSpent || 0);
-          setMyWalletLevel(snap.data().level || 0);
+          setMyWalletLevel(walletLevelOf(snap.data()));
         } else {
           setMyStars(0);
         }
@@ -1451,7 +1452,7 @@ useEffect(() => {
         if (snap.exists()) {
           setMyStars(snap.data().stars || 0);
           setMyTotalSpent(snap.data().totalSpent || 0);
-          setMyWalletLevel(snap.data().level || 0);
+          setMyWalletLevel(walletLevelOf(snap.data()));
         } else {
           setMyStars(0);
         }

@@ -1,3 +1,4 @@
+import { walletLevelOf } from '../utils/levelProgress';
 import { getMyGhost, ghostNotice, peekGhost, setHideId } from "../utils/ghostMode";
 import HideIdButton from "../components/live/HideIdButton";
 import { guardNotOfficial } from "../utils/officialGuard";
@@ -919,7 +920,7 @@ function MultiGuestRoom() {
         setStars(w.stars || 0);
         setMyTotalSpent(w.totalSpent || 0);
         setMyLevelStars(w.levelStars);
-        setMyWalletLevel(w.level || 0);
+        setMyWalletLevel(walletLevelOf(w));
       }
     });
     return () => unsub();

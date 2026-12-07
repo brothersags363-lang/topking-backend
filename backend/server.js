@@ -4785,7 +4785,7 @@ async function loadFrameSpecs(force) {
         const ws = await db.getAll(...part.map((u) => db.collection("wallets").doc(u)));
         ws.forEach((w, j) => {
           const r = m.get(part[j]);
-          if (r) r.v = w.exists ? Number((w.data() || {}).level) || 0 : 0;
+          if (r) r.v = w.exists ? trueWalletLevel(w.data()) : 0;
         });
       } catch (e) { console.error("FRAME MAP WALLET LEVEL ERROR:", e && e.message); }
     }
@@ -5109,6 +5109,39 @@ function levelFromSpentSrv(spent) {
   return lv;
 }
 
+// EK HI LEVEL SAB JAGAH: save kiya level (wallets.level) aur kharch (totalSpent) se bana level - dono me bada.
+// Gift panel kharch se ginta tha, profile/frames save kiya level -> kahin 27 kahin 28, 30+ par bhi frame lock.
+function trueWalletLevel(w) {
+  const d = w || {};
+  const manual = Math.min(50, Math.max(0, Math.floor(Number(d.manualLevel) || 0)));
+  return Math.min(50, Math.max(Number(d.level) || 0, levelFromSpentSrv(d.totalSpent), manual));
+}
+// wallets.level peeche ho to upar kar do (kabhi neeche nahi). Fire-and-forget.
+function healWalletLevel(wSnap) {
+  try {
+    if (!wSnap || !wSnap.exists) return;
+    const d = wSnap.data() || {};
+    const t = trueWalletLevel(d);
+    if (t > (Number(d.level) || 0)) {
+      wSnap.ref.update({ level: t }).catch((e) => console.error("LEVEL HEAL ERROR:", e && e.message));
+    }
+  } catch (e) {}
+}
+
+// App khulte / profile / frames page par: apna level theek karwa lo (1 read, zarurat ho to 1 write)
+app.post("/level/sync", generalLimiter, verifyUser, async (req, res) => {
+  try {
+    const wSnap = await db.collection("wallets").doc(req.user.uid).get();
+    if (!wSnap.exists) return res.json({ success: true, level: 0 });
+    const level = trueWalletLevel(wSnap.data());
+    healWalletLevel(wSnap);
+    return res.json({ success: true, level });
+  } catch (e) {
+    console.error("LEVEL SYNC ERROR:", e);
+    return res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
 app.post("/admin/recalc-levels", generalLimiter, verifyUser, requireAdminDoc, async (req, res) => {
   try {
     const apply = !!(req.body && req.body.apply === true);
@@ -5350,7 +5383,8 @@ app.post("/user/set-frame-prefs", generalLimiter, verifyUser, async (req, res) =
     // FIX: ASLI level wallets/{uid}.level me hai (users doc ka level purana / khali rehta hai).
     // Isi wajah se 33 level wale ko "Ye frame abhi aapke paas nahi hai" aata tha.
     const wSnap = await db.collection("wallets").doc(uid).get();
-    const wLevel = wSnap.exists ? Number((wSnap.data() || {}).level) || 0 : Number(snap.data().level) || 0;
+    const wLevel = wSnap.exists ? trueWalletLevel(wSnap.data()) : Number(snap.data().level) || 0;
+    healWalletLevel(wSnap); // save kiya level peeche ho to theek kar do (sab jagah same dikhe)
     const d = { ...snap.data(), level: wLevel };
     const owned = ownedFrameInfo(d);
     await loadAgencyFrameOwners(false);

@@ -1,3 +1,4 @@
+import { walletLevelOf } from '../../utils/levelProgress';
 import { setVideoListCache } from '../../utils/videoListCache';
 import { sortProfileVideos, getPinVersion } from '../../utils/pinnedVideos';
 import { fetchUserVideos, createVideoPager, fetchUserVideoTotals, blendWithCached } from '../../utils/userVideos';
@@ -287,7 +288,9 @@ export default function ProfileScreen() {
       ]);
 
       const wallet = walletSnap.exists() ? walletSnap.data() : {};
-      const userLevel = Number(wallet.level) || 0; // 0 = abhi koi level nahi
+      const userLevel = walletLevelOf(wallet);
+      // save kiya level peeche ho to server theek kar de (dusron ko bhi sahi level / frame dikhe)
+      if (walletSnap.exists() && userLevel > (Number(wallet.level) || 0)) callApi('/level/sync', {}).catch(() => {}); // 0 = abhi koi level nahi
       const receivedStars = wallet.receivedStars || 0;
       setHasStars(receivedStars > 0);
 

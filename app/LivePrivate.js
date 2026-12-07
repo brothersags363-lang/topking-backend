@@ -1,3 +1,4 @@
+import { walletLevelOf } from '../utils/levelProgress';
 import { createLiveSocket } from '../utils/liveSocket';
 import { cleanIdentity, makeRecent, makeSeen } from '../utils/liveFx';
 import { guardNotOfficial, isOfficialUid } from "../utils/officialGuard";
@@ -2091,9 +2092,9 @@ const v = snap.data()?.stars || 0;
 setStars(v);
 {
   const _w = snap.data() || {};
-  setWalletInfo((p) => (p.level === (_w.level || 1) && p.totalSpent === (_w.totalSpent || 0) && p.levelStars === _w.levelStars && p.nextLevelSpent === (_w.nextLevelSpent ?? null))
+  setWalletInfo((p) => (p.level === (walletLevelOf(_w) || 1) && p.totalSpent === (_w.totalSpent || 0) && p.levelStars === _w.levelStars && p.nextLevelSpent === (_w.nextLevelSpent ?? null))
     ? p
-    : { level: _w.level || 1, totalSpent: _w.totalSpent || 0, levelStars: _w.levelStars, nextLevelSpent: _w.nextLevelSpent ?? null, levelStartSpent: _w.levelStartSpent || 0 });
+    : { level: walletLevelOf(_w) || 1, totalSpent: _w.totalSpent || 0, levelStars: _w.levelStars, nextLevelSpent: _w.nextLevelSpent ?? null, levelStartSpent: _w.levelStartSpent || 0 });
 }
 setMyStars(v);
 // wallet server/local se update ho gaya -> in-flight spend ab v me included hai
@@ -2189,7 +2190,7 @@ setCurrentAvatar(_me.img || STABLE_AVATAR);
 if (walletSnap.exists()) {
 
   setHostLevel(
-    walletSnap.data().level || 1
+    walletLevelOf(walletSnap.data()) || 1
   );
 
 }
@@ -2887,7 +2888,7 @@ const walletData = walletSnap.exists()
   ? walletSnap.data()
   : {};
 
-const currentLevel = walletData.level || 1;
+const currentLevel = walletLevelOf(walletData) || 1;
 
 // DP / NAAM GAYAB FIX: pehle yahan state (currentName / currentAvatar) use hoti thi. Profile
 // listener se pehle join ho jaye to state abhi default ("User" + default photo) hoti thi aur wahi

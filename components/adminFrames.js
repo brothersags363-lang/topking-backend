@@ -1,3 +1,4 @@
+import { walletLevelOf } from '../utils/levelProgress';
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { doc, getDoc } from '@react-native-firebase/firestore';
@@ -236,7 +237,7 @@ const LOADED_EMPTY = Object.freeze({ ...EMPTY_INFO, loaded: true });
 // wahi update karta hai). users/{uid}.level purana / khali rehta hai -> usse frame galat lagta tha.
 function toInfo(data, wallet) {
   if (!data && !wallet) return LOADED_EMPTY;
-  const wl = wallet && wallet.level !== undefined && wallet.level !== null ? Number(wallet.level) : NaN;
+  const wl = wallet && ((wallet.level !== undefined && wallet.level !== null) || wallet.totalSpent) ? walletLevelOf(wallet) : NaN;
   const level = Number.isFinite(wl) ? wl : data ? Number(data.level) || null : null;
   data = data || {};
   return {
@@ -260,7 +261,7 @@ function notify(uid, info) {
 // (4) fail hone par purani saved info dikhti rehti hai, khali nahi hoti.
 const MAX_RETRY = 6;
 const MAX_PARALLEL = 4;
-const STORE_KEY = 'frameInfoCache:v3'; // v3: level ab wallet se (purana galat level wala cache chhod do)
+const STORE_KEY = 'frameInfoCache:v4'; // v3: level ab wallet se (purana galat level wala cache chhod do)
 const STORE_MAX = 300;
 
 const queue = [];
