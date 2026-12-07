@@ -628,7 +628,7 @@ const TrendingBanner = memo(function TrendingBanner() {
       >
         {slides.map((it) => (
           <View key={it.key} style={styles.bannerSlide}>
-            <Image source={it.src} style={styles.bannerImage} resizeMode="contain" />
+            <Image source={it.src} style={styles.bannerImage} resizeMode="cover" />
           </View>
         ))}
       </ScrollView>
@@ -1233,11 +1233,11 @@ const styles = StyleSheet.create({
   // banner
   bannerContainer: {
     width: BANNER_WIDTH,
-    height: BANNER_WIDTH * (884 / 1774),
+    height: 160, // Explore jaisa hi (ek hi size ka banner dono jagah)
     alignSelf: 'center',
     marginTop: 16,
-    backgroundColor: '#0d0e14',
-    borderRadius: 20,
+    backgroundColor: '#11121a',
+    borderRadius: 12, // Explore jaisa
     overflow: 'hidden',
   },
   bannerSlide: {
