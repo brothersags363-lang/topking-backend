@@ -846,19 +846,11 @@ function MultiGuestRoom() {
   const handedOffRef = useRef(false);
   useLiveBanGuard(isHost);
 
-  // ---------- Screenshot / screen-recording block (host ke alawa sab) ----------
-  // Android: FLAG_SECURE (screenshot fail, recording me black screen).
-  // iOS: screenshot / recording me content black.
+  // Screenshot / screen recording: Multi-Guest me ab SABKE liye allowed (pehle viewers ke liye block tha).
+  // Pichhli screen ne block lagaya ho to bhi yahan khul jaaye.
   useEffect(() => {
-    if (isHost) return;
-    const TAG = "multiguest-secure";
-    ScreenCapture.preventScreenCaptureAsync(TAG)
-      .then(() => __DEV__ && console.log("SECURE: screen capture BLOCKED for viewer"))
-      .catch((e) => __DEV__ && console.log("SECURE: block FAILED", e?.message || e));
-    return () => {
-      ScreenCapture.allowScreenCaptureAsync(TAG).catch(() => {});
-    };
-  }, [isHost]);
+    ScreenCapture.allowScreenCaptureAsync().catch(() => {});
+  }, []);
 
   const mods = room?.mods || {};
   const mutedUsers = room?.mutedUsers || {};
