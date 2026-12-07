@@ -1,3 +1,4 @@
+import { useBannerSlides } from '../utils/appBanners';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, memo } from 'react';
 import { useBlockedIds } from '../utils/useBlockedIds';
 
@@ -98,14 +99,6 @@ const OPEN_LOCK_MS = 1500;
 // BANNERS
 // ------------------------------------
 
-const TRENDING_BANNERS_DATA = [
-  require('../assets/images/banner1.jpeg'),
-  require('../assets/images/banner2.webp'),
-  require('../assets/images/banner3.jpeg'),
-  require('../assets/images/banner4.webp'),
-  require('../assets/images/banner5.webp'),
-  require('../assets/images/banner6.webp'),
-];
 
 // ------------------------------------
 // HELPERS
@@ -584,28 +577,41 @@ const LiveCard = memo(function LiveCard({ stream, onPress, opening, isTop, first
 // ------------------------------------
 
 const TrendingBanner = memo(function TrendingBanner() {
+  // ADMIN BANNERS (bina update): Admin Panel -> Banners se jode hue, sabse aage
+  const slides = useBannerSlides('live'); // [{ key, src }] - purane 6 bhi isi me (admin hata sakta hai)
   const focused = useContext(FocusContext);
   const [activeIndex, setActiveIndex] = useState(0);
   const scrollRef = useRef(null);
   const indexRef = useRef(0);
 
   useEffect(() => {
-    if (!focused) return; // LiveRoom khula ho to banner timer band
+    if (!focused || slides.length < 2) return; // LiveRoom khula ho / ek hi banner -> timer band
     const timer = setInterval(() => {
       let next = indexRef.current + 1;
-      if (next >= TRENDING_BANNERS_DATA.length) next = 0;
+      if (next >= slides.length) next = 0;
       indexRef.current = next;
       scrollRef.current?.scrollTo({ x: next * BANNER_WIDTH, animated: true });
       setActiveIndex(next);
     }, 3500);
     return () => clearInterval(timer);
-  }, [focused]);
+  }, [focused, slides.length]);
 
   const onScrollEnd = useCallback((e) => {
     const idx = Math.round(e.nativeEvent.contentOffset.x / BANNER_WIDTH);
     indexRef.current = idx;
     setActiveIndex(idx);
   }, []);
+
+  // admin ne banner kam kiye -> index range me rakho
+  useEffect(() => {
+    if (indexRef.current >= slides.length && slides.length) {
+      indexRef.current = 0;
+      setActiveIndex(0);
+      scrollRef.current?.scrollTo({ x: 0, animated: false });
+    }
+  }, [slides.length]);
+
+  if (!slides.length) return null; // admin ne saare banner hata diye
 
   return (
     // Banner par left/right swipe sirf banner badle, All Live band na ho (parent swipe yahan nahi chalega)
@@ -620,15 +626,15 @@ const TrendingBanner = memo(function TrendingBanner() {
         onMomentumScrollEnd={onScrollEnd}
         style={{ width: '100%', height: '100%' }}
       >
-        {TRENDING_BANNERS_DATA.map((src, i) => (
-          <View key={i} style={styles.bannerSlide}>
-            <Image source={src} style={styles.bannerImage} resizeMode="contain" />
+        {slides.map((it) => (
+          <View key={it.key} style={styles.bannerSlide}>
+            <Image source={it.src} style={styles.bannerImage} resizeMode="contain" />
           </View>
         ))}
       </ScrollView>
 
       <View style={styles.dotRow}>
-        {TRENDING_BANNERS_DATA.map((_, i) => (
+        {slides.map((_, i) => (
           <View
             key={i}
             style={[styles.dot, activeIndex === i && styles.activeDot]}

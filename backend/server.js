@@ -3610,8 +3610,8 @@ app.post(
 //   Key:  logos/{kind}/{uid}/{timestamp}_{uuid}.{jpg|png|webp}
 //   Har upload ka naya key -> cache me purani photo nahi atakti.
 // =====================================================
-const LOGO_KINDS = new Set(["agency", "family", "payment", "announcement"]);
-const ADMIN_ONLY_KINDS = new Set(["payment", "announcement"]); // sirf admin upload kar sakta hai
+const LOGO_KINDS = new Set(["agency", "family", "payment", "announcement", "banner"]);
+const ADMIN_ONLY_KINDS = new Set(["payment", "announcement", "banner"]); // sirf admin upload kar sakta hai
 
 app.post(
   "/upload-logo",
@@ -3640,18 +3640,29 @@ app.post(
       }
 
       const uid = req.user.uid;
-      const key = `logos/${folder}/${uid}/${Date.now()}_${crypto.randomUUID()}${kind.ext}`;
+      // BANNER: 1280px tak chhota (phone par jaldi khule, data kam). Fail ho to asli photo.
+      let bannerSmall = null;
+      if (folder === "banner") {
+        try { bannerSmall = await shrinkImage(ffmpegPath, file.path, 1280); } catch (_) { bannerSmall = null; }
+      }
+      const upPath = bannerSmall || file.path;
+      const upSize = bannerSmall ? (await fsp.stat(bannerSmall)).size : file.size;
+      const key = `logos/${folder}/${uid}/${Date.now()}_${crypto.randomUUID()}${bannerSmall ? ".jpg" : kind.ext}`;
 
-      await r2.send(
-        new PutObjectCommand({
-          Bucket: process.env.R2_BUCKET,
-          Key: key,
-          Body: fs.createReadStream(file.path),
-          ContentLength: file.size,
-          ContentType: kind.mime,
-          CacheControl: "public, max-age=31536000, immutable",
-        })
-      );
+      try {
+        await r2.send(
+          new PutObjectCommand({
+            Bucket: process.env.R2_BUCKET,
+            Key: key,
+            Body: fs.createReadStream(upPath),
+            ContentLength: upSize,
+            ContentType: bannerSmall ? "image/jpeg" : kind.mime,
+            CacheControl: "public, max-age=31536000, immutable",
+          })
+        );
+      } finally {
+        if (bannerSmall) fsp.unlink(bannerSmall).catch(() => {});
+      }
 
       const base = String(process.env.R2_PUBLIC_URL).replace(/\/+$/, "");
       return res.json({ success: true, key, url: `${base}/${key}` });
@@ -3824,6 +3835,10 @@ try {
 
 // Login: phone OTP limit (1 device = 2 OTP/din), username + password login, password banana (authRoutes.js)
 require("./authRoutes")({ app, db, admin, verifyUser, deviceHash, isDeviceBanned });
+// Phone login: OTP WhatsApp pe (Firebase SMS band) - backend/waOtp.js
+require("./waOtp")({ app, db, admin, deviceHash, isDeviceBanned });
+// App banners: admin bina update ke banner jode / badle (backend/appBanners.js)
+require("./appBanners")({ app, db, verifyUser, requireAdminDoc });
 
 // Creator category verification (white tick ke baad category -> admin review -> badge + Blue tick)
 require("./creatorCategory")({ app, db, admin, verifyUser, generalLimiter, requireAdminDoc, isValidUid });

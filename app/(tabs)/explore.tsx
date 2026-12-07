@@ -1,3 +1,4 @@
+import { useBannerSlides } from '../../utils/appBanners';
 import SharedLevelBadge from '../../components/LevelBadge';
 import { SvipTag } from '../../components/SvipBadge';
 import { svipForLevel } from '../../utils/svip';
@@ -84,14 +85,6 @@ const getLevelTheme = (level = 1) => {
   return THEME_0;
 };
 
-const TRENDING_BANNERS_DATA = [
-  require('../../assets/images/banner1.jpeg'),
-  require('../../assets/images/banner2.webp'),
-  require('../../assets/images/banner3.jpeg'),
-  require('../../assets/images/banner4.webp'),
-  require('../../assets/images/banner5.webp'),
-  require('../../assets/images/banner6.webp'),
-];
 
 // Order (screenshot jaisa): Family Ranking -> Meetup -> LIVE -> Creator Verification -> Agency
 // NOTE: '/meetup' aur '/creator-verification' route apne asli route name se badal lena
@@ -1063,22 +1056,31 @@ const RankCard = memo(function RankCard({
 
 // Banner apni state khud sambhalta hai => har 3 sec par poora page re-render nahi hota
 const BannerSlider = memo(function BannerSlider({ paused }: { paused?: boolean }) {
+  // ADMIN BANNERS (bina update): Admin Panel -> Banners se jode hue, sabse aage
+  const slides = useBannerSlides('explore'); // [{ key, src }] - purane 6 bhi isi me (admin hata sakta hai)
   const [active, setActive] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
 
   useEffect(() => {
-    if (paused) return; // search khula hai => timer band, kaam kam
+    if (paused || slides.length < 2) return; // search khula hai / ek hi banner => timer band
     const timer = setTimeout(() => {
-      const next = (active + 1) % TRENDING_BANNERS_DATA.length;
+      const next = (active + 1) % slides.length;
       scrollRef.current?.scrollTo({ x: next * BANNER_W, animated: true });
       setActive(next);
     }, 3000);
     return () => clearTimeout(timer);
-  }, [active, paused]);
+  }, [active, paused, slides.length]);
+
+  // admin ne banner kam kiye -> index range me rakho
+  useEffect(() => {
+    if (active >= slides.length && slides.length) { setActive(0); scrollRef.current?.scrollTo({ x: 0, animated: false }); }
+  }, [slides.length, active]);
 
   const onScrollEnd = useCallback((e: any) => {
     setActive(Math.round(e.nativeEvent.contentOffset.x / BANNER_W));
   }, []);
+
+  if (!slides.length) return null; // admin ne saare banner hata diye
 
   return (
     <View style={styles.pinkSliderBannerContainer}>
@@ -1092,15 +1094,15 @@ const BannerSlider = memo(function BannerSlider({ paused }: { paused?: boolean }
         onMomentumScrollEnd={onScrollEnd}
         style={{ width: '100%', height: '100%' }}
       >
-        {TRENDING_BANNERS_DATA.map((src, index) => (
-          <View key={index} style={styles.pinkSliderBanner}>
-            <RNImage source={src} style={styles.bannerImageMainElement} resizeMode="cover" />
+        {slides.map((it) => (
+          <View key={it.key} style={styles.pinkSliderBanner}>
+            <RNImage source={it.src} style={styles.bannerImageMainElement} resizeMode="cover" />
           </View>
         ))}
       </ScrollView>
 
       <View style={styles.sliderDotIndicatorRow}>
-        {TRENDING_BANNERS_DATA.map((_, i) => (
+        {slides.map((_, i) => (
           <View
             key={i}
             style={[styles.sliderDotMesh, active === i && styles.activeDot]}
