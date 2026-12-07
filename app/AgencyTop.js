@@ -3,6 +3,7 @@ import {
   collection,
   onSnapshot,
   orderBy,
+  limit,
   query,
 } from "@react-native-firebase/firestore";
 import { useCallback, useEffect, useMemo, useRef, useState, memo } from "react";
@@ -458,9 +459,11 @@ export default function AgencyTop({ navigation, router }) {
   useEffect(() => {
     // 1 Jan 2027 se: server wala is mahine ka mStars. Usse pehle purana totalStars.
     // (orderBy mStars me sirf wahi agency aati jisme field ho -> isliye poori list, sort neeche)
+    // SPEED: pehle SAARI agencies (poore docs) har 60 sec download hoti thi -> page hang.
+    // Ab sirf top 100 (ranking me utni hi dikhti hai). Naya mahina: sweep sabka mStars 0 kar deta hai.
     const q = monthlyActive()
-      ? query(collection(db, "agencies"))
-      : query(collection(db, "agencies"), orderBy("totalStars", "desc"));
+      ? query(collection(db, "agencies"), orderBy("mStars", "desc"), limit(100))
+      : query(collection(db, "agencies"), orderBy("totalStars", "desc"), limit(100));
 
     // BUDGET: realtime ki jagah har 60 sec (har gift par agency badalti hai -> sabko reads)
     const unsubscribe = pollQuery(

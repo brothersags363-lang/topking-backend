@@ -36,7 +36,9 @@ getDocs,
 increment,
 setDoc,
 serverTimestamp,
+getCountFromServer,
 } from "@react-native-firebase/firestore";
+import { peekScreenCache, readScreenCache, writeScreenCache } from "../utils/screenCache";
 
 import * as ImagePicker from "expo-image-picker";
 import { uploadImage } from "../utils/uploadImage";
@@ -333,6 +335,9 @@ const [hostVisible,setHostVisible]=useState(false);
 const [newLogo,setNewLogo]=useState("");
 
 const [hosts,setHosts]=useState([]);
+// SPEED: 147 hosts ek saath render = hang. Pehle 30, "Show more" se aur.
+const [hostLimit,setHostLimit]=useState(30);
+const hostsPromiseRef=useRef(null);
 const agencyOwnerRef=useRef(""); // owner ko members list / ginti me nahi
 
 // JOIN REQUESTS (user -> agency)
@@ -343,6 +348,22 @@ const [requestsLoading,setRequestsLoading]=useState(false);
 const [busyRequestId,setBusyRequestId]=useState(null);
 
 
+
+// INSTANT OPEN: pichli baar ki agency + hosts turant (owner mode), fresh data aate hi badal jaata hai
+useEffect(()=>{
+if (paramAgencyId) return;
+const uid = auth.currentUser?.uid;
+if (!uid) return;
+const key = "agency_mine_" + uid;
+const show = (c) => {
+  if (!c || !c.agency) return;
+  setAgency((a) => a || c.agency);
+  setHosts((h) => (h.length ? h : Array.isArray(c.hosts) ? c.hosts : []));
+  setLoadingAgency(false);
+};
+const p = peekScreenCache(key);
+if (p) show(p); else readScreenCache(key).then(show).catch(() => {});
+},[paramAgencyId]);
 
 useEffect(()=>{
 
@@ -429,9 +450,10 @@ setAgency({
 });
 
 agencyOwnerRef.current = agencyData.ownerUserId || "";
-loadHosts(data.id);
+setLoadingAgency(false); // header turant, hosts peeche se aate hain
+const hostsP = loadHosts(data.id);
 
-calculateAgencyStars(data.id, agencyData);
+calculateAgencyStars(data.id, agencyData, hostsP);
 
 // admin view me requests nahi dikhti (sirf owner accept kar sakta hai)
 if (!(isStaff && paramAgencyId)) {
@@ -452,53 +474,57 @@ if (!(isStaff && paramAgencyId)) {
 
 
 
-const loadHosts = async (agencyId) => {
+const loadHosts = (agencyId) => {
+  const p = (async () => {
+    // FIX "147 add kiye par 116 dikhe": jinka agencyId isi agency ka hai (owner chhod ke)
+    const snap0 = await getDocs(query(collection(db,"users"), where("agencyId","==",agencyId)));
+    const ownerUid = agencyOwnerRef.current;
+    // Members counter bhi asli ginti se sahi (server par)
+    callApi("/agency/sync-members", { agencyId })
+      .then((r) => {
+        if (r && typeof r.members === "number") setAgency((p) => (p ? { ...p, totalMembers: r.members } : p));
+      })
+      .catch(() => {});
 
-// FIX "147 add kiye par 116 dikhe": pehle sirf agencyHost == true wale aate the; kuch members ke paas
-// ye flag nahi tha (purane join raste) -> list se gayab. Ab: jinka agencyId isi agency ka hai (owner chhod ke)
-const q = query(
-collection(db,"users"),
-where("agencyId","==",agencyId)
-);
-
-const snap0 = await getDocs(q);
-const ownerUid = agencyOwnerRef.current;
-const snap = { docs: snap0.docs.filter((d) => d.id !== ownerUid) };
-// Members counter bhi asli ginti se sahi (server par)
-callApi("/agency/sync-members", { agencyId })
-  .then((r) => {
-    if (r && typeof r.members === "number") setAgency((p) => (p ? { ...p, totalMembers: r.members } : p));
-  })
-  .catch(() => {});
-
-// PERF FIX: pehle har host ke liye wallet ek-ek karke (sequentially)
-// getDoc se load ho raha tha -> agar 20 hosts hon to 20 network
-// round-trips ek ke baad ek. Ab Promise.all se sab ek saath (parallel)
-// load hote hain -> load time bahut kam ho jaata hai.
-const arr = await Promise.all(
-  snap.docs.map(async (docItem) => {
-    const docData = docItem.data();
-    const walletSnap = await getDoc(
-      doc(db, "wallets", docItem.id)
+    // SPEED: wallets EK hi baar parallel (pehle hosts + stars dono alag-alag 2 baar padhte the)
+    const walletSnaps = await Promise.all(
+      snap0.docs.map((d) => getDoc(doc(db, "wallets", d.id)).catch(() => null))
     );
+    const walletMap = {};
+    walletSnaps.forEach((w, i) => {
+      walletMap[snap0.docs[i].id] = w && w.exists() ? w.data() : null;
+    });
 
-    return {
-      id: docItem.id,
-      ...docData,
-      level: walletSnap.exists()
-        ? walletSnap.data().level || 1
-        : 1,
-      verifiedColor: docData.verifiedColor || "white",
-    };
-  })
-);
-
-setHosts(arr);
-
+    const arr = [];
+    snap0.docs.forEach((docItem) => {
+      if (docItem.id === ownerUid) return;
+      const docData = docItem.data();
+      const w = walletMap[docItem.id];
+      arr.push({
+        id: docItem.id,
+        username: docData.username || "",
+        profileImg: docData.profileImg || "",
+        verified: !!docData.verified,
+        verifiedColor: docData.verifiedColor || "white",
+        level: (w && w.level) || 1,
+      });
+    });
+    setHosts(arr);
+    if (!paramAgencyId && auth.currentUser?.uid) {
+      setAgency((a) => {
+        if (a) writeScreenCache("agency_mine_" + auth.currentUser.uid, { agency: a, hosts: arr.slice(0, 60) });
+        return a;
+      });
+    }
+    return { docs: snap0.docs, walletMap };
+  })();
+  hostsPromiseRef.current = p;
+  p.catch((e) => console.log("LOAD HOSTS ERROR =", e));
+  return p;
 };
 
 
-const calculateAgencyStars = async (agencyId, agencyData) => {
+const calculateAgencyStars = async (agencyId, agencyData, hostsP) => {
 
   try {
 
@@ -508,38 +534,19 @@ const calculateAgencyStars = async (agencyId, agencyData) => {
       const agSnap = await getDoc(doc(db, "agencies", agencyId));
       const mStars = agencyMonthStars(agSnap.exists() ? agSnap.data() : agencyData);
       setAgency((prev) => (prev ? { ...prev, mStars, starsMonth: agSnap.exists() ? agSnap.data().starsMonth : prev.starsMonth } : prev));
-      calculateAgencyRanking();
+      calculateAgencyRanking(mStars);
       return;
     }
 
     // ---- 1 Jan se pehle: purana tareeka (bilkul pehle jaisa) ----
-    const usersQuery = query(
-      collection(db, "users"),
-      where("agencyId", "==", agencyId)
-    );
-
-    const usersSnap = await getDocs(usersQuery);
-
-    // PERF FIX: pehle sequential loop me har user ke wallet ke liye
-    // ek-ek getDoc call ho raha tha (N network round-trips ek ke baad
-    // ek). Promise.all se ab sab wallets parallel me fetch hote hain.
-    const walletSnaps = await Promise.all(
-      usersSnap.docs.map((userDoc) =>
-        getDoc(doc(db, "wallets", userDoc.id))
-      )
-    );
+    // SPEED: hosts wala hi data (users + wallets) dobara nahi padhte
+    const hd = await (hostsP || loadHosts(agencyId));
 
     let totalStars = 0;
 
-    for (const walletSnap of walletSnaps) {
-
-      if (walletSnap.exists()) {
-
-        totalStars +=
-          walletSnap.data().receivedStars || 0;
-
-      }
-
+    for (const d of hd.docs) {
+      const w = hd.walletMap[d.id];
+      if (w) totalStars += w.receivedStars || 0;
     }
 
 
@@ -594,7 +601,7 @@ if (totalStars >= 300000) {
       totalStars,
     }));
 
-calculateAgencyRanking();
+calculateAgencyRanking(totalStars);
 
   } catch (e) {
 
@@ -607,50 +614,19 @@ calculateAgencyRanking();
 
 
 
-const calculateAgencyRanking = async () => {
-
+// SPEED: pehle SAARI agencies download karke rank nikalte the (aur purane state ki wajah se rank 0 aata tha).
+// Ab sirf ginti: "kitni agencies ke stars mujhse zyada" + 1  => 1 read.
+const calculateAgencyRanking = async (myStars) => {
   try {
-
-    const snap = await getDocs(
-      collection(db, "agencies")
+    const field = monthlyActive() ? "mStars" : "totalStars";
+    const c = await getCountFromServer(
+      query(collection(db, "agencies"), where(field, ">", Number(myStars) || 0))
     );
-
-    let agencies = [];
-
-    snap.forEach((docItem) => {
-
-      agencies.push({
-        id: docItem.id,
-        ...docItem.data(),
-      });
-
-    });
-
-    agencies.sort((a, b) => {
-
-      return agencyMonthStars(b) - agencyMonthStars(a);
-
-    });
-
-    const index = agencies.findIndex(
-      item => item.id === agency?.id
-    );
-
-    if (index !== -1) {
-
-      setAgency(prev => ({
-        ...prev,
-        ranking: index + 1,
-      }));
-
-    }
-
+    const ranking = (c.data().count || 0) + 1;
+    setAgency((prev) => (prev ? { ...prev, ranking } : prev));
   } catch (e) {
-
-    console.log(e);
-
+    console.log("RANK ERROR", e);
   }
-
 };
 
 
@@ -795,8 +771,7 @@ const removeHost = useCallback(async (host) => {
         agencyId: agency.id,
         userId: host.id,
       });
-      loadAgency();
-      loadHosts(agency.id);
+      loadAgency(); // hosts bhi isi me reload
       Alert.alert("Host Removed");
       return;
     }
@@ -820,8 +795,7 @@ const removeHost = useCallback(async (host) => {
     // host kam hua -> 10 se niche ho to agency frame hat jaye
     agencyFrameRecheck(agency.id);
 
-    loadAgency();
-    loadHosts(agency.id);
+    loadAgency(); // hosts bhi isi me reload
 
     Alert.alert("Host Removed");
 
@@ -1092,9 +1066,20 @@ Agency Hosts
   // create karta hai. Yahan scrollEnabled false hone se FlatList ka
   // virtualization fayda vaise bhi mil nahi raha tha, isliye ab simple
   // .map() + memoized HostRow use ho raha hai.
-  hosts.map((item) => (
+  <>
+  {hosts.slice(0, hostLimit).map((item) => (
     <HostRow key={item.id} item={item} onRemove={removeHost} />
-  ))
+  ))}
+  {hosts.length > hostLimit && (
+    <TouchableOpacity
+      style={styles.requestsBtn}
+      activeOpacity={0.85}
+      onPress={() => setHostLimit((n) => n + 30)}
+    >
+      <Text style={styles.requestsBtnText}>Show more ({hosts.length - hostLimit})</Text>
+    </TouchableOpacity>
+  )}
+  </>
 )}
 
 

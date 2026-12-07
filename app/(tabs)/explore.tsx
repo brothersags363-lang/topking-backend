@@ -632,54 +632,51 @@ const ensureVideoCache = (): Promise<void> => {
   return videoCachePromise;
 };
 
-const searchAccounts = async (term: string) => {
+// SPEED FIX: net slow ho to Firestore getDocs kabhi-kabhi bahut der latakta tha -> search "leta hi rehta".
+// Ab har query max 7 sec, phir jo mila wahi dikha do (spinner hamesha band hoga).
+const withTimeout = <T,>(p: Promise<T>, ms = 7000): Promise<T | null> =>
+  new Promise((resolve) => {
+    const t = setTimeout(() => resolve(null), ms);
+    p.then(
+      (v) => { clearTimeout(t); resolve(v); },
+      () => { clearTimeout(t); resolve(null); }
+    );
+  });
+
+const searchAccounts = async (term: string, raw = '') => {
   if (!term) return [];
   const cap = term.charAt(0).toUpperCase() + term.slice(1);
 
   const mk = (field: string, value: string) =>
-    getDocs(
-      query(
-        collection(db, 'users'),
-        where(field, '>=', value),
-        where(field, '<=', value + '\uf8ff'),
-        limit(15)
+    withTimeout(
+      getDocs(
+        query(
+          collection(db, 'users'),
+          where(field, '>=', value),
+          where(field, '<=', value + '\uf8ff'),
+          limit(15)
+        )
       )
-    ).catch(() => null);
+    );
 
-  const snaps = await Promise.all([
-    mk('username', term),
-    mk('name', term),
-    mk('name', cap),
-  ]);
+  const jobs = [mk('username', term), mk('name', term), mk('name', cap)];
+  // user ne bade akshar me likha (jaise "Rahul_King") -> wo bhi dhundo
+  const r = raw.trim().replace(/^[@#]+/, '');
+  if (r && r !== term && r !== cap) jobs.push(mk('username', r), mk('name', r));
+  const snaps = await Promise.all(jobs);
 
   const map = new Map<string, any>();
-  snaps.forEach((snap) => {
-    snap?.docs.forEach((d) => {
+  snaps.forEach((snap: any) => {
+    snap?.docs.forEach((d: any) => {
       if (!map.has(d.id)) map.set(d.id, { id: d.id, ...d.data() });
     });
   });
 
-  // wallet level: cache me ho to Firestore read skip
-  const users = await Promise.all(
-    Array.from(map.values())
-      .slice(0, 20)
-      .map(async (u) => {
-        let level = levelCache.get(u.id);
-        if (level === undefined) {
-          level = 1;
-          try {
-            const walletSnap = await getDoc(doc(db, 'wallets', u.id));
-            if (walletSnap.exists()) {
-              const w: any = walletSnap.data();
-              // asli level (totalSpent se) - SVIP badge sahi dikhe
-              level = getLevelProgress(Number(w.totalSpent) || 0, Number(w.level) || 0).level || 1;
-            }
-            levelCache.set(u.id, level as number);
-          } catch (e) {}
-        }
-        return { ...u, level };
-      })
-  );
+  // SPEED: level ka wallet read yahan nahi (pehle 20 wallets ka wait hota tha).
+  // Cache me ho to turant, warna baad me fillLevels() bharta hai.
+  const users = Array.from(map.values())
+    .slice(0, 20)
+    .map((u) => ({ ...u, level: levelCache.get(u.id) ?? u.level ?? 1 }));
 
   // exact / starts-with username pehle
   users.sort((a: any, b: any) => {
@@ -693,25 +690,47 @@ const searchAccounts = async (term: string) => {
   return users;
 };
 
+// Results dikhne ke BAAD level (SVIP badge) peeche se aata hai
+const fillLevels = async (users: any[]) => {
+  const need = users.filter((u) => !levelCache.has(u.id));
+  if (!need.length) return null;
+  await Promise.all(
+    need.map(async (u) => {
+      try {
+        const walletSnap: any = await withTimeout(getDoc(doc(db, 'wallets', u.id)), 6000);
+        let level = 1;
+        if (walletSnap && walletSnap.exists()) {
+          const w: any = walletSnap.data();
+          level = getLevelProgress(Number(w.totalSpent) || 0, Number(w.level) || 0).level || 1;
+        }
+        if (walletSnap) levelCache.set(u.id, level);
+      } catch (e) {}
+    })
+  );
+  return users.map((u) => ({ ...u, level: levelCache.get(u.id) ?? u.level ?? 1 }));
+};
+
 const searchVideos = async (term: string) => {
   if (!term) return [];
 
-  const tagQuery = getDocs(
-    query(
-      collection(db, 'all_videos'),
-      where('hashtags', 'array-contains', '#' + term),
-      limit(40)
+  const tagQuery = withTimeout(
+    getDocs(
+      query(
+        collection(db, 'all_videos'),
+        where('hashtags', 'array-contains', '#' + term),
+        limit(40)
+      )
     )
-  ).catch(() => null);
+  );
 
-  // cache aur hashtag query parallel chalte hain
-  await ensureVideoCache();
-  const tagSnap = await tagQuery;
+  // cache aur hashtag query parallel chalte hain (dono max ~7 sec)
+  await withTimeout(ensureVideoCache(), 7000);
+  const tagSnap: any = await tagQuery;
 
   const myUid = auth.currentUser?.uid;
   const map = new Map<string, any>();
 
-  tagSnap?.docs.forEach((d) => map.set(d.id, { id: d.id, ...d.data() }));
+  tagSnap?.docs.forEach((d: any) => map.set(d.id, { id: d.id, ...d.data() }));
 
   const vc = videoCache;
   if (vc) {
@@ -1312,6 +1331,8 @@ export default function ExplorePage() {
   const resultsFade = useRef(new Animated.Value(0)).current;
   const searchReqId = useRef(0);
   const searchDebounceRef = useRef<any>(null);
+  // Uncontrolled TextInput: har akshar par JS se value wapas nahi bhejte -> typing kabhi atakti / chhoot-ti nahi
+  const searchInputRef = useRef<TextInput>(null);
 
   // latest lists ko press handlers me bina re-create kiye use karne ke liye
   const videoResultsRef = useRef<any[]>([]);
@@ -1462,6 +1483,7 @@ export default function ExplorePage() {
     if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
     searchReqId.current++;
     Keyboard.dismiss();
+    searchInputRef.current?.clear();
     setSearchQuery('');
     setLoading(false);
     setSearchResults([]);
@@ -1490,30 +1512,43 @@ export default function ExplorePage() {
       return;
     }
 
+    // SPEED: accounts aate hi dikha do (videos ka wait nahi). Videos alag se aate hain.
+    let users: any[] = [];
+    let vids: any[] = [];
+    const vidsP = searchVideos(term)
+      .then((v) => {
+        vids = v;
+        if (reqId === searchReqId.current) setVideoResults(v);
+      })
+      .catch(() => {});
     try {
-      const [users, vids] = await Promise.all([
-        searchAccounts(term),
-        searchVideos(term),
-      ]);
+      users = await searchAccounts(term, text);
       if (reqId !== searchReqId.current) return; // purana result ignore
+      setSearchResults(users);
+    } catch (error) {
+      __DEV__ && console.log('Search Error:', error);
+    } finally {
+      if (reqId === searchReqId.current) setLoading(false);
+    }
 
+    fillLevels(users).then((lv) => {
+      if (lv) users = lv;
+      if (lv && reqId === searchReqId.current) setSearchResults(lv);
+    }).catch(() => {});
+
+    await vidsP;
+    if (users.length || vids.length) {
       searchCache.set(term, { ts: Date.now(), users, vids });
       if (searchCache.size > 30) {
         searchCache.delete(searchCache.keys().next().value as string);
       }
-
-      setSearchResults(users);
-      setVideoResults(vids);
-    } catch (error) {
-      console.error('Search Error:', error);
-    } finally {
-      if (reqId === searchReqId.current) setLoading(false);
     }
   }, []);
 
   const handleSearch = useCallback(
     (text: string) => {
-      setSearchQuery(text);
+      // sirf 'khali / bhara' badle tab re-render (har akshar par poori screen re-render nahi)
+      setSearchQuery(text.length ? 'q' : '');
 
       if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
 
@@ -1753,7 +1788,7 @@ export default function ExplorePage() {
             style={styles.searchInput}
             placeholder="Search"
             placeholderTextColor="rgba(255,255,255,0.4)"
-            value={searchQuery}
+            ref={searchInputRef}
             onChangeText={handleSearch}
             onFocus={onSearchFocus}
             autoCapitalize="none"
