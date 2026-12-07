@@ -68,14 +68,12 @@ export default function LoginUsernameScreen() {
       <PrimaryButton title="Log In" onPress={login} loading={loading} disabled={username.length < 3 || password.length < 6} />
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 22 }}>
-        <TouchableOpacity onPress={() => router.replace('/loginPhone')} hitSlop={10}>
-          <Text style={ui.linkY}>Login with Phone</Text>
-        </TouchableOpacity>
+        <View />
         <TouchableOpacity
           onPress={() =>
             Alert.alert(
               'Forgot password?',
-              'Log in with Google, Phone OTP or Email, then open Edit Profile and set a new password.'
+              'Log in with Google or Email, then open Edit Profile and set a new password.'
             )
           }
           hitSlop={10}

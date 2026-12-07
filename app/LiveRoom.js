@@ -1,3 +1,4 @@
+import { eventVisible } from '../utils/eventFlag';
 import { walletLevelOf } from '../utils/levelProgress';
 import { createLiveSocket } from '../utils/liveSocket';
 import { cleanIdentity, makeRecent, makeSeen } from '../utils/liveFx';
@@ -2594,7 +2595,9 @@ useEffect(() => {
   const audienceQuery = query(
     collection(db, 'rooms', roomId, 'audience'),
     orderBy('joinedAt', 'desc'),
-    limit(200)
+    // BUDGET: har viewer room me aate hi 200 docs padhta tha (aur log room badalte rehte hain).
+    // Viewer ko 50 kaafi (asli ginti socket se aati hai). Host (room id = host uid) ko poori 200.
+    limit(roomId === currentUid ? 200 : 50)
   );
 
   // PERF: when many people join/leave at once this fires in bursts and each
@@ -4879,7 +4882,7 @@ return (
 />
 
 
-      {!keyboardOpen && (
+      {!keyboardOpen && eventVisible() && (
       <TouchableOpacity
         activeOpacity={0.85}
         onPress={() => router.push("/event")}

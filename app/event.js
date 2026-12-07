@@ -1,3 +1,4 @@
+import { eventVisible } from '../utils/eventFlag';
 import React, { useCallback, useEffect, useRef, useMemo, useState, memo } from "react";
 import {
   ActivityIndicator,
@@ -426,6 +427,7 @@ export default function EventScreen() {
   }, []);
 
   const load = useCallback(async (silent) => {
+    if (!eventVisible()) { setLoading(false); setRefreshing(false); return; } // event khatam: koi API nahi
     try {
       const r = await callApi("/event/leaderboard");
       gotLiveRef.current = true;
@@ -441,7 +443,16 @@ export default function EventScreen() {
     }
   }, []);
 
+  // 11 Dec se event page khule hi nahi (purana link / notification se aaye to wapas)
   useEffect(() => {
+    if (!eventVisible()) {
+      try { router.canGoBack() ? router.back() : router.replace("/"); } catch (_) {}
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!eventVisible()) return undefined;
     load(false);
     // app background me ho to poll mat karo (battery + data)
     const t = setInterval(() => { if (AppState.currentState === "active") load(true); }, REFRESH_MS);

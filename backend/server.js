@@ -6691,7 +6691,10 @@ const EVENT_AGENCY_TARGET = 100000;
 // PEHLE 60 sec tha -> har minute ~13,000+ Firestore reads (saare event videos + users + wallets).
 // Ab 20 min cache + Firestore me ek snapshot doc, taki server restart / Render sleep ke baad bhi
 // sirf 1 read lage. Leaderboard 20 min me refresh hota hai, event ke liye kaafi hai.
-const EVENT_CACHE_MS = 20 * 60 * 1000;
+// BUDGET: Query Insights me sabse mehnga query yahi tha (har build ~14k videos + ~1.6k users + wallets).
+// Ab 60 min cache, aur 11 Dec (IST) se event band = ZERO reads.
+const EVENT_CACHE_MS = 60 * 60 * 1000;
+const EVENT_HIDE_AT_MS = new Date("2026-12-11T00:00:00+05:30").getTime();
 const EVENT_SNAPSHOT_REF = () => db.collection("appCache").doc("eventBoard");
 const EVENT_MAX_VIDEOS = 20000;
 
@@ -6881,6 +6884,13 @@ async function getEventBoard() {
 
 app.post("/event/leaderboard", generalLimiter, verifyUser, async (req, res) => {
   try {
+    // Event khatam (11 Dec se): Firestore ko chhuo bhi mat
+    if (Date.now() >= EVENT_HIDE_AT_MS) {
+      return res.json({
+        success: true, ended: true, startMs: EVENT_START_MS, endMs: EVENT_END_MS, updatedAt: Date.now(),
+        totalCreators: 0, totalVideos: 0, totalViews: 0, users: [], agencies: [], me: null,
+      });
+    }
     const b = await getEventBoard();
     const uid = req.user.uid;
     const me = b.ranked.find((r) => r.uid === uid) || null;

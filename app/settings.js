@@ -1,3 +1,4 @@
+import { eventVisible } from '../utils/eventFlag';
 import { rememberMyGhost, setHideId } from "../utils/ghostMode";
 import React, { useEffect, useState } from "react";
 
@@ -292,12 +293,14 @@ export default function Settings() {
             onPress={() => router.push("../reward")}
           />
 
+          {eventVisible() && (
           <Row
             icon="trophy-outline"
             iconColor="#FFD700"
             label="TopKing Event"
             onPress={() => router.push("/event")}
           />
+          )}
 
           {isBD && (
             <Row

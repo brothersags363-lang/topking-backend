@@ -1,3 +1,4 @@
+import { eventVisible } from '../utils/eventFlag';
 import { walletLevelOf } from '../utils/levelProgress';
 import { cleanIdentity, loadMyLiveIdentity, makeRecent, makeSeen, saveMyLiveIdentity } from '../utils/liveFx';
 import { getMyGhost, ghostNotice, peekGhost, setHideId } from '../utils/ghostMode';
@@ -4739,7 +4740,7 @@ function VideoLive() {
       <BottomControls sendQuickRose={sendQuickRose} filterId={filterId} setFilterModalVisible={setFilterModalVisible} amGuest={amGuest} chatInputRef={chatInputRef} chatOpen={chatOpen} handleSendChat={handleSendChat} handleShare={handleShare} insets={insets} isHost={isHost} keyboardHeight={keyboardHeight} matchMini={matchMini} matchStartRef={matchStartRef} matching={matching} myReqPending={myReqPending} onPkButton={onPkButton} openChat={openChat} openGiftModal={openGiftModal} pendingRequests={pendingRequests} pkActive={pkActive} sendGuestRequest={sendGuestRequest} setEmojiOpen={setEmojiOpen} setGuestSheetVisible={setGuestSheetVisible} setMatchMini={setMatchMini} setMenuVisible={setMenuVisible} showInvite={showInvite} showPk={showPk} />
 
 
-      {!chatOpen && keyboardHeight === 0 && (
+      {!chatOpen && keyboardHeight === 0 && eventVisible() && (
       <TouchableOpacity
         activeOpacity={0.85}
         onPress={() => router.push("/event" as any)}

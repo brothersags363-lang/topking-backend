@@ -479,7 +479,7 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
     return engine;
   };
 
-  return { ready, status, retry, remoteVideoOn, speaking, netQuality, myAgoraUid, flip, applyBeauty, remoteUsersRef, detach };
+  return { ready, status, retry, remoteVideoOn, speaking, netQuality, myAgoraUid, flip, applyBeauty, remoteUsersRef, detach, engineRef };
 };
 
 // ------------------------------------------------------------------
@@ -841,6 +841,10 @@ function MultiGuestRoom() {
   );
   const mySeat = mySeatKey ? seats[mySeatKey] : null;
   mySeatRef.current = mySeat;
+  // CRASH FIX: engineRef is component me nahi tha (useAgoraRoom ke andar hai) -> background jaate hi crash.
+  // Ab agora hook ka engineRef is ref ke through (agora neeche banta hai, isliye ref).
+  const agoraRef = useRef(null);
+  const engineRef = useMemo(() => ({ get current() { return agoraRef.current?.engineRef?.current || null; } }), []);
   // AGORA MINUTES BACHAO: seat par nahi (sirf dekh raha) aur app background -> remote VIDEO band
   // (video minute ~3x mehnga), awaaz chalti rahe. Wapas aate hi video turant.
   useEffect(() => {
@@ -897,7 +901,7 @@ function MultiGuestRoom() {
 
   // ---------- agora ----------
   const publishErrRef = useRef(null);
-  const agora = useAgoraRoom({
+  const agora = agoraRef.current = useAgoraRoom({
     roomId, myUid,
     publishing: !!mySeat,
     micOn: myMicOn,

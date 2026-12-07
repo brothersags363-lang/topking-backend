@@ -3,6 +3,7 @@
 // Ek hi page ke andar 2 view hain (alag screen nahi => turant, smooth):
 //   1) Privileges  : Verified User -> White V -> Grey V -> Blue V timeline + "Creator Hub" bar
 //   2) Creator Hub : levels par swipe, stats, Grey V viral target, Blue V locked
+import { eventVisible } from '../utils/eventFlag';
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { categoryOf } from "../constants/creatorCategories";
 import {
@@ -565,6 +566,7 @@ const Page = memo(function Page({ lv, index, current, me, vids, tick, router, go
     return (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 14, paddingBottom: 40 }}>
         <UnlockedExtras me={me} vids={vids} router={router} week />
+        {eventVisible() && (
         <TouchableOpacity activeOpacity={0.9} style={s.panel} onPress={() => router.push("/event")}>
           <Text style={s.panelTitle}>Challenge Activity Centre</Text>
           <LinearGradient colors={["#FFC25A", "#FF8A3D"]} style={s.banner}>
@@ -572,6 +574,7 @@ const Page = memo(function Page({ lv, index, current, me, vids, tick, router, go
             <Text style={s.bannerS}>UNITED BY CREATIVITY</Text>
           </LinearGradient>
         </TouchableOpacity>
+        )}
       </ScrollView>
     );
   }

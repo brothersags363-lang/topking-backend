@@ -163,13 +163,7 @@ export default function LoginScreen() {
         <OrDivider text="or login with" />
 
         <View style={s.cardsRow}>
-          <TouchableOpacity style={s.card} activeOpacity={0.8} onPress={() => router.push('/loginPhone')} disabled={!!loading}>
-            <Ionicons name="call" size={34} color="#fff" />
-            <View style={s.cardTextBox}>
-              <Text style={s.cardTitle} numberOfLines={1}>Phone Number</Text>
-              <Text style={s.cardSub} numberOfLines={1}>Login with Mobile Number</Text>
-            </View>
-          </TouchableOpacity>
+          {/* Phone OTP login band (Firebase me disable, SMS mehnga) */}
           <TouchableOpacity style={s.card} activeOpacity={0.8} onPress={() => router.push('/loginUsername')} disabled={!!loading}>
             <Ionicons name="person" size={34} color="#fff" />
             <View style={s.cardTextBox}>
