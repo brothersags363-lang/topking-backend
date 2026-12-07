@@ -132,7 +132,8 @@ import useLiveSwipe from '../utils/useLiveSwipe';
 import ProfileSheet, { SheetChip } from '../components/live/ProfileSheet';
 
 // ===== split modules (components/liveroom/) =====
-import { ChatTextInput, chatKeyExtractor, chatUserPressRef, renderChatItem } from '../components/liveroom/ChatParts';
+import { ChatTextInput, chatKeyExtractor, chatUserPressRef, chatMenuPressRef, renderChatItem } from '../components/liveroom/ChatParts';
+import { ChatMenuSheet, ReplyChip, replyFrom } from '../components/live/ChatMenu';
 import { GiftLayer } from '../components/liveroom/GiftLayer';
 import { HostPanelSheet as _HostPanelSheet } from '../components/liveroom/HostPanel';
 import { ProfileAvatar } from '../components/liveroom/ProfileParts';
@@ -531,6 +532,11 @@ const [currentRealName, setCurrentRealName] = useState("User");
 // (seats, host info, etc.) to every connected client.
 const { blocked: blockedIds, ref: blockedRef } = useBlockedIds();
 const [rawChatMessages, setChatMessages] = useState([]);
+// CHAT: message par tap -> Reply / Delete (Video Live jaisa)
+const [chatMenu, setChatMenu] = useState(null);
+const [replyTo, setReplyTo] = useState(null);
+const replyToRef = useRef(null);
+replyToRef.current = replyTo;
 const [rawAudienceMap, setAudienceMap] = useState({});
 // BLOCK: blocked (dono taraf) users ke msgs / viewers hide
 // DP/NAAM FIX (receiver side): kisi ki audience doc / chat me "User" + default (kaali) DP ho
@@ -3561,11 +3567,14 @@ initAgoraRef.current = initAgora;
       // reading + rewriting the entire chat array on every message.
       // This also removes the race condition where two people sending
       // at the same moment could overwrite each other's message.
+      const rp = replyToRef.current;
+      if (rp) setReplyTo(null);
       await addDoc(collection(db, 'rooms', roomId, 'chats'), {
         senderId: currentUid,
         senderName: currentRealName,
         username: currentName,
         message: messageText,
+        ...(rp ? { replyTo: rp } : null),
         userImg: currentAvatar || STABLE_AVATAR,
         verified: hostVerified === true,
         verifiedColor: hostVerifiedColor || "white",
@@ -4623,6 +4632,26 @@ const openUserPopup = (u) => {
   }
 };
 chatUserPressRef.current = openUserPopup;
+// ---- chat: Reply / Delete (apna koi bhi; host / admin / official kisi ka bhi) ----
+chatMenuPressRef.current = (c) => { if (c && !c.type && c.id) setChatMenu(c); };
+const canDeleteChat = (c) => !!c && !c.type && !!c.id && (canModerate || (!!currentUid && c.senderId === currentUid));
+const deleteChatMsg = async (c) => {
+  setChatMenu(null);
+  if (!db || !roomId || !canDeleteChat(c)) return;
+  setChatMessages((prev) => prev.filter((m) => m.id !== c.id)); // turant gayab
+  try {
+    await deleteDoc(doc(db, 'rooms', roomId, 'chats', c.id));
+  } catch (e) {
+    log(e);
+    alert('Could not delete the comment');
+  }
+};
+const startReply = (c) => {
+  setChatMenu(null);
+  if (!c || c.type) return;
+  if (roomData?.chatLocked && !canManage) { alert('The host has locked the chat 🔒'); return; }
+  setReplyTo(replyFrom(c));
+};
 
 // ===== FIXED LAYOUT NUMBERS (har phone par same formula) =====
 // top: status bar / notch ki asli unchai + 8
@@ -4904,6 +4933,7 @@ return (
 
       <View style={[styles.inputBox, keyboardOpen ? { marginRight: 0 } : styles.inputBoxIdle]}>
         <Ionicons name="chatbubble-outline" size={20} color="#fff" style={{ marginRight: 7 }} />
+        <ReplyChip reply={replyTo} onClear={() => setReplyTo(null)} />
         <ChatTextInput onSend={stableSendChat} locked={chatLocked && !canManage} onFocus={onChatFocus} onBlur={onChatBlur} />
         {keyboardOpen && (
           <TouchableOpacity onPress={() => setEmojiOpen(v => !v)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -5168,6 +5198,15 @@ user?.seatKey
 
 
 
+<ChatMenuSheet
+  chat={chatMenu}
+  canDelete={canDeleteChat(chatMenu)}
+  onClose={() => setChatMenu(null)}
+  onReply={startReply}
+  onDelete={deleteChatMsg}
+  onProfile={(c) => { setChatMenu(null); openUserPopup(c); }}
+  bottomInset={insets.bottom}
+/>
 <ProfileSheet
   db={db}
   ModalComponent={SafeModal}

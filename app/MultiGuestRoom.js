@@ -6,6 +6,7 @@ import useIsOfficial from "./useIsOfficial";
 import LevelBadge from '../components/LevelBadge';
 import TCoin from '../components/TCoin';
 import { LiveChatItem } from '../components/live/ChatLine';
+import { ChatMenuSheet, ReplyChip, replyFrom } from '../components/live/ChatMenu';
 import { UserLabel } from '../components/live/UserLabel';
 import { reportVoiceAbuse } from "../utils/voiceReport";
 import OfficialLiveTools from "../components/live/OfficialLiveTools";
@@ -591,14 +592,15 @@ const HeartsLayer = memo(forwardRef(({ bottom }, ref) => {
 }));
 
 // Tiki jaisa: [Level/SVIP badge] naam ✓ : message  (join / gift / message) - sab live rooms me same
-const ChatItem = memo(({ chat, onUser }) => {
+const ChatItem = memo(({ chat, onUser, onMenu }) => {
   const openUser = (c) =>
     onUser && c.senderId && onUser({
       uid: c.senderId, name: c.senderName, username: c.username, img: c.userImg,
       level: c.level, verified: c.verified, verifiedColor: c.verifiedColor,
     });
-  return <LiveChatItem chat={chat} onUser={openUser} />;
-}, (prev, next) => prev.chat.id === next.chat.id && prev.onUser === next.onUser);
+  // message par tap -> Reply / Delete (Video Live jaisa)
+  return <LiveChatItem chat={chat} onUser={openUser} onMenu={!chat.type && onMenu ? onMenu : undefined} />;
+}, (prev, next) => prev.chat.id === next.chat.id && prev.onUser === next.onUser && prev.onMenu === next.onMenu);
 
 const chatKeyExtractor = (item, index) => item.id || String(index);
 
@@ -748,7 +750,9 @@ function MultiGuestRoom() {
   const [exitVisible, setExitVisible] = useState(false);
   const [seatMenuKey, setSeatMenuKey] = useState(null);
   const [viewerListVisible, setViewerListVisible] = useState(false);
-  const [inviteMode, setInviteMode] = useState(false); // viewers list "Invite to seat" ke liye khuli
+  const [inviteMode, setInviteMode] = useState(false);
+  const [chatMenu, setChatMenu] = useState(null); // message par tap -> Reply / Delete
+  const [replyTo, setReplyTo] = useState(null); // viewers list "Invite to seat" ke liye khuli
   const [rankVisible, setRankVisible] = useState(false);
   const [profileCard, setProfileCard] = useState(null);
   const [profileFollowing, setProfileFollowing] = useState(false);
@@ -1625,12 +1629,15 @@ function MultiGuestRoom() {
     lastChatAtRef.current = now;
     if (blockIfProfane(t)) return;
     const messageText = cleanText(t).slice(0, 200);
+    const rp = replyTo;
     Keyboard.dismiss();
     setEmojiOpen(false);
     setText('');
+    setReplyTo(null);
     try {
       await addDoc(collection(db, 'rooms', roomId, 'chats'), {
         senderName: currentRealName, username: currentName, message: messageText, senderId: myUid,
+        ...(rp ? { replyTo: rp } : null),
         role: isHost ? 'host' : mods[myUid] ? 'mod' : 'user', userImg: currentAvatar || DEFAULT_AVATAR,
         verified: myVerified, verifiedColor: normTickColor(myVerifiedColor),
         level: myLevel, createdAt: Date.now(),
@@ -1724,7 +1731,24 @@ function MultiGuestRoom() {
     if (!hostId) return;
     setProfileCard({ uid: hostId, name: room?.hostName, img: room?.hostImg, level: seats.seat_1?.level || 1, verified: seats.seat_1?.verified, verifiedColor: seats.seat_1?.verifiedColor });
   };
-  const renderChat = useCallback(({ item }) => <ChatItem chat={item} onUser={openProfile} />, [openProfile]);
+  // ---- chat: Reply / Delete (apna koi bhi; host / mod / official kisi ka bhi) ----
+  const openChatMenu = useCallback((c) => { if (c && !c.type && c.id) setChatMenu(c); }, []);
+  const renderChat = useCallback(({ item }) => <ChatItem chat={item} onUser={openProfile} onMenu={openChatMenu} />, [openProfile, openChatMenu]);
+  const canDeleteChat = (c) => !!c && !c.type && !!c.id && (isMod || (!!myUid && c.senderId === myUid));
+  const deleteChatMsg = async (c) => {
+    setChatMenu(null);
+    if (!db || !roomId || !canDeleteChat(c)) return;
+    setRawChats((prev) => prev.filter((m) => m.id !== c.id)); // turant gayab
+    try { await deleteDoc(doc(db, 'rooms', roomId, 'chats', c.id)); } catch (e) { showToast('Could not delete the comment'); }
+  };
+  const startReply = (c) => {
+    setChatMenu(null);
+    if (!c || c.type) return;
+    if (amMuted && !isMod) { Alert.alert('Muted', 'The host has muted you in this live.'); return; }
+    if (chatLocked && !isMod) { Alert.alert('Chat is off', 'The host has turned chat off for viewers.'); return; }
+    setReplyTo(replyFrom(c));
+    setChatOpen(true);
+  };
 
   // kicked by host / mod
   useEffect(() => {
@@ -2196,6 +2220,7 @@ function MultiGuestRoom() {
           {chatOpen ? (
             <View style={[styles.bottomBar, { paddingBottom: bottomPad }]}>
               <View style={styles.inputWrap}>
+                <ReplyChip reply={replyTo} onClear={() => setReplyTo(null)} />
                 <TextInput
                   autoFocus
                   style={styles.input}
@@ -2468,6 +2493,17 @@ function MultiGuestRoom() {
           </View>
         </View>
       </Modal>
+
+      {/* ===== chat: Reply / Delete ===== */}
+      <ChatMenuSheet
+        chat={chatMenu}
+        canDelete={canDeleteChat(chatMenu)}
+        onClose={() => setChatMenu(null)}
+        onReply={startReply}
+        onDelete={deleteChatMsg}
+        onProfile={(c) => { setChatMenu(null); openProfile({ uid: c.senderId, name: c.senderName, username: c.username, img: c.userImg, level: c.level, verified: c.verified, verifiedColor: c.verifiedColor }); }}
+        bottomInset={insets.bottom}
+      />
 
       {/* ===== music (Live Room jaisa) ===== */}
       {!!mySeatKey && (

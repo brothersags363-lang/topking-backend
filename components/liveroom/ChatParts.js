@@ -19,10 +19,13 @@ import { styles } from './styles';
 // Module-level ref => ChatItem stays memoized, no extra re-renders.
 export const chatUserPressRef = { current: null };
 export const pressChatUser = (chat) => { if (chatUserPressRef.current) chatUserPressRef.current(chat); };
+// Message par tap -> Reply / Delete menu (Video Live jaisa)
+export const chatMenuPressRef = { current: null };
+export const pressChatMenu = (chat) => { if (chatMenuPressRef.current) chatMenuPressRef.current(chat); };
 
 // Tiki jaisa: [Level/SVIP badge] naam ✓ : message  (join / gift / message) - sab live rooms me same
 export const ChatItem = memo(({ chat }) => (
-  <LiveChatItem chat={chat} onUser={pressChatUser} />
+  <LiveChatItem chat={chat} onUser={pressChatUser} onMenu={chat.type ? undefined : pressChatMenu} />
 ), (prev, next) => prev.chat.id === next.chat.id);
 // SPEED FIX: chat snapshot har baar naye objects banata hai, isliye pehle har
 // message row dobara render hoti thi. Message kabhi edit nahi hota -> sirf id
