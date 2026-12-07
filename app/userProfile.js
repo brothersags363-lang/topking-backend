@@ -1010,13 +1010,8 @@ export default function UserProfile() {
       const meSnap = await getDoc(doc(db, "users", currentUserId));
       const me = meSnap.data();
 
-      await addDoc(collection(db, "users", userId, "notifications"), {
-        type: "follow",
-        senderId: currentUserId,
-        senderName: me?.username || "User",
-        senderPhoto: me?.profileImg || "",
-        createdAt: serverTimestamp(),
-      });
+      // Messages > Followers ki row ab server banata hai (/notify/new-follower) -> duplicate nahi
+      void me;
     } catch (e) {
       if (__DEV__) console.log(e);
     }

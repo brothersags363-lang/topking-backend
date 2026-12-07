@@ -1,3 +1,4 @@
+import { notifyNewFollower } from '../utils/pushNotify';
 import useBackStep from '../utils/useBackStep';
 import React, { useEffect, useState } from "react";
 import {
@@ -71,7 +72,7 @@ function MemberRow({ item, myUid, onOpen, onKick, canKick }) {
     const ref = doc(db, "follows", `${myUid}_${item.uid}`);
     try {
       if (following) await deleteDoc(ref);
-      else await setDoc(ref, { followerId: myUid, followingId: item.uid });
+      else { await setDoc(ref, { followerId: myUid, followingId: item.uid }); notifyNewFollower(item.uid); }
     } catch (e) {}
   };
 

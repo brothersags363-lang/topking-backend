@@ -1,3 +1,4 @@
+import { notifyComment, notifyLike } from '../../utils/activityNotify';
 import { walletLevelOf } from '../../utils/levelProgress';
 import { openLiveRoom } from '../../components/liveHosts';
 import { blockIfProfane } from '../../utils/guardText';
@@ -1798,31 +1799,16 @@ useEffect(() => {
             createdAt: serverTimestamp()
           });
 
-          // Notification
-          if (videoData.userId !== user.uid) {
-            await addDoc(
-              collection(
-                db,
-                "users",
-                videoData.userId,
-                "notifications"
-              ),
-              {
-                type: "like",
-                isRead: false,
-                senderId: user.uid,
-                senderName: (currentUserRef.current?.name || currentUserData.name || user.displayName || user.email?.split('@')[0] || 'User'),
-                senderPhoto: (currentUserRef.current?.photo || currentUserData.photo),
-                videoId: videoId,
-                videoCaption: videoData.caption || "",
-                videoThumbnail:
-                  videoData.thumbnail ||
-                  videoData.videoThumbnail ||
-                  "",
-                createdAt: serverTimestamp()
-              }
-            );
-          }
+          // Notification (fixed id -> duplicate nahi)
+          notifyLike({
+            videoId,
+            video: videoData,
+            me: {
+              uid: user.uid,
+              name: (currentUserRef.current?.name || currentUserData.name || user.displayName || user.email?.split('@')[0] || 'User'),
+              photo: (currentUserRef.current?.photo || currentUserData.photo),
+            },
+          });
         }
 
       } else {
@@ -2698,32 +2684,8 @@ const postComment = async () => {
     return;
   }
 
-  // Notification BACKGROUND me (UI ko wait nahi karna padta)
-  (async () => {
-    try {
-      let meta = videoMeta;
-      if (!meta) {
-        const snap = await getDoc(doc(db, 'all_videos', videoId));
-        meta = snap.exists() ? snap.data() : null;
-      }
-      if (!meta || !meta.userId || meta.userId === user.uid) return;
-
-      await addDoc(collection(db, 'users', meta.userId, 'notifications'), {
-        type: 'comment',
-        isRead: false,
-        senderId: user.uid,
-        senderName: me.name,
-        senderPhoto: me.photo,
-        videoId,
-        text,
-        videoCaption: meta.caption || '',
-        videoThumbnail: meta.thumbnail || meta.videoThumbnail || '',
-        createdAt: serverTimestamp(),
-      });
-    } catch (e) {
-      __DEV__ && console.log('Notification Error:', e);
-    }
-  })();
+  // Notification BACKGROUND me (UI ko wait nahi). Fixed id comment_{id} -> Messages > Comments
+  notifyComment({ videoId, commentId: commentRef.id, text, video: videoMeta, me: { uid: user.uid, name: me.name, photo: me.photo } });
 };
 
 

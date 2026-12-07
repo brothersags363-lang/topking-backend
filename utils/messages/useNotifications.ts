@@ -2,11 +2,14 @@
 import {
   collection,
   doc,
+  getCountFromServer,
+  getDocs,
   getFirestore,
   limit,
   onSnapshot,
   orderBy,
   query,
+  where,
   writeBatch,
 } from '@react-native-firebase/firestore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -54,6 +57,30 @@ export function useNotifications(uid: string | undefined) {
     );
   }, [uid]);
 
+  // SAHI UNREAD GINTI (server se): pehle sirf aakhri 100 me ginte the -> follow zyada ho to
+  // like / comment ka count galat, aur dekhne ke baad bhi nahi hat-ta tha. (har type = 1 sasta count read)
+  const [serverUnread, setServerUnread] = useState<Record<string, number> | null>(null);
+  const refreshCounts = useCallback(async () => {
+    if (!uid) return;
+    const db = getFirestore();
+    const types = NOTIF_ROWS.map((c) => c.notifType);
+    try {
+      const res = await Promise.all(
+        types.map((t) =>
+          getCountFromServer(
+            query(collection(db, 'users', uid, 'notifications'), where('type', '==', t), where('isRead', '==', false))
+          )
+            .then((c) => c.data().count || 0)
+            .catch(() => null)
+        )
+      );
+      const out: Record<string, number> = {};
+      types.forEach((t, i) => { if (res[i] !== null) out[t] = res[i] as number; });
+      setServerUnread(out);
+    } catch (e) {}
+  }, [uid]);
+  useEffect(() => { refreshCounts(); }, [refreshCounts, notifications.length]);
+
   // ek hi pass me: latest + unread count har type ka (pehle 3-4 baar filter hota tha)
   const { notifRows, unreadByType } = useMemo(() => {
     const latest: Record<string, any> = {};
@@ -62,6 +89,7 @@ export function useNotifications(uid: string | undefined) {
       if (!latest[n.type]) latest[n.type] = n; // desc sorted -> pehla = latest
       if (!n.isRead) unread[n.type] = (unread[n.type] || 0) + 1;
     }
+    if (serverUnread) Object.keys(serverUnread).forEach((t) => { unread[t] = serverUnread[t]; });
     const rows: MessageRow[] = NOTIF_ROWS.map((cfg) => {
       const l = latest[cfg.notifType];
       return {
@@ -75,21 +103,27 @@ export function useNotifications(uid: string | undefined) {
       };
     });
     return { notifRows: rows, unreadByType: unread };
-  }, [notifications]);
+  }, [notifications, serverUnread]);
 
-  // N updateDoc ki jagah ek batch write
+  // Us type ki SAARI unread padhi hui (pehle sirf aakhri 100 me se) -> count turant 0
   const markTypeRead = useCallback(
     async (type: string) => {
       if (!uid) return;
-      const unread = ref.current.filter((n) => n.type === type && !n.isRead);
-      if (!unread.length) return;
+      setServerUnread((p) => ({ ...(p || {}), [type]: 0 }));
       const db = getFirestore();
-      const batch = writeBatch(db);
-      unread.forEach((n) => batch.update(doc(db, 'users', uid, 'notifications', n.id), { isRead: true }));
-      await batch.commit();
+      for (let round = 0; round < 5; round += 1) {
+        const snap = await getDocs(
+          query(collection(db, 'users', uid, 'notifications'), where('type', '==', type), where('isRead', '==', false), limit(400))
+        );
+        if (snap.empty) break;
+        const batch = writeBatch(db);
+        snap.docs.forEach((d) => batch.update(d.ref, { isRead: true }));
+        await batch.commit();
+        if (snap.size < 400) break;
+      }
     },
     [uid]
   );
 
-  return { notifications, notifRows, unreadByType, markTypeRead };
+  return { notifications, notifRows, unreadByType, markTypeRead, refreshCounts };
 }

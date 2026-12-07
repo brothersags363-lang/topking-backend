@@ -1,3 +1,4 @@
+import { notifyComment } from '../utils/activityNotify';
 import { blockIfProfane } from "../utils/guardText";
 import { notifyVideoLike } from "../utils/pushNotify";
 import StarToastView from "../utils/StarToastView";
@@ -1007,7 +1008,7 @@ export default function App() {
     Keyboard.dismiss();
 
     try {
-      await addDoc(collection(db, 'all_videos', selectedVideoId, 'comments'), {
+      const cRef = await addDoc(collection(db, 'all_videos', selectedVideoId, 'comments'), {
         text,
         username: currentUserData.name,
         profilePic: currentUserData.photo,
@@ -1020,6 +1021,7 @@ export default function App() {
       await updateDoc(doc(db, 'all_videos', selectedVideoId), {
         commentsCount: increment(1),
       });
+      notifyComment({ videoId: selectedVideoId, commentId: cRef.id, text, me: { uid: user.uid, name: currentUserData.name, photo: currentUserData.photo } });
     } catch (e) {
       console.log('POST COMMENT ERROR =', e);
       setCommentText(text);

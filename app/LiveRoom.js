@@ -1645,22 +1645,7 @@ const handlePreviewFollow = async (targetSpeaker) => {
 
       // notification wagairah background me -> button turant dobara dabne layak ho jata hai
       notifyNewFollower(targetUserId);
-      (async () => {
-        try {
-          const currentUserSnap = await getDoc(doc(db, "users", currentUid));
-          const currentUserData = currentUserSnap.data();
-          await addDoc(
-            collection(db, "users", targetUserId, "notifications"),
-            {
-              type: "follow",
-              senderId: currentUid,
-              senderName: currentUserData?.username || currentName || "User",
-              senderPhoto: currentUserData?.profileImg || currentAvatar || "",
-              createdAt: serverTimestamp(),
-            }
-          );
-        } catch (_) {}
-      })();
+      // Messages > Followers ki row ab server banata hai (/notify/new-follower) -> duplicate nahi
 
     }
 

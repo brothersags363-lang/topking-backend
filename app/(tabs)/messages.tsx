@@ -54,7 +54,7 @@ export default function MessagesPage() {
   const [infoId, setInfoId] = useState<string | null>(null);
   const [selectedType, setSelectedType] = useState('follow');
 
-  const { notifications, notifRows, unreadByType, markTypeRead } = useNotifications(uid);
+  const { notifications, notifRows, unreadByType, markTypeRead, refreshCounts } = useNotifications(uid);
   const { friends: rawFriends, loadingMore, loadMore } = useFriends(uid);
 
   // ---- LIVE dp + name (sabke liye) ----
@@ -122,6 +122,13 @@ export default function MessagesPage() {
     markInboxSeen();
   }, [totalUnread]);
 
+  // Comments / Likes page se wapas aaye -> count taaza (wahan sab "padha" ho chuka)
+  useFocusEffect(
+    useCallback(() => {
+      refreshCounts();
+    }, [refreshCounts])
+  );
+
   // ---- popup open/close ----
   const openNotifType = useCallback(
     (type: string) => {
@@ -147,7 +154,8 @@ export default function MessagesPage() {
     (item: MessageRow) => {
       const cfg = NOTIF_ROWS.find((c) => c.id === item.id);
       if (cfg) {
-        openNotifType(cfg.notifType);
+        // ALAG PAGE (Tiki jaisa): Comments / Likes / Followers. Page khulte hi count 0.
+        router.push({ pathname: '/activity', params: { type: cfg.notifType } } as any);
         return;
       }
       setStaticRows((prev) => prev.map((r) => (r.id === item.id ? { ...r, unread: 0 } : r)));

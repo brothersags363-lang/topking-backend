@@ -1,3 +1,4 @@
+import { notifyComment } from '../utils/activityNotify';
 import { blockIfProfane } from '../utils/guardText';
 import React, { useState, useEffect, useCallback, memo } from 'react';
 import {
@@ -98,7 +99,7 @@ export default function CommentsScreen() {
     setCommentText(''); 
     Keyboard.dismiss();
     try {
-      await addDoc(collection(db, 'all_videos', videoId, 'comments'), {
+      const cRef = await addDoc(collection(db, 'all_videos', videoId, 'comments'), {
         text: textToSend,
         userId: user.uid, 
         username: currentUserData.name,
@@ -106,6 +107,7 @@ export default function CommentsScreen() {
         createdAt: serverTimestamp(),
       });
       await updateDoc(doc(db, 'all_videos', videoId), { commentsCount: increment(1) });
+      notifyComment({ videoId, commentId: cRef.id, text: textToSend, me: { uid: user.uid, name: currentUserData.name, photo: currentUserData.photo } });
     } catch (error) { console.error(error); }
   }, [commentText, videoId, currentUserData]);
 

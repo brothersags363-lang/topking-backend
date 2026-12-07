@@ -3025,10 +3025,23 @@ app.post("/notify/new-follower", notificationLimiter, verifyUser, async (req, re
 
     res.json({ success: true });
 
+    const me = await notifyUserInfo(uid);
+    // Messages > Followers me row (har jagah se follow ek hi tarah). Fixed id -> dobara follow par duplicate nahi.
+    await db
+      .collection("users").doc(targetUid).collection("notifications").doc("follow_" + uid)
+      .set({
+        type: "follow",
+        isRead: false,
+        senderId: uid,
+        senderName: me.name,
+        senderPhoto: me.img || "",
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      })
+      .catch((e) => console.error("FOLLOW NOTIF DOC ERROR:", e && e.message));
+
     // Follow/unfollow baar-baar karke spam na ho: ek jodi ka ek hi push
     if (!(await notifyOnce("follow_" + uid + "_" + targetUid))) return;
 
-    const me = await notifyUserInfo(uid);
     await notifyPushMany([targetUid], {
       title: "New follower 👤",
       body: me.name + " started following you",

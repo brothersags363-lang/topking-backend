@@ -1,3 +1,4 @@
+import { notifyComment, notifyLike } from '../../utils/activityNotify';
 import { walletLevelOf } from '../../utils/levelProgress';
 import { blockIfProfane } from "../../utils/guardText";
 import { checkVideoAction } from "../../utils/videoLocks";
@@ -1473,17 +1474,8 @@ export default function App() {
               notifyVideoLike(videoId, v.likes);
               if (v.userId && v.userId !== user.uid) {
                 const me = currentUserRef.current || {};
-                addDoc(collection(db, 'users', v.userId, 'notifications'), {
-                  type: 'like',
-                  isRead: false,
-                  senderId: user.uid,
-                  senderName: me.name || user.displayName || 'User',
-                  senderPhoto: me.photo || DEFAULT_AVATAR,
-                  videoId,
-                  videoCaption: v.caption || '',
-                  videoThumbnail: v.thumbnail || v.videoThumbnail || '',
-                  createdAt: serverTimestamp(),
-                }).catch(() => {});
+                // fixed id -> duplicate nahi
+                notifyLike({ videoId, video: v, me: { uid: user.uid, name: me.name || user.displayName || 'User', photo: me.photo || DEFAULT_AVATAR } });
               }
             })
             .catch(() => {});
@@ -1894,7 +1886,10 @@ export default function App() {
       Promise.all([
         setDoc(ref, data),
         updateDoc(doc(db, 'all_videos', videoId), { commentsCount: increment(1) }),
-      ]).catch((e) => {
+      ]).then(() => {
+        // video wale ko Messages > Comments me dikhe
+        notifyComment({ videoId, commentId: ref.id, text, me: { uid: user.uid, name: currentUserData.name, photo: currentUserData.photo } });
+      }).catch((e) => {
         __DEV__ && console.log('COMMENT POST ERROR', e);
         setPendingComments((p) => p.filter((x) => x.id !== ref.id));
         setAllVideos((prev) =>
