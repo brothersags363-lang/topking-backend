@@ -421,7 +421,7 @@ export function ProfileCardModal({ canModerate, currentUid, goUserProfile, hostI
               <View style={pc.stats}>
                 {[["Followers", pcInfo?.followers], ["Following", pcInfo?.following], ["Likes", pcInfo?.likes]].map(([lab, val]: any) => (
                   <View key={lab} style={pc.stat}>
-                    <Text style={pc.statN}>{pcInfo ? fmtShort(val) : "—"}</Text>
+                    <Text style={pc.statN}>{pcInfo && !pcInfo.statsLoading && val != null ? fmtShort(val) : "—"}</Text>
                     <Text style={pc.statL}>{lab}</Text>
                   </View>
                 ))}

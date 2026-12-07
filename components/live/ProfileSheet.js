@@ -1,7 +1,8 @@
 // ProfileSheet - sab live rooms ka SAME profile popup (bottom sheet)
 // avatar, naam, Followers/Following/Likes, Level card, FAMILY card (agar family me ho), Profile + Follow
 // Use: LiveRoom, LivePrivate, MultiGuestRoom, videolive
-import React, { useEffect, useState } from "react";
+import { getProfileStats, peekProfileStats, bumpProfileFollowers } from "../../utils/profileStats";
+import React, { useEffect, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, Modal, StyleSheet, Platform } from "react-native";
 import { Image as ExpoImage } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -70,24 +71,30 @@ export default function ProfileSheet({
     let alive = true;
     (async () => {
       try {
+        // ASLI GINTI (profile page jaisi) - users doc ke purane counters nahi
+        const cached = peekProfileStats(uid);
+        const statsP = cached ? Promise.resolve(cached) : getProfileStats(uid);
         const u = (await getDoc(doc(db, "users", uid))).data() || {};
         const base = {
-          followers: Number(u.followersCount || 0),
-          following: Number(u.followingCount || 0),
-          likes: Number(u.likesCount || u.totalLikes || 0),
+          ...(cached || { statsLoading: true }),
           bio: String(u.bioText || "").trim(),
           familyId: u.familyId || "", familyName: u.familyName || "", familyLogo: u.familyLogo || "",
           familyPoints: 0, familyMembers: 0,
         };
         if (alive) setInfo(base);
+        statsP.then((st) => {
+          if (!alive || !st) return;
+          setInfo((p) => ({ ...(p || base), statsLoading: false,
+            followers: st.followers ?? 0, following: st.following ?? 0, likes: st.likes ?? 0 }));
+        }).catch(() => { if (alive) setInfo((p) => ({ ...(p || base), statsLoading: false })); });
         if (base.familyId) {
           const f = (await getDoc(doc(db, "families", base.familyId))).data();
           if (!alive) return;
           if (f && f.status === "approved") {
-            setInfo({ ...base, familyName: f.name || base.familyName, familyLogo: f.logo || base.familyLogo,
-              familyPoints: Number(f.points || 0), familyMembers: Number(f.memberCount || 1) });
+            setInfo((p) => ({ ...(p || base), familyName: f.name || base.familyName, familyLogo: f.logo || base.familyLogo,
+              familyPoints: Number(f.points || 0), familyMembers: Number(f.memberCount || 1) }));
           } else {
-            setInfo({ ...base, familyId: "" }); // family band / reject -> card nahi
+            setInfo((p) => ({ ...(p || base), familyId: "" })); // family band / reject -> card nahi
           }
         }
       } catch (e) {}
@@ -95,8 +102,20 @@ export default function ProfileSheet({
     return () => { alive = false; };
   }, [visible, uid, db]);
 
+  // Follow / Unfollow dabaya -> Followers turant +1 / -1 (sirf jab ginti yahin se aayi ho)
+  const prevFollowRef = useRef(null);
+  useEffect(() => { prevFollowRef.current = null; }, [uid, visible]);
+  useEffect(() => {
+    const prev = prevFollowRef.current;
+    prevFollowRef.current = !!following;
+    if (prev === null || prev === !!following || stats) return;
+    const d = following ? 1 : -1;
+    bumpProfileFollowers(uid, d);
+    setInfo((p) => (p && p.followers != null ? { ...p, followers: Math.max(0, p.followers + d) } : p));
+  }, [following]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!user) return null;
-  const loading = stats ? !!stats.loading : !info;
+  const loading = stats ? !!stats.loading : !info || !!info.statsLoading;
   const num = (k) => {
     if (loading) return "—";
     return fmtShort(stats ? stats[k] ?? 0 : info?.[k] ?? 0);

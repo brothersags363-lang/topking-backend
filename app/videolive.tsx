@@ -1,3 +1,4 @@
+import { getProfileStats, peekProfileStats, bumpProfileFollowers } from '../utils/profileStats';
 import { eventVisible } from '../utils/eventFlag';
 import { walletLevelOf } from '../utils/levelProgress';
 import { cleanIdentity, loadMyLiveIdentity, makeRecent, makeSeen, saveMyLiveIdentity } from '../utils/liveFx';
@@ -3416,7 +3417,12 @@ function VideoLive() {
     setProfileFollowing(next);
     const ok = await setFollow(t.uid, next);
     if (!ok) setProfileFollowing(!next);
-    else if (t.uid === hostId) setIsFollowing(next);
+    else {
+      if (t.uid === hostId) setIsFollowing(next);
+      // popup ka Followers turant +1 / -1
+      bumpProfileFollowers(t.uid, next ? 1 : -1);
+      setPcInfo((p: any) => (p && p.followers != null ? { ...p, followers: Math.max(0, p.followers + (next ? 1 : -1)) } : p));
+    }
   };
 
   // ----- profile popup extras: followers / following / likes + FAMILY card -----
@@ -3428,11 +3434,12 @@ function VideoLive() {
     let alive = true;
     (async () => {
       try {
+        // ASLI GINTI (profile page jaisi) - users doc ke purane counters nahi
+        const cachedSt = peekProfileStats(uid);
+        const statsP = cachedSt ? Promise.resolve(cachedSt) : getProfileStats(uid);
         const u: any = (await getDoc(doc(db, "users", uid))).data() || {};
         const info: any = {
-          followers: Number(u.followersCount || 0),
-          following: Number(u.followingCount || 0),
-          likes: Number(u.likesCount || u.totalLikes || 0),
+          ...(cachedSt || { statsLoading: true }),
           bio: String(u.bioText || "").trim(), // popup me bio
           familyId: u.familyId || "",
           familyName: u.familyName || "",
@@ -3441,18 +3448,22 @@ function VideoLive() {
           familyMembers: 0,
         };
         if (alive) setPcInfo(info);
+        statsP.then((st: any) => {
+          if (!alive || !st) return;
+          setPcInfo((p: any) => ({ ...(p || info), statsLoading: false, followers: st.followers ?? 0, following: st.following ?? 0, likes: st.likes ?? 0 }));
+        }).catch(() => { if (alive) setPcInfo((p: any) => ({ ...(p || info), statsLoading: false })); });
         if (info.familyId) {
           const f: any = (await getDoc(doc(db, "families", info.familyId))).data();
           if (f && f.status === "approved" && alive) {
-            setPcInfo({
-              ...info,
+            setPcInfo((p: any) => ({
+              ...(p || info),
               familyName: f.name || info.familyName,
               familyLogo: f.logo || info.familyLogo,
               familyPoints: Number(f.points || 0),
               familyMembers: Number(f.memberCount || 1),
-            });
+            }));
           } else if (alive && f && f.status !== "approved") {
-            setPcInfo({ ...info, familyId: "" }); // family band/reject -> card mat dikhao
+            setPcInfo((p: any) => ({ ...(p || info), familyId: "" })); // family band/reject -> card mat dikhao
           }
         }
       } catch (e) {}
