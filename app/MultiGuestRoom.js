@@ -70,6 +70,7 @@ import { confirmBlockFromLive } from '../components/live/LiveBlockReport';
 import { Image as ExpoImage } from 'expo-image';
 import LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
 import FamilyRoomCard from '../components/live/FamilyRoomCard';
+import { useRoomMusic, MusicSheet } from '../components/live/RoomMusic'; // Live Room jaisa song
 
 let db = null;
 let auth = null;
@@ -90,6 +91,20 @@ try {
 const { width, height } = Dimensions.get('window');
 const TILE_W = width / 3;
 const TILE_H = Math.round(TILE_W * 1.02);
+// Tiki jaisa grid: pehle 4 seat (2x2). 4 bhar gayi to 6 (3x2), 6 bhar gayi to 9 (3x3).
+const TILE2_W = width / 2;
+const TILE2_H = Math.round(TILE2_W * 0.98);
+const SIZE_2COL = { width: TILE2_W, height: TILE2_H };
+const SIZE_3COL = { width: TILE_W, height: TILE_H };
+function visibleSeatCount(seats) {
+  let used = 0;
+  let last = 0;
+  SEAT_KEYS.forEach((k, i) => { if (seats[k]?.userId) { used += 1; last = i + 1; } });
+  if (used >= 6 || last > 6) return 9;
+  if (used >= 4 || last > 4) return 6;
+  return 4;
+}
+const SEAT_INVITE_TTL_MS = 60 * 1000; // host ka invite 60 sec tak
 const DEFAULT_AVATAR = 'https://avatar.iran.liara.run/public/65';
 const YELLOW = '#fff200';
 const SEAT_KEYS = Array.from({ length: 9 }, (_, i) => `seat_${i + 1}`);
@@ -193,7 +208,7 @@ const fetchAgoraToken = (channel, uid, isCancelled = () => false, onSlow, force 
 //  - sab log channel me audience ki tarah aate hain (sab ka video/audio subscribe)
 //  - seat par baithte hi broadcaster ban kar camera + mic publish
 // ------------------------------------------------------------------
-const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onPublishError }) => {
+const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onPublishError, onCamDenied }) => {
   const engineRef = useRef(null);
   const detachedRef = useRef(false); // CHHOTA BOX: engine box ko de diya -> unmount par release nahi
   const baseUid = useMemo(() => uidToAgora(myUid), [myUid]);
@@ -210,6 +225,10 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
   const speakSigRef = useRef('');
   const errRef = useRef(onPublishError);
   errRef.current = onPublishError;
+  const camDenyRef = useRef(onCamDenied);
+  camDenyRef.current = onCamDenied;
+  const camPubRef = useRef(false);   // camera track publish ho raha hai?
+  const camPermRef = useRef(Platform.OS !== 'android'); // camera permission mil chuki?
 
   useEffect(() => {
     if (!roomId || !myUid) return undefined;
@@ -384,40 +403,54 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
       try {
         if (publishing) {
           if (!publishingRef.current) {
+            // SEAT PAR BAITHTE HI SIRF AWAAZ: camera nahi khulta. 3-line menu -> "Camera on" se khulta hai.
             if (Platform.OS === 'android') {
-              const perms = [PermissionsAndroid.PERMISSIONS.CAMERA, PermissionsAndroid.PERMISSIONS.RECORD_AUDIO];
-              const granted = await PermissionsAndroid.requestMultiple(perms);
+              const g = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
               if (cancelled) return;
-              if (
-                granted[PermissionsAndroid.PERMISSIONS.CAMERA] !== PermissionsAndroid.RESULTS.GRANTED ||
-                granted[PermissionsAndroid.PERMISSIONS.RECORD_AUDIO] !== PermissionsAndroid.RESULTS.GRANTED
-              ) {
+              if (g !== PermissionsAndroid.RESULTS.GRANTED) {
                 publishingRef.current = false;
-                throw new Error('Camera / mic permission denied');
+                throw new Error('Mic permission denied');
               }
             }
             engine.enableAudio();
-            engine.enableLocalVideo(true);
             try { engine.setVideoEncoderConfiguration(SEAT_VIDEO_PROFILE); } catch (_) {}
             engine.setClientRole(ClientRoleType.ClientRoleBroadcaster);
             engine.updateChannelMediaOptions({
               clientRoleType: ClientRoleType.ClientRoleBroadcaster,
-              publishCameraTrack: true,
+              publishCameraTrack: false,
               publishMicrophoneTrack: true,
               autoSubscribeAudio: true,
               autoSubscribeVideo: true,
             });
-            engine.startPreview();
             publishingRef.current = true;
+            camPubRef.current = false;
           }
           engine.muteLocalAudioStream(!micOn);
-          try {
-            engine.enableLocalVideo(!!camOn);
-            if (camOn) engine.startPreview();
-          } catch (_) {}
-          engine.muteLocalVideoStream(!camOn);
+          if (camOn) {
+            if (Platform.OS === 'android' && !camPermRef.current) {
+              const g = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA);
+              if (cancelled) return;
+              if (g !== PermissionsAndroid.RESULTS.GRANTED) {
+                camDenyRef.current && camDenyRef.current();
+                return;
+              }
+              camPermRef.current = true;
+            }
+            try { engine.enableLocalVideo(true); } catch (_) {}
+            try { engine.startPreview(); } catch (_) {}
+            if (!camPubRef.current) {
+              engine.updateChannelMediaOptions({ publishCameraTrack: true });
+              camPubRef.current = true;
+            }
+            engine.muteLocalVideoStream(false);
+          } else {
+            try { engine.muteLocalVideoStream(true); } catch (_) {}
+            try { engine.stopPreview(); } catch (_) {}
+            try { engine.enableLocalVideo(false); } catch (_) {}
+          }
         } else if (publishingRef.current) {
           publishingRef.current = false;
+          camPubRef.current = false;
           try { engine.stopPreview(); } catch (_) {}
           try {
             engine.updateChannelMediaOptions({
@@ -572,14 +605,14 @@ const chatKeyExtractor = (item, index) => item.id || String(index);
 // ------------------------------------------------------------------
 // TILE
 // ------------------------------------------------------------------
-const Tile = memo(function Tile({ index, seat, score, extraGifters, mine, speaking, showVideo, canvasUid, onPress }) {
+const Tile = memo(function Tile({ index, seatKey, seat, score, extraGifters, mine, speaking, showVideo, canvasUid, onPressKey, size }) {
   const taken = !!seat?.userId;
   const isHostTile = index === 0;
   const micOff = !!(seat?.isMuted || seat?.hostMuted);
   const gifters = index === 0 ? (extraGifters || []) : topGifterImgs(seat?.gifters);
 
   return (
-    <TouchableOpacity activeOpacity={0.9} style={styles.tile} onPress={onPress}>
+    <TouchableOpacity activeOpacity={0.9} style={[styles.tile, size]} onPress={() => onPressKey(seatKey)}>
       {taken && !showVideo ? (
         <>
           <Image source={{ uri: seat.userImg || DEFAULT_AVATAR }} style={styles.tileBlur} blurRadius={18} />
@@ -715,6 +748,7 @@ function MultiGuestRoom() {
   const [exitVisible, setExitVisible] = useState(false);
   const [seatMenuKey, setSeatMenuKey] = useState(null);
   const [viewerListVisible, setViewerListVisible] = useState(false);
+  const [inviteMode, setInviteMode] = useState(false); // viewers list "Invite to seat" ke liye khuli
   const [rankVisible, setRankVisible] = useState(false);
   const [profileCard, setProfileCard] = useState(null);
   const [profileFollowing, setProfileFollowing] = useState(false);
@@ -901,6 +935,7 @@ function MultiGuestRoom() {
 
   // ---------- agora ----------
   const publishErrRef = useRef(null);
+  const camDeniedRef = useRef(null);
   const agora = agoraRef.current = useAgoraRoom({
     roomId, myUid,
     publishing: !!mySeat,
@@ -908,7 +943,16 @@ function MultiGuestRoom() {
     camOn: myCamOn,
     soundMuted,
     onPublishError: (msg) => publishErrRef.current && publishErrRef.current(msg),
+    onCamDenied: () => camDeniedRef.current && camDeniedRef.current(),
   });
+
+  // ===== ROOM MUSIC (Live Room jaisa: seat par baitha banda song baja sakta hai) =====
+  const music = useRoomMusic(engineRef);
+  const [musicSheetVisible, setMusicSheetVisible] = useState(false);
+  useEffect(() => {
+    if (!mySeatKey) { if (music.current) music.stop(); }
+    else music.fetchSongs(); // list pehle se cache me -> sheet turant khule
+  }, [mySeatKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const goBack = useCallback(() => {
     try { if (router.canGoBack()) router.back(); else router.replace('/'); }
@@ -1081,7 +1125,8 @@ function MultiGuestRoom() {
     let first = true;
     let latest = [];
     let timer = null;
-    const unsub = onSnapshot(query(collection(db, 'rooms', roomId, 'audience'), orderBy('joinedAt', 'desc'), limit(200)), (snap) => {
+    // BUDGET: viewer ko 50 kaafi (har room entry par 200 reads lagte the); host ko poori 200
+    const unsub = onSnapshot(query(collection(db, 'rooms', roomId, 'audience'), orderBy('joinedAt', 'desc'), limit(isHost ? 200 : 50)), (snap) => {
       const list = [];
       snap.forEach((d) => list.push({ uid: d.id, ...d.data() }));
       latest = list;
@@ -1089,7 +1134,7 @@ function MultiGuestRoom() {
       if (!timer) timer = setTimeout(() => { timer = null; setRawAudience(latest); }, 600);
     }, () => {});
     return () => { unsub(); if (timer) clearTimeout(timer); };
-  }, [roomId]);
+  }, [roomId, isHost]);
 
   useEffect(() => {
     if (!db || !roomId || !isHost) return undefined;
@@ -1345,11 +1390,11 @@ function MultiGuestRoom() {
     deleteDoc(doc(db, 'rooms', roomId, 'seatRequests', req.uid)).catch(() => {});
   };
 
-  const takeSeat = async (key) => {
+  const takeSeat = async (key, opts) => {
     if (ghostRef.current) { ghostNotice(); return; } // Hidden ID: ye kaam band
     if (!db || !myUid || busySeat) return;
     // FAMILY ROOM: sab dekh sakte hain, seat sirf isi family ke members ki (host khud bula sakta hai)
-    if (!isHost && room?.roomType === 'family' && room?.familyId && myFamilyIdRef.current !== room.familyId) {
+    if (!isHost && !(opts && opts.invited) && room?.roomType === 'family' && room?.familyId && myFamilyIdRef.current !== room.familyId) {
       Alert.alert('Family Room', `Only ${room.familyName || "this family's"} members can take a seat. You can still watch and chat.`);
       return;
     }
@@ -1359,13 +1404,21 @@ function MultiGuestRoom() {
         const ref = doc(db, 'rooms', roomId);
         const snap = await tx.get(ref);
         const data = snap.data()?.seatsData || {};
-        if (data[key]?.userId) throw new Error('taken');
+        let target = key;
+        if (data[target]?.userId) {
+          // invite / accept: wo seat bhar gayi to pehli khali seat
+          if (!(opts && opts.anyFree)) throw new Error('taken');
+          target = SEAT_KEYS.find((k, i) => i > 0 && !data[k]?.userId);
+          if (!target) throw new Error('taken');
+        }
+        key = target;
         const prev = SEAT_KEYS.find((k) => data[k]?.userId === myUid);
         const updates = {};
         if (prev && prev !== 'seat_1') updates[`seatsData.${prev}`] = { ...data[prev], ...EMPTY_SEAT };
         updates[`seatsData.${key}`] = {
           ...(data[key] || {}), ...EMPTY_SEAT,
           userId: myUid, userName: currentRealName, userImg: currentAvatar, roleTag: 'GUEST',
+          isCamOff: true, // seat par aate hi sirf awaaz; camera 3-line menu se
           agoraUid: agora.myAgoraUid, verified: myVerified, verifiedColor: normTickColor(myVerifiedColor),
           level: myLevel, at: Date.now(),
         };
@@ -1392,6 +1445,51 @@ function MultiGuestRoom() {
     patchMySeat({ isMuted: !mySeat.isMuted });
   };
   const toggleMyCam = () => { if (mySeat) patchMySeat({ isCamOff: !mySeat.isCamOff }); };
+  camDeniedRef.current = () => {
+    patchMySeat({ isCamOff: true });
+    Alert.alert('Camera', 'Camera permission nahi mili. Settings me allow karke dobara "Camera on" dabao. Awaaz chalti rahegi.');
+  };
+
+  // ===== HOST INVITE: host / mod kisi viewer ko seat par bulaye (viewer Accept / Decline kare) =====
+  const inviteToSeat = useCallback(async (user) => {
+    if (!db || !roomId || !isMod || !user?.uid) return;
+    const sd = roomRef.current?.seatsData || {};
+    if (SEAT_KEYS.some((k) => sd[k]?.userId === user.uid)) { showToast('Already on a seat'); return; }
+    const free = SEAT_KEYS.find((k, i) => i > 0 && !sd[k]?.userId);
+    if (!free) { Alert.alert('Room full', 'All seats are full.'); return; }
+    const old = roomRef.current?.seatInvites?.[user.uid];
+    if (old && Date.now() - (old.at || 0) < SEAT_INVITE_TTL_MS) { showToast('Invite already sent ⏳'); return; }
+    try {
+      await updateDoc(doc(db, 'rooms', roomId), {
+        [`seatInvites.${user.uid}`]: { uid: user.uid, seatKey: free, from: currentRealName || currentName || 'Host', at: Date.now() },
+      });
+      showToast(`Invite sent to ${user.name || user.username || 'user'} ✅`);
+    } catch (e) { showToast('Could not send invite'); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomId, isMod, currentRealName, currentName]);
+
+  const myInvite = !isHost && !mySeatKey ? room?.seatInvites?.[myUid] : null;
+  const [inviteSeenAt, setInviteSeenAt] = useState(0);
+  const inviteOpen = !!myInvite && Date.now() - (myInvite.at || 0) < SEAT_INVITE_TTL_MS && inviteSeenAt !== myInvite.at;
+  // 60 sec baad apne aap band
+  useEffect(() => {
+    if (!inviteOpen) return undefined;
+    const left = SEAT_INVITE_TTL_MS - (Date.now() - (myInvite.at || 0));
+    const t = setTimeout(() => setInviteSeenAt(myInvite.at), Math.max(0, left));
+    return () => clearTimeout(t);
+  }, [inviteOpen, myInvite?.at]); // eslint-disable-line react-hooks/exhaustive-deps
+  const clearMyInvite = () => {
+    if (!db || !roomId || !myUid) return;
+    updateDoc(doc(db, 'rooms', roomId), { [`seatInvites.${myUid}`]: deleteField() }).catch(() => {});
+  };
+  const declineInvite = () => { if (myInvite) setInviteSeenAt(myInvite.at); clearMyInvite(); };
+  const acceptInvite = async () => {
+    if (!myInvite) return;
+    setInviteSeenAt(myInvite.at);
+    clearMyInvite();
+    if (myReqPendingRef.current) cancelSeatRequest();
+    await takeSeat(myInvite.seatKey || 'seat_2', { invited: true, anyFree: true });
+  };
 
   // ab seedha seat nahi milti -> request jaati hai
   const joinFirstFree = () => { requestSeat(); };
@@ -1861,6 +1959,8 @@ function MultiGuestRoom() {
   const onTilePress = (key) => {
     const s = seats[key];
     if (!s?.userId) {
+      // host / mod khali seat dabaye -> viewers list khule, wahan se "Invite"
+      if (isMod && (isHost || !mySeatKey)) { setInviteMode(true); setViewerListVisible(true); return; }
       if (mySeatKey === 'seat_1' || isHost || mySeatKey) return;
       requestSeat();
       return;
@@ -1871,6 +1971,18 @@ function MultiGuestRoom() {
       uid: s.userId, name: s.userName, img: s.userImg, level: s.level, verified: s.verified, verifiedColor: s.verifiedColor,
     });
   };
+
+  // SMOOTH: Tile memo tabhi kaam kare jab props same rahein (pehle har render naya array / naya function)
+  const tilePressRef = useRef(null);
+  tilePressRef.current = onTilePress;
+  const onTilePressKey = useCallback((k) => tilePressRef.current && tilePressRef.current(k), []);
+  const hostGifterImgs = useMemo(
+    () => rankedGifters.slice(0, 3).map((g) => g.img),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rankedGifters.slice(0, 3).map((g) => g.img).join('|')]
+  );
+  const seatsShown = visibleSeatCount(seats);
+  const tileSize = seatsShown === 4 ? SIZE_2COL : SIZE_3COL;
 
   // ============================================================
   // RENDER
@@ -1885,6 +1997,7 @@ function MultiGuestRoom() {
   if (!room && !summary) return <View style={styles.container} />;
 
   const hostSeat = seats.seat_1 || {};
+  const onSeatUids = new Set(SEAT_KEYS.map((k) => seats[k]?.userId).filter(Boolean));
   const agoraFailed = /^Failed/.test(agora.status);
   const seatMenuSeat = seatMenuKey ? seats[seatMenuKey] : null;
 
@@ -1904,6 +2017,10 @@ function MultiGuestRoom() {
         key: 'beauty', label: 'Beauty', active: filterId !== 'off', onPress: () => setFilterVisible(true),
         icon: <MaterialCommunityIcons name="face-woman-shimmer-outline" size={24} color="#fff" />,
       },
+      {
+        key: 'music', label: 'Music', active: !!music.playing, onPress: () => setMusicSheetVisible(true),
+        icon: <Ionicons name="musical-notes" size={24} color={music.playing ? '#2ee6a6' : '#fff'} />,
+      },
       ...(!isHost ? [{
         key: 'leaveSeat', label: 'Leave seat', onPress: freeMySeat,
         icon: <MaterialCommunityIcons name="phone-hangup" size={24} color="#fff" />,
@@ -1917,6 +2034,10 @@ function MultiGuestRoom() {
       key: 'sound', label: soundMuted ? 'Sound off' : 'Sound', active: soundMuted, onPress: () => setSoundMuted((v) => !v),
       icon: <Ionicons name={soundMuted ? 'volume-mute' : 'volume-high'} size={24} color="#fff" />,
     },
+    ...(isMod ? [{
+      key: 'invite', label: 'Invite', onPress: () => { setInviteMode(true); setViewerListVisible(true); },
+      icon: <Ionicons name="person-add-outline" size={24} color="#fff" />,
+    }] : []),
     ...(isMod ? [{
       key: 'requests', label: seatRequests.length ? `Requests (${seatRequests.length})` : 'Requests',
       active: seatRequests.length > 0, onPress: () => setRequestsVisible(true),
@@ -2025,9 +2146,9 @@ function MultiGuestRoom() {
             </View>
           )}
 
-          {/* ===== 3x3 video grid ===== */}
+          {/* ===== video grid: 4 -> 6 -> 9 seat ===== */}
           <View style={styles.grid} {...liveSwipe.panHandlers}>
-            {SEAT_KEYS.map((k, i) => {
+            {SEAT_KEYS.slice(0, seatsShown).map((k, i) => {
               const s = seats[k] || {};
               const mine = !!s.userId && s.userId === myUid;
               const aid = Number(s.agoraUid || 0);
@@ -2036,14 +2157,16 @@ function MultiGuestRoom() {
                 <Tile
                   key={k}
                   index={i}
+                  seatKey={k}
                   seat={s}
                   score={Number(room?.seatStars?.[s.userId] || 0)}
-                  extraGifters={rankedGifters.slice(0, 3).map((g) => g.img)}
+                  extraGifters={i === 0 ? hostGifterImgs : undefined}
                   mine={mine}
                   speaking={!!aid && agora.speaking.has(aid) && !(s.isMuted || s.hostMuted)}
                   showVideo={showVideo}
                   canvasUid={mine ? 0 : aid}
-                  onPress={() => onTilePress(k)}
+                  onPressKey={onTilePressKey}
+                  size={tileSize}
                 />
               );
             })}
@@ -2335,12 +2458,43 @@ function MultiGuestRoom() {
         walletLevel={myWalletLevel}
       />
 
+      {/* ===== host ka seat invite (viewer ko) ===== */}
+      <Modal transparent visible={inviteOpen} animationType="fade" onRequestClose={declineInvite}>
+        <View style={styles.inviteOverlay}>
+          <View style={styles.inviteCard}>
+            <ExpoImage source={{ uri: room?.hostImg || DEFAULT_AVATAR }} style={styles.inviteAva} cachePolicy="memory-disk" transition={0} />
+            <Text style={styles.inviteTitle}>{myInvite?.from || room?.hostName || 'Host'} invited you</Text>
+            <Text style={styles.inviteSub}>Join the seat? Only your voice will be on — turn on the camera from the ☰ menu.</Text>
+            <View style={{ flexDirection: 'row', marginTop: 16 }}>
+              <TouchableOpacity style={[styles.inviteBtn, { backgroundColor: '#374151', marginRight: 10 }]} onPress={declineInvite}>
+                <Text style={styles.inviteBtnTxt}>Decline</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.inviteBtn, { backgroundColor: '#22C55E' }]} onPress={acceptInvite}>
+                <Text style={styles.inviteBtnTxt}>Join ✅</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ===== music (Live Room jaisa) ===== */}
+      {!!mySeatKey && (
+        <MusicSheet
+          visible={musicSheetVisible}
+          onClose={() => setMusicSheetVisible(false)}
+          onReopen={() => setMusicSheetVisible(true)}
+          music={music}
+          micMuted={!myMicOn}
+          onToggleMic={toggleMyMic}
+        />
+      )}
+
       {/* ===== viewers ===== */}
-      <Modal transparent visible={viewerListVisible} animationType="slide" onRequestClose={() => setViewerListVisible(false)}>
-        <TouchableOpacity style={styles.sheetOverlay} activeOpacity={1} onPress={() => setViewerListVisible(false)}>
+      <Modal transparent visible={viewerListVisible} animationType="slide" onRequestClose={() => { setViewerListVisible(false); setInviteMode(false); }}>
+        <TouchableOpacity style={styles.sheetOverlay} activeOpacity={1} onPress={() => { setViewerListVisible(false); setInviteMode(false); }}>
           <TouchableOpacity activeOpacity={1} style={[styles.sheet, { height: height * 0.6 }]}>
-            <Text style={styles.sheetTitle}>👥 Viewers ({viewerCount})</Text>
-            <Text style={styles.sheetSub}>Tap a person to see their profile.</Text>
+            <Text style={styles.sheetTitle}>{inviteMode ? '➕ Invite to seat' : `👥 Viewers (${viewerCount})`}</Text>
+            <Text style={styles.sheetSub}>{inviteMode ? 'Tap "Invite" — the user gets a request to join the seat.' : 'Tap a person to see their profile.'}</Text>
             {isMod && (
               <View style={styles.modBar}>
                 <TouchableOpacity style={[styles.modBarBtn, chatLocked && { backgroundColor: '#F71084' }]} onPress={toggleChatLock}>
@@ -2365,6 +2519,7 @@ function MultiGuestRoom() {
                     <TouchableOpacity
                       style={styles.pkRow}
                       onPress={() => {
+                        if (inviteMode) { inviteToSeat({ uid: item.uid, name: item.name, username: item.username }); return; }
                         setViewerListVisible(false);
                         setProfileCard({
                           uid: item.uid, name: item.name || item.username, username: item.username, img: item.img,
@@ -2383,11 +2538,19 @@ function MultiGuestRoom() {
                           </Text>
                         )}
                       </View>
-                      {canModerate(item) ? (
+                      {isMod && !onSeatUids.has(item.uid) ? (
+                        <TouchableOpacity
+                          style={[styles.kickBtn, { backgroundColor: room?.seatInvites?.[item.uid] && Date.now() - (room.seatInvites[item.uid].at || 0) < SEAT_INVITE_TTL_MS ? '#4B5563' : '#22C55E', marginRight: canModerate(item) && !inviteMode ? 8 : 0 }]}
+                          onPress={() => inviteToSeat({ uid: item.uid, name: item.name, username: item.username })}
+                        >
+                          <Text style={styles.kickBtnTxt}>{room?.seatInvites?.[item.uid] && Date.now() - (room.seatInvites[item.uid].at || 0) < SEAT_INVITE_TTL_MS ? 'Invited' : 'Invite'}</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                      {canModerate(item) && !inviteMode ? (
                         <TouchableOpacity style={styles.kickBtn} onPress={() => kickUser({ uid: item.uid, name: item.name || item.username })}>
                           <Text style={styles.kickBtnTxt}>Kick</Text>
                         </TouchableOpacity>
-                      ) : (
+                      ) : isMod ? null : (
                         <Ionicons name="chevron-forward" size={18} color="#6b7280" />
                       )}
                     </TouchableOpacity>
@@ -2757,6 +2920,13 @@ const styles = StyleSheet.create({
   modBarTxt: { color: '#fff', fontSize: 12, fontWeight: '700', marginLeft: 6 },
   kickBtn: { backgroundColor: '#DC2626', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
   kickBtnTxt: { color: '#fff', fontSize: 12, fontWeight: '800' },
+  inviteOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center' },
+  inviteCard: { width: width * 0.8, backgroundColor: '#1f1530', borderRadius: 18, padding: 20, alignItems: 'center' },
+  inviteAva: { width: 64, height: 64, borderRadius: 32, borderWidth: 2, borderColor: YELLOW },
+  inviteTitle: { color: '#fff', fontSize: 16, fontWeight: '900', marginTop: 10, textAlign: 'center' },
+  inviteSub: { color: '#bbb', fontSize: 12, marginTop: 6, textAlign: 'center' },
+  inviteBtn: { flex: 1, borderRadius: 22, paddingVertical: 11, alignItems: 'center' },
+  inviteBtnTxt: { color: '#fff', fontSize: 14, fontWeight: '900' },
   rankNum: { color: '#9aa0b4', width: 26, fontSize: 16, fontWeight: '800', textAlign: 'center' },
   rankStars: { color: '#FFE600', fontWeight: '800', fontSize: 13 },
 
