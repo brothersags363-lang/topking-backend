@@ -25,6 +25,7 @@ import useIsAdmin from "./useIsAdmin";
 import useIsOfficial from "./useIsOfficial";
 import { callApi } from "../utils/api";
 import { AgencyPayoutModal } from "../components/agency/AgencyPayout";
+import { fmtRs, fmtTk, tkToRupees } from "../utils/withdrawMoney";
 import { agencyFrameRecheck, refreshAdminFrameMap } from "../components/adminFrames";
 
 import {
@@ -265,7 +266,8 @@ const HostWithdrawalsModal = memo(function HostWithdrawalsModal({ visible, agenc
                     <Text style={{ color: "#888", fontSize: 12, marginTop: 2 }}>{wdWhen(r.at)}</Text>
                   </View>
                   <View style={{ alignItems: "flex-end" }}>
-                    <Text style={{ color: "#FFD700", fontWeight: "800" }}>{Number(r.tk || 0).toLocaleString("en-IN")} TK</Text>
+                    <Text style={{ color: "#FFD700", fontWeight: "800" }}>{fmtTk(r.tk)}</Text>
+                    <Text style={{ color: "#00e676", fontSize: 12, fontWeight: "700", marginTop: 1 }}>{fmtRs(tkToRupees(r.tk))}</Text>
                     <Text style={{ color: WD_COLORS[r.status] || "#aaa", fontSize: 12, fontWeight: "700", marginTop: 2 }}>{r.status}</Text>
                   </View>
                 </View>

@@ -12,6 +12,7 @@ import { useRouter } from "../utils/safeRouter";
 import { collection, query, orderBy, onSnapshot, limit } from "@react-native-firebase/firestore";
 import { Ionicons } from "@expo/vector-icons";
 
+import { fmtRs, fmtTk, wdRupees, wdTk } from '../utils/withdrawMoney';
 import { db } from "./firebaseConfig";
 
 const FILTERS = ["All", "Pending", "Success", "Failed"];
@@ -101,7 +102,9 @@ export default function Withdrawals() {
             <Text style={styles.meta}>🏢 Agency: {item.agencyName || "No Agency"}</Text>
             <Text style={styles.meta}>👤 BD: {item.bdName || (item.agencyId ? "—" : "No BD")}</Text>
 
-            <Text style={styles.amount}>₹ {item.amount}</Text>
+            {/* TK + asli rupaye (1 TK = ₹37). Purane docs me amount = TK tha, isliye TK se nikaalte hain */}
+            <Text style={styles.amount}>{fmtTk(wdTk(item))}</Text>
+            <Text style={styles.pay}>Pay {fmtRs(wdRupees(item))}</Text>
             <Text style={styles.upi}>{item.payoutMasked}</Text>
 
             {item.flags?.length > 0 && (
@@ -157,6 +160,7 @@ const styles = StyleSheet.create({
   name: { color: "#fff", fontSize: 18, fontWeight: "bold", flex: 1 },
   badge: { color: "#FFD700", fontWeight: "bold", fontSize: 12 },
   amount: { color: "#FFD700", fontSize: 22, fontWeight: "bold", marginTop: 8 },
+  pay: { color: "#00e676", fontSize: 15, fontWeight: "bold", marginTop: 2 },
   upi: { color: "#aaa", marginTop: 8, fontSize: 15 },
   meta: { color: "#ccc", marginTop: 6, fontSize: 14 },
   flag: { color: "#ff9500", marginTop: 8, fontSize: 13 },

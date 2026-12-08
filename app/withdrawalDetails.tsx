@@ -16,6 +16,7 @@ import { doc, getDoc } from "@react-native-firebase/firestore";
 
 import { auth, db } from "./firebaseConfig";
 import { fetchT } from '../utils/api';
+import { fmtRs, fmtTk, wdRupees, wdTk } from '../utils/withdrawMoney';
 // @ts-ignore (JS file)
 import { AgencyPayoutModal } from '../components/agency/AgencyPayout';
 
@@ -91,7 +92,7 @@ export default function WithdrawalDetails() {
     Alert.alert(
       "Confirm",
       status === "Success"
-        ? `Sent ₹${data.amount} to the ${data.method === "BANK" ? "bank account" : "UPI"}?\nTapping Success will deduct the user's ${data.giftStars} Gift Stars (${data.tk} TK).`
+        ? `Sent ${fmtRs(wdRupees(data))} to the ${data.method === "BANK" ? "bank account" : "UPI"}?\nTapping Success will deduct the user's ${data.giftStars} Gift Stars (${fmtTk(wdTk(data))}).`
         : "Mark the payment as Failed? The user's stars will not be deducted.",
       [
         { text: "Cancel", style: "cancel" },
@@ -183,8 +184,8 @@ export default function WithdrawalDetails() {
           <Row label="UPI ID" value={data.payout?.upiId} />
         )}
 
-        <Row label="Amount to Pay" value={`₹ ${data.amount}`} />
-        <Row label="Withdrawal TK" value={`${data.tk} TK`} />
+        <Row label="Withdrawal TK" value={fmtTk(wdTk(data))} />
+        <Row label="Amount to Pay (1 TK = ₹37)" value={fmtRs(wdRupees(data))} />
         <Row label="Gift Stars (deducted on Success)" value={`⭐ ${data.giftStars}`} />
 
         <Text style={styles.label}>Status</Text>

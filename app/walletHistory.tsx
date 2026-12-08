@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import { collection, doc, getDoc, getDocs, limit, orderBy, query, Timestamp, where } from '@react-native-firebase/firestore';
 import { useRouter } from '../utils/safeRouter';
+import { fmtRs, fmtTk, tkToRupees, wdTk } from '../utils/withdrawMoney';
 import { auth, db } from './firebaseConfig';
 
 const GIFT_STARS_PER_TK = 600;
@@ -107,13 +108,13 @@ export default function WalletHistory() {
             })
           );
         wds.forEach((w) => {
-          const tk = Number(w.tk || 0);
+          const tk = wdTk(w);
           const st = String(w.status || 'Pending');
           list.push({
             key: 'w' + w.id,
             kind: 'Withdrawal',
-            title: 'Withdrawal',
-            sub: `${tk} TK · ${w.method === 'BANK' ? 'Bank' : 'UPI'} · ${st === 'Success' ? 'Completed' : st}`,
+            title: `Withdrawal · ${fmtTk(tk)}`,
+            sub: `${fmtRs(tkToRupees(tk))} · ${w.method === 'BANK' ? 'Bank' : 'UPI'} · ${st === 'Success' ? 'Completed' : st}`,
             amount: -Math.round(tk * GIFT_STARS_PER_TK),
             status: st,
             at: toMs(w.createdAt),

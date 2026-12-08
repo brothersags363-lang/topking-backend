@@ -18,6 +18,7 @@ import { scopedBackHandler } from "../utils/scopedBack";
 import { useRouter } from "../utils/safeRouter";
 import * as ImagePicker from "expo-image-picker";
 import { callApi } from "../utils/api";
+import { fmtRs, fmtTk, wdRupees, wdTk } from "../utils/withdrawMoney";
 import { AgencyPayoutModal, EMPTY_PAYOUT, PayoutForm, checkPayout } from "../components/agency/AgencyPayout";
 
 const PLACEHOLDER = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
@@ -389,7 +390,7 @@ export default function BDPage() {
                   <Text style={styles.name}>🏢 {item.agencyName || "Agency"}</Text>
                   <Text style={styles.info}>👤 {item.userName || "User"}</Text>
                   <Text style={styles.info}>
-                    {item.tk} TK  •  ₹ {item.amount}
+                    {fmtTk(wdTk(item))}  •  {fmtRs(wdRupees(item))}
                   </Text>
                   <View style={styles.wBottom}>
                     <Text

@@ -1,6 +1,7 @@
 import { walletLevelOf } from '../utils/levelProgress';
 import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import TKCoin from '../components/TKCoin';
+import { MIN_WITHDRAW_TK, RUPEES_PER_TK, fmtRs, fmtTk, fmtTkRs, tkToRupees } from '../utils/withdrawMoney';
 import React, { useState, useEffect, useRef } from 'react';
 // @ts-ignore (JS file)
 import { peekScreenCache, readScreenCache, writeScreenCache } from '../utils/screenCache';
@@ -476,21 +477,21 @@ const submitRecharge = async () => {
 const withdrawNow = async () => {
 
 
-const tk = Number(withdrawAmount);
-const availableTK = receivedStars / 600;
+const tk = Math.floor(Number(String(withdrawAmount).replace(/,/g, "")) * 100) / 100; // max 2 decimal
+const availableTK = Math.floor((receivedStars / GIFT_STARS_PER_TK) * 100) / 100;
 
-if (!tk) {
+if (!Number.isFinite(tk) || tk <= 0) {
   alert("Please Enter TK");
   return;
 }
 
-if (tk < 25) {
-  alert("Minimum Withdrawal is 25 TK");
+if (tk < MIN_WITHDRAW_TK) {
+  alert(`Minimum Withdrawal is ${MIN_WITHDRAW_TK} TK (${fmtRs(tkToRupees(MIN_WITHDRAW_TK))})`);
   return;
 }
 
 if (tk > availableTK) {
-  alert(`You only have ${availableTK.toFixed(2)} TK`);
+  alert(`You only have ${fmtTkRs(availableTK)}`);
   return;
 }
 
@@ -577,7 +578,7 @@ if (!res.ok || !data.success) {
   return;
 }
 
-alert("Withdrawal Request Submitted");
+alert(`Withdrawal Request Submitted\n\n${fmtTk(tk)} = ${fmtRs(tkToRupees(tk))}`);
 setWithdrawModal(false);
 
 setAccountName("");
@@ -764,11 +765,11 @@ const sendGift = async () => {
 };
 
 
-  const giftTk = receivedStars / 600;
-  const giftRupee = Math.floor(giftTk * 37);
+  const giftTk = receivedStars / GIFT_STARS_PER_TK;
+  const giftRupee = Math.floor(giftTk * RUPEES_PER_TK);
   const openWithdraw = () => {
-    if (giftTk < 25) {
-      alert(`Minimum 25 TK required.\n\nYour Current TK : ${giftTk.toFixed(2)}`);
+    if (giftTk < MIN_WITHDRAW_TK) {
+      alert(`Minimum ${MIN_WITHDRAW_TK} TK (${fmtRs(tkToRupees(MIN_WITHDRAW_TK))}) required.\n\nYour balance: ${fmtTkRs(Math.floor(giftTk * 100) / 100)}`);
       return;
     }
     setWithdrawModal(true);
@@ -832,7 +833,7 @@ const sendGift = async () => {
           {/* Withdrawal rules */}
           <View style={styles.rules}>
             <Text style={styles.rulesTitle}>Withdrawal rules</Text>
-            <Text style={styles.ruleTxt}>1. 600 Gift Stars = 1 TK = ₹37</Text>
+            <Text style={styles.ruleTxt}>1. {GIFT_STARS_PER_TK} Gift Stars = 1 TK = ₹{RUPEES_PER_TK}</Text>
             <Text style={styles.ruleTxt}>2. Minimum withdrawal 25 TK (15000 Gift Stars) is required for the cash transaction.</Text>
             <Text style={styles.ruleTxt}>3. You can only withdraw money once every 7 days.</Text>
             <Text style={styles.ruleTxt}>4. Payment is processed in 5-7 working days.</Text>
@@ -1025,25 +1026,35 @@ onChangeText={setIfsc}
 
 )}
 
+<View style={{ flexDirection: "row", alignItems: "center" }}>
 <TextInput
-placeholder="Enter TK (Minimum 25 TK)"
+placeholder={`Enter TK (Minimum ${MIN_WITHDRAW_TK} TK)`}
 placeholderTextColor="#777"
-keyboardType="numeric"
-style={styles.input}
+keyboardType="decimal-pad"
+style={[styles.input, { flex: 1 }]}
 value={withdrawAmount}
-onChangeText={setWithdrawAmount}
+onChangeText={(t) => setWithdrawAmount(t.replace(/[^0-9.]/g, ""))}
 />
-
-<Text
-style={{
-  color:"#FFD700",
-  marginBottom:15,
-  marginLeft:5,
-  fontSize:13
-}}
+<TouchableOpacity
+style={{ marginLeft: 8, marginBottom: 12, backgroundColor: "#FFD700", paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10 }}
+onPress={() => setWithdrawAmount(String(Math.floor(receivedStars / GIFT_STARS_PER_TK)))}
 >
-1 TK = ₹37
+<Text style={{ color: "#000", fontWeight: "bold" }}>Max</Text>
+</TouchableOpacity>
+</View>
+
+{/* TK -> Rupaye turant (1 TK = ₹37, min 25 TK) */}
+<View style={{ marginBottom: 15, marginLeft: 5 }}>
+<Text style={{ color: "#FFD700", fontSize: 13 }}>
+1 TK = ₹{RUPEES_PER_TK}  ·  Available: {fmtTk(Math.floor((receivedStars / GIFT_STARS_PER_TK) * 100) / 100)}
 </Text>
+{Number(withdrawAmount) > 0 && (
+<Text style={{ color: Number(withdrawAmount) >= MIN_WITHDRAW_TK ? "#00e676" : "#ff9500", fontSize: 16, fontWeight: "bold", marginTop: 4 }}>
+{fmtTk(Math.floor(Number(withdrawAmount) * 100) / 100)} = {fmtRs(tkToRupees(Math.floor(Number(withdrawAmount) * 100) / 100))}
+{Number(withdrawAmount) < MIN_WITHDRAW_TK ? `  (min ${MIN_WITHDRAW_TK} TK)` : ""}
+</Text>
+)}
+</View>
 
 <View
 style={{

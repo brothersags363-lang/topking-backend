@@ -5541,7 +5541,7 @@ app.post("/bd/withdrawals", generalLimiter, verifyUser, requireBD, async (req, r
           agencyName: agencyNames[w.agencyId] || w.agencyName || "",
           userName: w.name || w.username || "",
           tk: Number(w.tk || 0),
-          amount: Number(w.amount || 0),
+          amount: Math.round(Number(w.tk || 0) * WITHDRAW_RUPEES_PER_TK), // Rs (1 TK = 37); purane docs me amount = TK tha
           status: w.status || "Pending",
           createdAt: w.createdAt && w.createdAt.toMillis ? w.createdAt.toMillis() : 0,
         });
@@ -6965,6 +6965,7 @@ app.post("/event/leaderboard", generalLimiter, verifyUser, async (req, res) => {
 // =====================================================
 const WITHDRAW_MIN_TK = 25;
 const WITHDRAW_STARS_PER_TK = 600; // 1 TK = 600 Gift Stars (wallet.tsx jaisa)
+const WITHDRAW_RUPEES_PER_TK = 37; // 1 TK = Rs 37 (admin ko itna bhejna hai)
 const WITHDRAW_GAP_MS = 7 * 24 * 60 * 60 * 1000; // 7 din me ek baar
 
 // USER: Stars recharge request (UTR ke saath). Admin payment check karke /admin/add-stars se stars deta hai.
@@ -7032,13 +7033,13 @@ async function notifyAgencyOwnerWithdraw(hostUid, tk, wdId, status) {
   ).catch(() => {});
   if (typeof token !== "string" || !token || token.length > 5000) return;
   const name = u.username || u.name || "Your host";
-  const amt = Number(tk || 0).toLocaleString("en-IN");
+  const amt = `${Number(tk || 0).toLocaleString("en-IN")} TK (₹${Math.round(Number(tk || 0) * WITHDRAW_RUPEES_PER_TK).toLocaleString("en-IN")})`;
   const title = status === "Pending" ? "💸 Host withdrawal" : status === "Success" ? "✅ Host withdrawal paid" : "❌ Host withdrawal failed";
   const body = status === "Pending"
-    ? `@${name} requested a withdrawal of ${amt} TK`
+    ? `@${name} requested a withdrawal of ${amt}`
     : status === "Success"
-    ? `@${name}'s withdrawal of ${amt} TK was paid`
-    : `@${name}'s withdrawal of ${amt} TK failed`;
+    ? `@${name}'s withdrawal of ${amt} was paid`
+    : `@${name}'s withdrawal of ${amt} failed`;
   try {
     await admin.messaging().send({
       token,
@@ -7220,7 +7221,7 @@ app.post("/withdraw/request", generalLimiter, verifyUser, async (req, res) => {
     const uid = req.user.uid;
     const b = req.body || {};
 
-    const tk = Number(b.tk);
+    const tk = Math.floor(Number(b.tk) * 100) / 100; // max 2 decimal (25.50 TK)
     const method = String(b.method || "");
     const accountName = String(b.accountName || "").trim().slice(0, 80);
     const mobile = String(b.mobile || "").trim();
@@ -7348,7 +7349,8 @@ app.post("/withdraw/request", generalLimiter, verifyUser, async (req, res) => {
         bdUserId,
         bdName,
         tk,
-        amount: tk,              // Admin "Amount to Pay" (1 TK = Rs 1 maana hai)
+        amount: Math.round(tk * WITHDRAW_RUPEES_PER_TK), // Admin "Amount to Pay" (1 TK = Rs 37)
+        rupees: Math.round(tk * WITHDRAW_RUPEES_PER_TK),
         stars: needStars,
         giftStars: needStars,    // Success par itne Gift Stars katenge
         mobile,
