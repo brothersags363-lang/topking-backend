@@ -42,6 +42,7 @@ import {
 } from "@expo/vector-icons";
 import UserTick from "../components/UserTick";
 import { agencyMonthStars, monthlyActive } from "../utils/monthStars";
+import { peekScreenCache, readScreenCache, writeScreenCache } from "../utils/screenCache";
 
 
 export default function Agency(){
@@ -157,6 +158,19 @@ const getVerifiedColor = (color) => {
 
 useEffect(()=>{
 
+// INSTANT OPEN (slow net me bhi): pichli baar ki agency + hosts turant, fresh data aate hi badal jaata hai
+const uid0 = auth.currentUser?.uid;
+if (uid0) {
+  const show = (c) => {
+    if (!c || !c.agency) return;
+    setAgency((a) => a || c.agency);
+    setHosts((h) => (h.length ? h : Array.isArray(c.hosts) ? c.hosts : []));
+    setLoading(false);
+  };
+  const p = peekScreenCache("useragency_" + uid0);
+  if (p) show(p); else readScreenCache("useragency_" + uid0).then(show).catch(() => {});
+}
+
 loadAgency();
 
 },[]);
@@ -174,7 +188,8 @@ const loadAgency = async () => {
 
   try {
 
-setLoading(true);
+// cache se pehle hi dikh raha ho to spinner wapas mat lao
+setLoading((l) => (peekScreenCache("useragency_" + (auth.currentUser?.uid || "")) ? false : true));
 
     const uid = auth.currentUser.uid;
 
@@ -202,9 +217,6 @@ setLoading(true);
     if (!agencySnap.exists()) {
       return;
     }
-
-
-console.log("Agency Data:", agencySnap.data());
 
 
 setAgency({
@@ -263,12 +275,6 @@ const arr = await Promise.all(
       doc(db, "wallets", docItem.id)
     );
 
-console.log(
-  "USER:",
-  docItem.data().username,
-  "COLOR:",
-  docItem.data().verifiedColor
-);
 
     return {
   id: docItem.id,
@@ -289,6 +295,12 @@ console.log(
 );
 
 setHosts(arr);
+// agli baar turant khule (slow net)
+setAgency((a) => {
+  const u = auth.currentUser?.uid;
+  if (a && u) writeScreenCache("useragency_" + u, { agency: a, hosts: arr.slice(0, 60) });
+  return a;
+});
 
 };
 

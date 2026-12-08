@@ -11,6 +11,8 @@
 // Index na ho to bhi chalta hai (aakhri 300 me se filter).
 // =====================================================
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { markSeen } from '../utils/messages/notifSeen';
+import { peekScreenCache, readScreenCache, writeScreenCache } from '../utils/screenCache';
 import {
   ActivityIndicator, Alert, FlatList, Keyboard, KeyboardAvoidingView, Platform, RefreshControl,
   StyleSheet, Text, TextInput, TouchableOpacity, View,
@@ -113,8 +115,23 @@ export default function ActivityScreen() {
   const type = ['comment', 'like', 'follow'].includes(String(rawType)) ? String(rawType) : 'comment';
   const uid = auth.currentUser?.uid;
 
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // INSTANT (slow net me bhi): pichli baar ki list turant, naya data peeche se
+  const cacheKey = 'activity_' + (uid || '') + '_' + type;
+  const [items, setItems] = useState(() => {
+    const c = peekScreenCache(cacheKey);
+    return Array.isArray(c) ? c : [];
+  });
+  const [loading, setLoading] = useState(() => !Array.isArray(peekScreenCache(cacheKey)));
+  useEffect(() => {
+    if (peekScreenCache(cacheKey)) return;
+    readScreenCache(cacheKey).then((c) => {
+      if (Array.isArray(c) && c.length) {
+        setItems((p) => (p.length ? p : c));
+        setLoading(false);
+      }
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [refreshing, setRefreshing] = useState(false);
   const [more, setMore] = useState(false);
   const lastRef = useRef(null);
@@ -151,20 +168,9 @@ export default function ActivityScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, type]);
 
-  // page khulte hi: is type ki SAARI unread padhi (count hat jaye)
-  const markAllRead = useCallback(async () => {
-    if (!baseCol) return;
-    try {
-      for (let round = 0; round < 5; round += 1) {
-        const snap = await getDocs(query(baseCol, where('type', '==', type), where('isRead', '==', false), limit(400)));
-        if (snap.empty) break;
-        const b = writeBatch(db);
-        snap.docs.forEach((d) => b.update(d.ref, { isRead: true }));
-        await b.commit();
-        if (snap.size < 400) break;
-      }
-    } catch (e) {}
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // page khulte hi count 0 (server par isRead Messages se click par likha jaata hai -> dobara reads nahi)
+  const markAllRead = useCallback(() => {
+    if (uid) markSeen(uid, type);
   }, [uid, type]);
 
   const load = useCallback(async (isRefresh) => {
@@ -174,17 +180,18 @@ export default function ActivityScreen() {
     try {
       const list = await fetchPage(true);
       setItems(list);
+      writeScreenCache(cacheKey, list.slice(0, 30));
     } catch (e) {
-      Alert.alert(TITLES[type], 'Could not load. Check your internet.');
+      // purani list dikh rahi ho to popup se pareshan mat karo
+      if (!peekScreenCache(cacheKey)) Alert.alert(TITLES[type], 'Could not load. Check your internet.');
     }
     setLoading(false);
     setRefreshing(false);
-  }, [fetchPage, type]);
+  }, [fetchPage, type, cacheKey]);
 
   useEffect(() => {
     load(false);
-    const t = setTimeout(markAllRead, 600); // list pehle dikhe, phir read mark
-    return () => clearTimeout(t);
+    markAllRead();
   }, [load, markAllRead]);
 
   const loadMore = useCallback(async () => {

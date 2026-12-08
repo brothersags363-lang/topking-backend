@@ -1,6 +1,7 @@
 import { walletLevelOf } from '../utils/levelProgress';
 import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import TKCoin from '../components/TKCoin';
+import { fetchT } from '../utils/api'; // SLOW NET: 25 sec ke baad saaf error (spinner hamesha nahi ghoomta)
 import { MIN_WITHDRAW_TK, RUPEES_PER_TK, fmtRs, fmtTk, fmtTkRs, tkToRupees } from '../utils/withdrawMoney';
 import React, { useState, useEffect, useRef } from 'react';
 // @ts-ignore (JS file)
@@ -314,7 +315,7 @@ const verifyAndFinish = async (purchase, silent) => {
   try {
     const idToken = await (auth.currentUser ? fbIdToken(auth.currentUser) : undefined);
     if (!idToken) throw new Error("NO_LOGIN");
-    const res = await fetch(`${BACKEND}/play/verify`, {
+    const res = await fetchT(`${BACKEND}/play/verify`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${idToken}` },
       body: JSON.stringify({ productId: purchase.productId, purchaseToken: token }),
@@ -425,7 +426,7 @@ const submitRecharge = async () => {
       return;
     }
 
-    const res = await fetch(`${BACKEND}/recharge-request`, {
+    const res = await fetchT(`${BACKEND}/recharge-request`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -554,7 +555,7 @@ if (!uid) { alert("Please login again"); return; }
 
 const token = await (auth.currentUser ? fbIdToken(auth.currentUser) : undefined);
 
-const res = await fetch(`${BACKEND}/withdraw/request`, {
+const res = await fetchT(`${BACKEND}/withdraw/request`, {
   method: "POST",
   headers: {
     "Content-Type": "application/json",
@@ -732,7 +733,7 @@ const sendGift = async () => {
       alert("Please login again");
       return;
     }
-    const res = await fetch(`${BACKEND}/wallet/gift`, {
+    const res = await fetchT(`${BACKEND}/wallet/gift`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({ username: uname, stars: amount }),

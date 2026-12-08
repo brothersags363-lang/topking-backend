@@ -28,6 +28,7 @@ import {
   View,
 } from "react-native";
 import { scopedBackHandler } from "../utils/scopedBack";
+import FastImage from "../components/FastImage"; // thumbnail cache (slow net me dobara download nahi)
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { auth, db } from "./firebaseConfig";
@@ -752,7 +753,7 @@ export default function VideoRank() {
                   <Text style={styles.rankNo}>{idx + 1}</Text>
 
                   {v.thumbnail ? (
-                    <Image source={{ uri: v.thumbnail }} style={styles.thumb} />
+                    <FastImage source={{ uri: v.thumbnail }} style={styles.thumb} />
                   ) : (
                     <View style={[styles.thumb, styles.thumbEmpty]}>
                       <Ionicons name="play" size={18} color="#666" />

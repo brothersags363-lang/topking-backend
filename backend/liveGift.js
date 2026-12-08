@@ -34,7 +34,7 @@ const GIFT_PRICES = {
   car3d: 2399,
   king3d: 3999,
   trophy3d: 15999,
-  dpmagic: 999, // DP Magic (pane wale ki DP + naam, 11 sec)
+  dpmagic: 15000, // DP Magic (pane wale ki DP + naam, 11 sec) - giftsData.js jaisa
 };
 
 const MAX_TAPS = 999;
