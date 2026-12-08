@@ -41,7 +41,18 @@ async function readAgencies(tx, db, agencyIds) {
 
 // Agency writes (reads ke BAAD). adds = Map(agencyId -> stars)
 function writeAgencies(tx, FieldValue, agencySnaps, adds, key = monthKey()) {
-  if (!monthlyActive()) return; // 1 Jan se pehle: agency par kuch nahi (purana tareeka chalta rahe)
+  if (!monthlyActive()) {
+    // 1 Jan se pehle (purana tareeka): gift milte hi agency ke totalStars / monthlyStars TURANT badhao.
+    // Pehle ye sirf tab badalta tha jab owner apna agency page kholta -> Top Agency / BD / Admin me
+    // kai din purana number dikhta tha. Koi extra read nahi (agency doc upar hi padh liya hai).
+    // Withdraw / convert ka ghatna roz raat repairLegacyAgencyStars sahi kar deta hai.
+    adds.forEach((amount, id) => {
+      const sn = agencySnaps.get(id);
+      if (!sn || !sn.exists || !(amount > 0)) return;
+      tx.update(sn.ref, { totalStars: FieldValue.increment(amount), monthlyStars: FieldValue.increment(amount) });
+    });
+    return;
+  }
   adds.forEach((amount, id) => {
     const sn = agencySnaps.get(id);
     if (!sn || !sn.exists || !(amount > 0)) return; // mit chuki agency par kuch nahi
@@ -104,15 +115,20 @@ function startMonthSweep(db, admin) {
 // totalStars / monthlyStars 0 kar diye the (aur gift par chhota number) -> agency ranking upar-neeche.
 // Ye unhe PURANE tareeke se wapas bharta hai: agency ke saare members ke wallet receivedStars ka jod
 // (bilkul wahi jo app pehle karta tha). Galat fields (starsMonth / lastMonthStars ...) hata deta hai.
-// Sirf ek baar chalta hai (meta/agencyStarsRepair1). 1 Jan 2027 se naya system alag field (mStars) me.
+// 8 Dec 2026: ab ROZ ek baar (India ki tarikh, meta/agencyStarsRepairDaily) - gift par number turant
+// badhta hai, ye bas withdraw / TK convert ka ghatna sahi karta hai. 1 Jan 2027 se band (naya mStars).
 // =====================================================
+function istDay(ts = Date.now()) {
+  return new Date(ts + IST_OFFSET).toISOString().slice(0, 10);
+}
 async function repairLegacyAgencyStars(db, admin) {
   const FV = admin.firestore.FieldValue;
-  const metaRef = db.collection("meta").doc("agencyStarsRepair1");
+  const metaRef = db.collection("meta").doc("agencyStarsRepairDaily");
   try {
     if (monthlyActive()) return; // January aa gaya -> zarurat nahi
+    const day = istDay();
     const meta = await metaRef.get();
-    if (meta.exists) return;
+    if (meta.exists && meta.data().day === day) return; // aaj ho chuka
     const [agSnap, memSnap] = await Promise.all([
       db.collection("agencies").get(),
       db.collection("users").where("agencyId", ">", "").select("agencyId").get(),
@@ -145,7 +161,7 @@ async function repairLegacyAgencyStars(db, admin) {
     }
     if (n % 400) await batch.commit();
     await db.collection("meta").doc("starMonthSweep").delete().catch(() => {});
-    await metaRef.set({ at: FV.serverTimestamp(), agencies: n });
+    await metaRef.set({ at: FV.serverTimestamp(), agencies: n, day });
     console.log("AGENCY STARS REPAIRED (old way):", n);
   } catch (e) {
     console.error("AGENCY STARS REPAIR ERROR:", e.message || e);

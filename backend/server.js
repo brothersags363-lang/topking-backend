@@ -7488,8 +7488,10 @@ require("./adminBroadcast")({ app, db, admin, verifyUser, requireAdminDoc, limit
 require("./liveGift")(app, { admin, db, verifyUser });
 // Naya mahina: jin agencies ko abhi gift nahi mila unke stars 0 (ek baar, har ghante check)
 monthStars.startMonthSweep(db, admin);
-// Ek baar: December me galti se reset hui agency stars ko purane tareeke se wapas (meta guard)
+// Agency stars (31 Dec tak purana tareeka): roz ek baar members ke wallets se sahi jod (withdraw / convert
+// ka ghatna). Gift par number turant badhta hai (monthStars.writeAgencies). Har 3 ghante check, din me 1 baar chalta.
 setTimeout(() => monthStars.repairLegacyAgencyStars(db, admin), 10 * 1000);
+setInterval(() => monthStars.repairLegacyAgencyStars(db, admin), 3 * 60 * 60 * 1000);
 
 // Unknown route -> JSON 404 (log ke saath)
 app.use((req, res) => {

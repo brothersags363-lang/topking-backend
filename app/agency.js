@@ -602,10 +602,12 @@ if (totalStars >= 300000) {
 }
 
 
-    setAgency(prev => ({
+    // FIX: screen "monthlyStars" dikhata hai -> dono badlo (pehle purana number agli baar tak dikhta tha)
+    setAgency(prev => (prev ? {
       ...prev,
       totalStars,
-    }));
+      monthlyStars: totalStars,
+    } : prev));
 
 calculateAgencyRanking(totalStars);
 
