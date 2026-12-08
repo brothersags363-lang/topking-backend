@@ -537,6 +537,7 @@ const [chatMenu, setChatMenu] = useState(null);
 const [replyTo, setReplyTo] = useState(null);
 const replyToRef = useRef(null);
 replyToRef.current = replyTo;
+const chatInputRef = useRef(null); // Reply dabate hi keyboard
 const [rawAudienceMap, setAudienceMap] = useState({});
 // BLOCK: blocked (dono taraf) users ke msgs / viewers hide
 // DP/NAAM FIX (receiver side): kisi ki audience doc / chat me "User" + default (kaali) DP ho
@@ -2687,6 +2688,7 @@ const handleRemoteGift = (gift) => {
       senderId: gift.senderId,
       level: gift.senderLevel,
       receiverName: gift.receiverName,
+      receiverId: gift.receiverId,
       giftId: gift.giftId,
       giftName: gift.giftName,
       count: gift.comboCount || 1
@@ -4201,6 +4203,7 @@ const handleSendGift = (item) => {
       senderId: currentUid,
       level: hostLevel,
       receiverName: _receiverName,
+      receiverId: isAll ? '' : receiverId,
       giftId: item.id,
       giftName: item.name,
       count: comboCount
@@ -4651,6 +4654,8 @@ const startReply = (c) => {
   if (!c || c.type) return;
   if (roomData?.chatLocked && !canManage) { alert('The host has locked the chat 🔒'); return; }
   setReplyTo(replyFrom(c));
+  // menu band hote hi keyboard khule (Live Room ke chat jaisa)
+  setTimeout(() => { try { chatInputRef.current?.focus(); } catch (_) {} }, 250);
 };
 
 // ===== FIXED LAYOUT NUMBERS (har phone par same formula) =====
@@ -4934,7 +4939,7 @@ return (
       <View style={[styles.inputBox, keyboardOpen ? { marginRight: 0 } : styles.inputBoxIdle]}>
         <Ionicons name="chatbubble-outline" size={20} color="#fff" style={{ marginRight: 7 }} />
         <ReplyChip reply={replyTo} onClear={() => setReplyTo(null)} />
-        <ChatTextInput onSend={stableSendChat} locked={chatLocked && !canManage} onFocus={onChatFocus} onBlur={onChatBlur} />
+        <ChatTextInput inputRef={chatInputRef} onSend={stableSendChat} locked={chatLocked && !canManage} onFocus={onChatFocus} onBlur={onChatBlur} />
         {keyboardOpen && (
           <TouchableOpacity onPress={() => setEmojiOpen(v => !v)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Ionicons name={emojiOpen ? "happy" : "happy-outline"} size={22} color={T.sub} />

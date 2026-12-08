@@ -1,3 +1,4 @@
+import { maybeDpMagic } from '../../utils/dpMagic';
 import React, { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Image, Text, View } from 'react-native';
 import { Image as ExpoImage } from 'expo-image'; // DP: cache se turant (gift banner atke nahi)
@@ -83,6 +84,7 @@ export const GiftLayer = memo(forwardRef(function GiftLayer({ comboTop, comboBot
     play() {},
     playDeferred() {},
     showCombo(data, onEnd, ms = 2200) {
+      maybeDpMagic(data); // DP Magic gift -> 11 sec full screen (root player)
       if (isRideGift(data && data.giftId) && rideRef.current) rideRef.current.push(data); // Sports Car gift
       const key = String((data && data.senderName) || "user") + "_" + String((data && data.giftId) || "g"); // har gift ki apni row
       const entry = { key, data };

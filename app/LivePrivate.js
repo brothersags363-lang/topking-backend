@@ -1,3 +1,4 @@
+import { maybeDpMagic } from '../utils/dpMagic';
 import { walletLevelOf } from '../utils/levelProgress';
 import { createLiveSocket } from '../utils/liveSocket';
 import { cleanIdentity, makeRecent, makeSeen } from '../utils/liveFx';
@@ -711,6 +712,7 @@ const GiftLayer = memo(forwardRef(function GiftLayer({ comboTop, comboBottom, ri
     play() {},
     playDeferred() {},
     showCombo(data, onEnd, ms = 2200) {
+      maybeDpMagic(data); // DP Magic gift -> 11 sec full screen (root player)
       if (isRideGift(data && data.giftId) && rideRef.current) rideRef.current.push(data); // Sports Car gift
       const key = String((data && data.senderName) || "user") + "_" + String((data && data.giftId) || "g"); // har gift ki apni row
       const entry = { key, data };
@@ -3548,6 +3550,7 @@ const handleRemoteGift = (gift) => {
       senderId: gift.senderId,
       level: gift.senderLevel,
       receiverName: gift.receiverName,
+      receiverId: gift.receiverId,
       giftId: gift.giftId,
       giftName: gift.giftName,
       count: gift.comboCount || 1
@@ -5084,6 +5087,7 @@ const handleSendGift = (item) => {
       senderId: currentUid,
       level: hostLevel,
       receiverName: _receiverName,
+      receiverId,
       giftId: item.id,
       giftName: item.name,
       count: comboCount

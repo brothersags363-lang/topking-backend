@@ -1,3 +1,4 @@
+import { maybeDpMagic } from '../utils/dpMagic';
 import { walletLevelOf } from '../utils/levelProgress';
 import { getMyGhost, ghostNotice, peekGhost, setHideId } from "../utils/ghostMode";
 import HideIdButton from "../components/live/HideIdButton";
@@ -752,7 +753,8 @@ function MultiGuestRoom() {
   const [viewerListVisible, setViewerListVisible] = useState(false);
   const [inviteMode, setInviteMode] = useState(false);
   const [chatMenu, setChatMenu] = useState(null); // message par tap -> Reply / Delete
-  const [replyTo, setReplyTo] = useState(null); // viewers list "Invite to seat" ke liye khuli
+  const [replyTo, setReplyTo] = useState(null);
+  const chatInputRef = useRef(null); // viewers list "Invite to seat" ke liye khuli
   const [rankVisible, setRankVisible] = useState(false);
   const [profileCard, setProfileCard] = useState(null);
   const [profileFollowing, setProfileFollowing] = useState(false);
@@ -1208,6 +1210,7 @@ function MultiGuestRoom() {
       senderName: gift.senderName, senderImg: gift.senderImg, receiverName: gift.receiverName,
       giftId: gift.giftId, giftName: gift.giftName, count: gift.comboCount || 1,
     });
+    maybeDpMagic({ giftId: gift.giftId, senderId: gift.senderId, senderName: gift.senderName, senderImg: gift.senderImg, receiverId: gift.receiverId, receiverName: gift.receiverName });
     lastGiftRef.current = { senderId: gift.senderId, giftId: gift.giftId, time: Date.now() };
     if (comboTimeoutRef.current) clearTimeout(comboTimeoutRef.current);
     comboTimeoutRef.current = setTimeout(() => {
@@ -1748,6 +1751,8 @@ function MultiGuestRoom() {
     if (chatLocked && !isMod) { Alert.alert('Chat is off', 'The host has turned chat off for viewers.'); return; }
     setReplyTo(replyFrom(c));
     setChatOpen(true);
+    // chat bar pehle se khula ho to bhi keyboard khule
+    setTimeout(() => { try { chatInputRef.current?.focus(); } catch (_) {} }, 250);
   };
 
   // kicked by host / mod
@@ -1906,6 +1911,7 @@ function MultiGuestRoom() {
       senderName: senderDisplay, senderImg: currentAvatar || DEFAULT_AVATAR, receiverName,
       giftId: item.id, giftName: item.name, count: comboCount,
     });
+    maybeDpMagic({ giftId: item.id, senderId: myUid, senderName: senderDisplay, senderImg: currentAvatar, receiverId, receiverName, receiverImg: receiver?.img });
     comboTimeoutRef.current = setTimeout(() => {
       setGiftCombo(null); lastGiftRef.current = null; comboCountRef.current = 0;
     }, 2200);
@@ -2222,6 +2228,7 @@ function MultiGuestRoom() {
               <View style={styles.inputWrap}>
                 <ReplyChip reply={replyTo} onClear={() => setReplyTo(null)} />
                 <TextInput
+                  ref={chatInputRef}
                   autoFocus
                   style={styles.input}
                   placeholder="Say hi..."

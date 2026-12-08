@@ -88,4 +88,12 @@ duration:3000,
 icon: require("./gifts/trophy.webp"),
 },
 
+{
+id:"dpmagic",
+name:"DP Magic",
+price:999,
+duration:11000,
+icon: require("./gifts/superstar.webp"),
+},
+
 ];
