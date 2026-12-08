@@ -1,3 +1,4 @@
+import { useIsFocused } from '@react-navigation/native';
 import { useBannerSlides } from '../../utils/appBanners';
 import SharedLevelBadge from '../../components/LevelBadge';
 import { SvipTag } from '../../components/SvipBadge';
@@ -1060,16 +1061,17 @@ const BannerSlider = memo(function BannerSlider({ paused }: { paused?: boolean }
   const slides = useBannerSlides('explore'); // [{ key, src }] - purane 6 bhi isi me (admin hata sakta hai)
   const [active, setActive] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
+  const focused = useIsFocused(); // SMOOTH: doosre tab / page par ho to slide band
 
   useEffect(() => {
-    if (paused || slides.length < 2) return; // search khula hai / ek hi banner => timer band
+    if (paused || !focused || slides.length < 2) return; // search khula / tab chhupa / ek hi banner => timer band
     const timer = setTimeout(() => {
       const next = (active + 1) % slides.length;
       scrollRef.current?.scrollTo({ x: next * BANNER_W, animated: true });
       setActive(next);
     }, 3000);
     return () => clearTimeout(timer);
-  }, [active, paused, slides.length]);
+  }, [active, paused, focused, slides.length]);
 
   // admin ne banner kam kiye -> index range me rakho
   useEffect(() => {

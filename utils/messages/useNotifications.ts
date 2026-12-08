@@ -42,7 +42,7 @@ export function useNotifications(uid: string | undefined) {
     const q = query(
       collection(getFirestore(), 'users', uid, 'notifications'),
       orderBy('createdAt', 'desc'),
-      limit(100)
+      limit(30) /* SPEED+BUDGET: count server se aata hai, yahan sirf har type ka aakhri preview */
     );
     return onSnapshot(
       q,

@@ -645,8 +645,10 @@ export default function UserProfile() {
 
   // ONE live listener for the user doc: profile data + verified + top gifters.
   // (Before: a getDoc AND an onSnapshot on the same document.)
+  const giftSigRef = useRef(null);
   useEffect(() => {
     if (!db || !userId) return;
+    giftSigRef.current = null; // naya profile -> angels dobara (pehli baar hamesha set)
 
     const unsubscribe = onSnapshot(
       doc(db, "users", userId),
@@ -663,6 +665,10 @@ export default function UserProfile() {
         setUserData(data);
         setIsVerified(data.verified === true);
         const top = gifters.slice(0, ANGEL_SHOW);
+        // SMOOTH + BUDGET: angels badle hi nahi (bio / naam jaisa kuch aur badla) -> dobara set + photo reads nahi
+        const sig = top.map((g) => `${g.uid}:${g.stars || 0}`).join(",");
+        if (sig === giftSigRef.current) return;
+        giftSigRef.current = sig;
         setTopGifters(top);
 
         // Angels ki photo: topGifters me gift ke time ki purani/fallback photo
