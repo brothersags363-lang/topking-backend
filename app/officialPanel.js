@@ -16,6 +16,7 @@ import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (do
 import { scopedBackHandler } from "../utils/scopedBack";
 import { useRouter } from "../utils/safeRouter";
 import { callApi } from "../utils/api";
+import { AgencyPayoutModal, EMPTY_PAYOUT, PayoutForm, checkPayout } from "../components/agency/AgencyPayout";
 import useIsAdmin from "./useIsAdmin";
 import useIsOfficial from "./useIsOfficial";
 import { Ionicons } from "@expo/vector-icons";
@@ -45,6 +46,8 @@ export default function OfficialPanel() {
   const [agencyMode, setAgencyMode] = useState(false);
   const [agencyName, setAgencyName] = useState("");
   const [ownerName, setOwnerName] = useState("");
+  const [payout, setPayout] = useState(EMPTY_PAYOUT); // UPI / Bank (optional)
+  const [payoutFor, setPayoutFor] = useState(null); // agency id -> UPI/Bank popup
 
   const lastQueryRef = useRef("");
 
@@ -111,15 +114,17 @@ export default function OfficialPanel() {
   };
 
   const act = async (path, body, okMsg) => {
-    if (busy || !selected) return;
+    if (busy || !selected) return false;
     setBusy(true);
     try {
       await callApi(path, body);
       if (okMsg) Alert.alert("Done", okMsg);
       await refreshSelected(selected.uid, selected.username);
       if (tab === "bans") loadBans();
+      return true;
     } catch (e) {
       Alert.alert("Error", e.message || "Action failed");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -176,6 +181,7 @@ export default function OfficialPanel() {
   const openAgencyForm = () => {
     setAgencyName("");
     setOwnerName(selected.name || selected.username || "");
+    setPayout(EMPTY_PAYOUT);
     setAgencyMode(true);
   };
 
@@ -185,12 +191,14 @@ export default function OfficialPanel() {
       Alert.alert("Enter the agency name");
       return;
     }
-    await act(
+    let p = null;
+    try { p = checkPayout(payout); } catch (e) { Alert.alert("Payout details", e.message); return; }
+    const ok = await act(
       "/official/create-agency",
-      { uid: selected.uid, agencyName: n, ownerName: ownerName.trim() },
+      { uid: selected.uid, agencyName: n, ownerName: ownerName.trim(), ...(p ? { payout: p } : {}) },
       "Agency given."
     );
-    setAgencyMode(false);
+    if (ok) setAgencyMode(false);
   };
 
   const closeModal = () => {
@@ -399,6 +407,7 @@ export default function OfficialPanel() {
                       onChangeText={setOwnerName}
                       style={styles.formInput}
                     />
+                    <PayoutForm value={payout} onChange={setPayout} optional />
                     <View style={styles.btnRow}>
                       <TouchableOpacity style={[styles.btn, styles.btnGreen]} disabled={busy} onPress={giveAgency}>
                         <Text style={styles.btnText}>Agency do</Text>
@@ -424,6 +433,11 @@ export default function OfficialPanel() {
                       {!!selected.isBD && (
                         <TouchableOpacity style={[styles.btn, styles.btnRed]} disabled={busy} onPress={removeBD}>
                           <Text style={styles.btnText}>Remove BD</Text>
+                        </TouchableOpacity>
+                      )}
+                      {!!selected.agencyId && !!selected.isAgencyOwner && (
+                        <TouchableOpacity style={[styles.btn, styles.btnBlue]} disabled={busy} onPress={() => setPayoutFor(selected.agencyId)}>
+                          <Text style={styles.btnText}>UPI / Bank</Text>
                         </TouchableOpacity>
                       )}
                       {!!selected.agencyName && (
@@ -462,6 +476,7 @@ export default function OfficialPanel() {
           </View>
         </View>
       </Modal>
+      <AgencyPayoutModal visible={!!payoutFor} agencyId={payoutFor} canEdit onClose={() => setPayoutFor(null)} />
     </View>
   );
 }

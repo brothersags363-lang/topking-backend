@@ -24,6 +24,7 @@ import { useRouter } from "../utils/safeRouter";
 import useIsAdmin from "./useIsAdmin";
 import useIsOfficial from "./useIsOfficial";
 import { callApi } from "../utils/api";
+import { AgencyPayoutModal } from "../components/agency/AgencyPayout";
 import { agencyFrameRecheck, refreshAdminFrameMap } from "../components/adminFrames";
 
 import {
@@ -345,6 +346,7 @@ const agencyOwnerRef=useRef(""); // owner ko members list / ginti me nahi
 const [requests,setRequests]=useState([]);
 const [requestsVisible,setRequestsVisible]=useState(false);
 const [wdVisible,setWdVisible]=useState(false); // Host Withdrawals list
+const [payoutVisible,setPayoutVisible]=useState(false); // UPI / Bank popup
 const [requestsLoading,setRequestsLoading]=useState(false);
 const [busyRequestId,setBusyRequestId]=useState(null);
 
@@ -1045,6 +1047,16 @@ activeOpacity={0.85}
 )}
 </TouchableOpacity>
 
+{/* AGENCY KA UPI / BANK: owner khud add / edit kare (sirf owner + admin ko dikhta hai) */}
+<TouchableOpacity
+style={styles.requestsBtn}
+onPress={()=>setPayoutVisible(true)}
+activeOpacity={0.85}
+>
+<Ionicons name="card-outline" size={18} color="#FFD700" />
+<Text style={styles.requestsBtnText}>UPI / Bank Details</Text>
+</TouchableOpacity>
+
 <Text
 style={{
 color:"#FFD700",
@@ -1091,6 +1103,13 @@ Agency Hosts
 
 
 </ScrollView>
+
+<AgencyPayoutModal
+visible={payoutVisible}
+agencyId={agency?.id}
+canEdit
+onClose={()=>setPayoutVisible(false)}
+/>
 
 <HostWithdrawalsModal
 visible={wdVisible}

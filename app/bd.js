@@ -11,12 +11,14 @@ import {
   Modal,
   Alert,
   BackHandler,
+  ScrollView,
 } from "react-native";
 import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { scopedBackHandler } from "../utils/scopedBack";
 import { useRouter } from "../utils/safeRouter";
 import * as ImagePicker from "expo-image-picker";
 import { callApi } from "../utils/api";
+import { AgencyPayoutModal, EMPTY_PAYOUT, PayoutForm, checkPayout } from "../components/agency/AgencyPayout";
 
 const PLACEHOLDER = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
 
@@ -38,6 +40,8 @@ export default function BDPage() {
   const [ownerName, setOwnerName] = useState("");
   const [ownerUsername, setOwnerUsername] = useState("");
   const [logo, setLogo] = useState(""); // https url ya naya local file://
+  const [payout, setPayout] = useState(EMPTY_PAYOUT); // UPI / Bank (optional, sirf naye par)
+  const [payoutFor, setPayoutFor] = useState(null); // agency id -> UPI/Bank popup
 
   // agencies ke withdrawals (sirf dekhne ke liye)
   const [withdrawals, setWithdrawals] = useState([]);
@@ -120,6 +124,7 @@ export default function BDPage() {
     setOwnerName("");
     setOwnerUsername("");
     setLogo("");
+    setPayout(EMPTY_PAYOUT);
     setShowForm(true);
   };
 
@@ -138,6 +143,10 @@ export default function BDPage() {
       Alert.alert("Sab fields bharo");
       return;
     }
+    let cleanPayout = null;
+    if (!editing) {
+      try { cleanPayout = checkPayout(payout); } catch (e) { Alert.alert("Payout details", e.message); return; }
+    }
     setBusy(true);
     try {
       const logoUrl = await uploadLogoIfNeeded();
@@ -155,6 +164,7 @@ export default function BDPage() {
           ownerName: ownerName.trim(),
           ownerUsername: ownerUsername.trim(),
           logo: logoUrl,
+          ...(cleanPayout ? { payout: cleanPayout } : {}),
         });
         Alert.alert("Agency Created");
       }
@@ -297,7 +307,8 @@ export default function BDPage() {
       {/* CREATE / EDIT */}
       <Modal visible={showForm} transparent animationType="fade" onRequestClose={() => setShowForm(false)}>
         <View style={styles.modalBg}>
-          <View style={styles.popup}>
+          <View style={[styles.popup, { maxHeight: "90%" }]}>
+            <ScrollView keyboardShouldPersistTaps="handled">
             <Text style={styles.popupTitle}>{editing ? "Edit Agency" : "Create Agency"}</Text>
 
             <TextInput
@@ -331,6 +342,14 @@ export default function BDPage() {
 
             {logo !== "" && <Image source={{ uri: logo }} style={styles.logoPreview} />}
 
+            {!editing && <PayoutForm value={payout} onChange={setPayout} optional />}
+            {editing && (
+              <TouchableOpacity style={styles.selectLogoBtn} onPress={() => setPayoutFor(editing.id)}>
+                <Text style={styles.btnText}>💳 UPI / Bank details</Text>
+              </TouchableOpacity>
+            )}
+            </ScrollView>
+
             <TouchableOpacity style={[styles.saveBtn, busy && { opacity: 0.6 }]} disabled={busy} onPress={save}>
               <Text style={styles.btnText}>
                 {busy ? "Please wait..." : editing ? "Update Agency" : "Save Agency"}
@@ -349,6 +368,8 @@ export default function BDPage() {
           </View>
         </View>
       </Modal>
+
+      <AgencyPayoutModal visible={!!payoutFor} agencyId={payoutFor} canEdit onClose={() => setPayoutFor(null)} />
 
       {/* WITHDRAWALS (sirf dekhne ke liye) */}
       <Modal visible={showW} transparent animationType="fade" onRequestClose={() => setShowW(false)}>

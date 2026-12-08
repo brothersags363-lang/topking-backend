@@ -16,6 +16,8 @@ import { doc, getDoc } from "@react-native-firebase/firestore";
 
 import { auth, db } from "./firebaseConfig";
 import { fetchT } from '../utils/api';
+// @ts-ignore (JS file)
+import { AgencyPayoutModal } from '../components/agency/AgencyPayout';
 
 const BACKEND = "https://topking-backend.onrender.com";
 
@@ -51,6 +53,7 @@ export default function WithdrawalDetails() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [data, setData] = useState<any>(null);
+  const [agencyOpen, setAgencyOpen] = useState(false); // Agency details (UPI / Bank) popup
 
   useEffect(() => {
     (async () => {
@@ -155,7 +158,17 @@ export default function WithdrawalDetails() {
 
       <View style={styles.card}>
         <Row label="User Name" value={data.name || data.username} />
-        <Row label="Agency" value={data.agencyName || "No Agency"} />
+        {data.agencyId ? (
+          <TouchableOpacity activeOpacity={0.8} onPress={() => setAgencyOpen(true)}>
+            <Text style={styles.label}>Agency</Text>
+            <View style={styles.agencyRow}>
+              <Text style={[styles.value, { flex: 1 }]} numberOfLines={1}>{data.agencyName || "Agency"}</Text>
+              <Text style={styles.agencyLink}>Agency details ›</Text>
+            </View>
+          </TouchableOpacity>
+        ) : (
+          <Row label="Agency" value="No Agency" />
+        )}
         <Row label="BD" value={data.bdName || (data.agencyId ? "—" : "No BD")} />
         <Row label="Method" value={data.method === "BANK" ? "Bank Account" : "UPI"} />
         <Row label="Account Holder" value={data.accountName} />
@@ -199,6 +212,10 @@ export default function WithdrawalDetails() {
           </TouchableOpacity>
         </>
       )}
+
+      {!!data.agencyId && (
+        <AgencyPayoutModal visible={agencyOpen} agencyId={data.agencyId} canEdit onClose={() => setAgencyOpen(false)} />
+      )}
     </ScrollView>
   );
 }
@@ -228,6 +245,19 @@ const styles = StyleSheet.create({
   },
   label: { color: "#777", fontSize: 14, marginTop: 15 },
   value: { color: "#fff", fontSize: 20, fontWeight: "bold", marginTop: 5 },
+  agencyRow: { flexDirection: "row", alignItems: "center" },
+  agencyLink: {
+    color: "#000",
+    backgroundColor: "#FFD700",
+    fontWeight: "bold",
+    fontSize: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+    marginLeft: 8,
+    marginTop: 5,
+    overflow: "hidden",
+  },
 
   successBtn: { backgroundColor: "#00aa44", padding: 18, borderRadius: 15, marginBottom: 15 },
   failedBtn: { backgroundColor: "#ff3b30", padding: 18, borderRadius: 15 },

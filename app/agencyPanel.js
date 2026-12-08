@@ -11,6 +11,7 @@ ActivityIndicator,
 Modal,
 BackHandler,
 Alert,
+ScrollView,
 } from "react-native";
 import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import { scopedBackHandler } from "../utils/scopedBack";
@@ -37,6 +38,7 @@ import { getAuth } from "@react-native-firebase/auth";
 import { db, auth } from "./firebaseConfig";
 
 import { callApi } from "../utils/api";
+import { AgencyPayoutModal, EMPTY_PAYOUT, PayoutForm, checkPayout, saveAgencyPayout } from "../components/agency/AgencyPayout";
 
 import { Ionicons } from "@expo/vector-icons";
 
@@ -80,6 +82,8 @@ const [ownerName,setOwnerName]=useState("");
 const [ownerUsername, setOwnerUsername] = useState("");
 
 const [logo,setLogo]=useState("");
+const [payout, setPayout] = useState(EMPTY_PAYOUT); // UPI / Bank (optional, naye agency par)
+const [payoutFor, setPayoutFor] = useState(null); // agency id -> UPI/Bank popup
 
 // ---- ADMIN: agency ka owner badlo ----
 const [newOwner, setNewOwner] = useState("");
@@ -281,6 +285,8 @@ setOwnerUsername("");
 
 setLogo("");
 
+setPayout(EMPTY_PAYOUT);
+
 setShowCreate(true);
 }}
 
@@ -301,7 +307,8 @@ setShowCreate(true);
 >
   <View style={styles.modalBackground}>
 
-    <View style={styles.popup}>
+    <View style={[styles.popup, { maxHeight: "90%" }]}>
+      <ScrollView keyboardShouldPersistTaps="handled">
 
       <Text style={styles.popupTitle}>
         {editingAgency ? "Edit Agency" : "Create Agency"}
@@ -374,11 +381,23 @@ setShowCreate(true);
         />
       )}
 
+      {!editingAgency && <PayoutForm value={payout} onChange={setPayout} optional />}
+      {!!editingAgency && (
+        <TouchableOpacity style={[styles.saveBtn, { backgroundColor: "#2563eb" }]} onPress={() => setPayoutFor(editingAgency.id)}>
+          <Text style={styles.btnText}>💳 UPI / Bank details</Text>
+        </TouchableOpacity>
+      )}
+
       <TouchableOpacity
         style={styles.saveBtn}
         onPress={async () => {
 
           try {
+
+            let cleanPayout = null;
+            if (!editingAgency) {
+              try { cleanPayout = checkPayout(payout); } catch (pe) { alert(pe.message); return; }
+            }
 
             let logoUrl = logo;
             if (logoUrl && !/^https?:\/\//i.test(logoUrl)) {
@@ -445,6 +464,11 @@ setShowCreate(true);
   }
 );
 
+              if (cleanPayout) {
+                try { await saveAgencyPayout(agencyRef.id, cleanPayout); }
+                catch (pe) { alert("Agency created, but UPI / Bank not saved: " + (pe.message || "") + "\nAdd it again from Edit."); }
+              }
+
               alert("Agency Created");
             }
 
@@ -452,6 +476,7 @@ setShowCreate(true);
             setOwnerName("");
             setOwnerUsername("");
             setLogo("");
+            setPayout(EMPTY_PAYOUT);
             setEditingAgency(null);
             setShowCreate(false);
 
@@ -481,10 +506,13 @@ setShowCreate(true);
         </Text>
       </TouchableOpacity>
 
+      </ScrollView>
     </View>
 
   </View>
 </Modal>
+
+<AgencyPayoutModal visible={!!payoutFor} agencyId={payoutFor} canEdit onClose={() => setPayoutFor(null)} />
 
 
 

@@ -3852,6 +3852,8 @@ require("./authRoutes")({ app, db, admin, verifyUser, deviceHash, isDeviceBanned
 require("./waOtp")({ app, db, admin, deviceHash, isDeviceBanned });
 // App banners: admin bina update ke banner jode / badle (backend/appBanners.js)
 require("./appBanners")({ app, db, verifyUser, requireAdminDoc });
+// Agency UPI / Bank (create par + agency panel se edit, admin withdrawal me dikhe) - backend/agencyPayout.js
+const agencyPayout = require("./agencyPayout")({ app, db, admin, verifyUser, generalLimiter, isAdminUser });
 
 // Creator category verification (white tick ke baad category -> admin review -> badge + Blue tick)
 require("./creatorCategory")({ app, db, admin, verifyUser, generalLimiter, requireAdminDoc, isValidUid });
@@ -5571,6 +5573,9 @@ app.post("/bd/create-agency", generalLimiter, verifyUser, requireBD, async (req,
     if (logo === null) {
       return res.status(400).json({ success: false, error: "Invalid logo" });
     }
+    let payout = null;
+    try { payout = agencyPayout.cleanPayout(req.body && req.body.payout); }
+    catch (e) { return res.status(400).json({ success: false, error: e.message }); }
 
     const q = await db.collection("users").where("username", "==", ownerUsername).limit(1).get();
     if (q.empty) {
@@ -5612,6 +5617,9 @@ app.post("/bd/create-agency", generalLimiter, verifyUser, requireBD, async (req,
       { merge: true }
     );
     await batch.commit();
+    if (payout) {
+      await agencyPayout.savePayout(agencyRef.id, payout, req.user.uid).catch((e) => console.error("BD AGENCY PAYOUT ERROR:", e && e.message));
+    }
 
     return res.json({ success: true, agencyId: agencyRef.id });
   } catch (e) {
@@ -5681,6 +5689,7 @@ app.post("/bd/delete-agency", generalLimiter, verifyUser, requireBD, async (req,
       await batch.commit();
     }
     await own.ref.delete();
+    db.collection("agencyPayouts").doc(own.ref.id).delete().catch(() => {}); // UPI / Bank bhi hatao
     agencyFrameRecheck(own.id); // agency frame bhi hata do
     return res.json({ success: true });
   } catch (e) {
@@ -5717,6 +5726,7 @@ app.post("/admin/delete-agency", generalLimiter, verifyUser, requireOfficialOrAd
       await batch.commit();
     }
     await ref.delete();
+    db.collection("agencyPayouts").doc(ref.id).delete().catch(() => {}); // UPI / Bank bhi hatao
     agencyFrameRecheck(agencyId);
     console.log(`ADMIN DELETE AGENCY: admin=${req.user.uid} agency=${agencyId} bd=${snap.data().bdUserId || "-"}`);
     return res.json({ success: true });
@@ -5870,6 +5880,7 @@ app.post("/official/delete-agency", generalLimiter, verifyUser, requireOfficialO
       await batch.commit();
     }
     await ref.delete();
+    db.collection("agencyPayouts").doc(ref.id).delete().catch(() => {}); // UPI / Bank bhi hatao
     agencyFrameRecheck(agencyId);
     console.log(`OFFICIAL DELETE AGENCY: by=${req.user.uid} agency=${agencyId}`);
     return res.json({ success: true });
@@ -5972,6 +5983,9 @@ app.post("/official/create-agency", generalLimiter, verifyUser, requireOfficialO
     const ownerName = cleanText(req.body && req.body.ownerName, 80);
     if (!isValidUid(uid)) return res.status(400).json({ success: false, error: "Invalid user" });
     if (!agencyName) return res.status(400).json({ success: false, error: "Enter the agency name" });
+    let payout = null;
+    try { payout = agencyPayout.cleanPayout(req.body && req.body.payout); }
+    catch (e) { return res.status(400).json({ success: false, error: e.message }); }
 
     const uSnap = await db.collection("users").doc(uid).get();
     if (!uSnap.exists) return res.status(404).json({ success: false, error: "User not found" });
@@ -6000,6 +6014,9 @@ app.post("/official/create-agency", generalLimiter, verifyUser, requireOfficialO
       { merge: true }
     );
     await batch.commit();
+    if (payout) {
+      await agencyPayout.savePayout(agencyRef.id, payout, req.user.uid).catch((e) => console.error("OFFICIAL AGENCY PAYOUT ERROR:", e && e.message));
+    }
     console.log(`OFFICIAL CREATE AGENCY: by=${req.user.uid} owner=${uid} agency=${agencyRef.id}`);
     return res.json({ success: true, agencyId: agencyRef.id });
   } catch (e) {
