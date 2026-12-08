@@ -5,10 +5,15 @@ const TPL = `<!DOCTYPE html><html><head><meta charset="utf-8">
 <style>html,body{margin:0;height:100%;overflow:hidden;background:transparent}canvas{width:100%;height:100%;display:block}</style>
 </head><body><canvas id="c"></canvas><script>
 var NAME=__NAME__,DP=__DP__;
-var W=360,H=640,N=3600,NT=700,DUR=11,PX=30,PY=130,S=300;
-var c=document.getElementById('c'),x=c.getContext('2d'),k=Math.min(window.devicePixelRatio||1,1.5),s=1,ox=0,oy=0;
-function size(){c.width=innerWidth*k;c.height=innerHeight*k;s=Math.min(c.width/W,c.height/H);ox=(c.width-W*s)/2;oy=(c.height-H*s)/2}
+var W=360,H=640,NT=700,DUR=11,PX=30,PY=130,S=300;
+var LOW=(navigator.hardwareConcurrency||4)<=4||(navigator.deviceMemory||4)<=3;
+var N=LOW?2200:3200,STEP=1,ft=0,fc=0,lastNow=0;
+var c=document.getElementById('c'),x=c.getContext('2d'),k=LOW?1:Math.min(window.devicePixelRatio||1,1.25),s=1,ox=0,oy=0;
+var bgC=null;
+function size(){c.width=innerWidth*k;c.height=innerHeight*k;s=Math.min(c.width/W,c.height/H);ox=(c.width-W*s)/2;oy=(c.height-H*s)/2;
+ bgC=document.createElement('canvas');bgC.width=Math.max(1,c.width>>2);bgC.height=Math.max(1,c.height>>2);var b=bgC.getContext('2d'),gr=b.createRadialGradient(bgC.width/2,bgC.height*.45,0,bgC.width/2,bgC.height*.45,bgC.height*.7);gr.addColorStop(0,'#171b33');gr.addColorStop(1,'#04050b');b.fillStyle=gr;b.fillRect(0,0,bgC.width,bgC.height)}
 addEventListener('resize',size);size();
+document.addEventListener('visibilitychange',function(){if(document.hidden)DUR=0});
 function clamp(v){return v<0?0:v>1?1:v}
 function ease(v){v=clamp(v);return v*v*v*(v*(v*6-15)+10)}
 function mix(a,b,t){return a+(b-a)*t}
@@ -58,7 +63,8 @@ function makeDots(){
  }catch(e){dots=null}
 }
 var t0=null;
-function start(){if(t0===null){aim();requestAnimationFrame(frame)}}
+function post(m){try{window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(m)}catch(e){}}
+function start(){if(t0===null){aim();post('start');requestAnimationFrame(frame)}}
 var started=false;
 function ready(img){if(started)return;started=true;build(img);makeDots();start()}
 function load(cors){var im=new Image();if(cors)im.crossOrigin='anonymous';im.onload=function(){ready(im)};im.onerror=function(){cors?load(false):ready(null)};im.src=DP}
@@ -66,17 +72,18 @@ if(DP){load(true);setTimeout(function(){ready(null)},1500)}else ready(null);
 
 function frame(now){
  if(t0===null)t0=now;var t=(now-t0)/1000;
+ if(lastNow){var dt=now-lastNow;if(dt<200){ft+=dt;fc++}if(fc>=12){var av=ft/fc;if(av>24&&STEP<3)STEP++;else if(av<14&&STEP>1&&!LOW)STEP--;ft=0;fc=0}}lastNow=now;
  x.setTransform(1,0,0,1,0,0);x.globalAlpha=1;x.clearRect(0,0,c.width,c.height);
- if(t>=DUR)return;
+ if(t>=DUR){post('end');return}
  var out=1-ease((t-10.3)/.7);
  x.globalAlpha=.95*ease(t/.5)*out;
- var bg=x.createRadialGradient(c.width/2,c.height*.45,0,c.width/2,c.height*.45,c.height*.7);bg.addColorStop(0,'#171b33');bg.addColorStop(1,'#04050b');x.fillStyle=bg;x.fillRect(0,0,c.width,c.height);
+ x.drawImage(bgC,0,0,c.width,c.height);
  x.setTransform(s,0,0,s,ox,oy);
  var reveal=ease((t-7.6)/1.2),fade=1-ease((t-7.7)/1);
  if(fade>.01){
   var path=[new Path2D(),new Path2D(),new Path2D(),new Path2D()];
   var spin=t*.55,cs=Math.cos(spin),sn=Math.sin(spin);
-  for(var i=0;i<N;i++){
+  for(var i=0;i<N;i+=(i<NT?1:STEP)){
    var p=P[i],X=p.sx*cs+p.sz*sn,Z=-p.sx*sn+p.sz*cs,nx=180+X*112,ny=235+p.sy*112;
    // 1) neeche-daayein se dhaara
    var a=ease((t-p.a*.9)/1.4);
@@ -96,7 +103,7 @@ function frame(now){
    var col=(t<3.8&&Z<0)?3:p.col,pp=path[col];pp.moveTo(nx-dx,ny-dy);pp.lineTo(nx+.5,ny);
   }
   var dim=1-.6*ease((t-6.8)/.8)*(dots?1:0);
-  x.lineWidth=1.4;x.lineCap='round';x.globalAlpha=.9*fade*dim*out;
+  x.lineWidth=1.4+(STEP-1)*.5;x.lineCap='round';x.globalAlpha=.9*fade*dim*out;
   for(var n=0;n<4;n++){x.strokeStyle=COL[n];x.stroke(path[n])}
  }
  // dots wali tasveer

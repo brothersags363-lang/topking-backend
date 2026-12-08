@@ -5,7 +5,7 @@
 // Baaki time kuch render nahi hota (phone garam / hang nahi). Ek ke baad ek (max 3 line me).
 // App root (_layout) me ek hi baar laga hai, isliye Live Room / Video Live / Private / Multi-Guest sab me chalta hai.
 // =====================================================
-import React, { memo, useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { dpGiftHtml } from '../../assets/giftDp';
@@ -30,6 +30,7 @@ async function resolveTarget(d) {
 
 function DpMagicPlayer() {
   const [cur, setCur] = useState(null); // { key, html }
+  const [shown, setShown] = useState(false);
   const queueRef = useRef([]);
   const busyRef = useRef(false);
   const timerRef = useRef(null);
@@ -42,13 +43,31 @@ function DpMagicPlayer() {
     busyRef.current = true;
     let t = { name: 'TopKing', img: '' };
     try { t = await resolveTarget(d); } catch (_) {}
+    setShown(false);
     setCur({ key: String(Date.now()), html: dpGiftHtml(t.name, t.img) });
-    timerRef.current = setTimeout(() => {
-      setCur(null);
-      busyRef.current = false;
-      setTimeout(() => next.current && next.current(), 250);
-    }, DP_MAGIC_MS + 400);
+    // WebView slow khule to bhi atke nahi: max 3 sec wait, phir 11 sec
+    armTimer(DP_MAGIC_MS + 3000);
   };
+
+  const finish = useRef(null);
+  finish.current = () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+    setCur(null);
+    setShown(false);
+    busyRef.current = false;
+    setTimeout(() => next.current && next.current(), 300);
+  };
+  function armTimer(ms) {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => finish.current(), ms);
+  }
+
+  const onMessage = useCallback((e) => {
+    const m = e?.nativeEvent?.data;
+    if (m === 'start') { setShown(true); armTimer(DP_MAGIC_MS + 300); }
+    else if (m === 'end') finish.current();
+  }, []);
 
   useEffect(() => {
     const off = onDpMagic((d) => {
@@ -63,6 +82,7 @@ function DpMagicPlayer() {
       if (timerRef.current) clearTimeout(timerRef.current);
       busyRef.current = false;
       setCur(null);
+      setShown(false);
     });
     return () => {
       off();
@@ -73,7 +93,7 @@ function DpMagicPlayer() {
 
   if (!cur) return null;
   return (
-    <View pointerEvents="none" style={styles.wrap}>
+    <View pointerEvents="none" style={[styles.wrap, { opacity: shown ? 1 : 0 }]}>
       <WebView
         key={cur.key}
         source={{ html: cur.html }}
@@ -91,6 +111,13 @@ function DpMagicPlayer() {
         mixedContentMode="never"
         cacheEnabled
         pointerEvents="none"
+        onMessage={onMessage}
+        onError={() => finish.current()}
+        onRenderProcessGone={() => finish.current()}
+        onContentProcessDidTerminate={() => finish.current()}
+        textZoom={100}
+        allowsInlineMediaPlayback={false}
+        mediaPlaybackRequiresUserAction
       />
     </View>
   );
