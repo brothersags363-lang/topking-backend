@@ -3852,6 +3852,8 @@ require("./authRoutes")({ app, db, admin, verifyUser, deviceHash, isDeviceBanned
 require("./waOtp")({ app, db, admin, deviceHash, isDeviceBanned });
 // Phone wale purane accounts: admin number hata kar email lagaye + Google login usi ID me (backend/phoneToEmail.js)
 require("./phoneToEmail")({ app, db, admin, verifyUser, requireAdminDoc, generalLimiter });
+// Explore Accounts search ab server se (phone ki Firestore query fail / atak jaati thi) - backend/userSearch.js
+require("./userSearch")({ app, db, verifyUser, generalLimiter });
 
 // SEARCH BY ID (ek baar): har user ke doc me shortId = uid ke pehle 8 akshar (bade) - yahi
 // profile ke ID card par "TOPKING ID" dikhta hai. Explore me isse koi bhi kisi ko dhoondh sake.

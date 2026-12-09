@@ -15,17 +15,52 @@ import { getUserMini, peekUserMini } from '../../utils/userMini';
 const MAX_QUEUE = 3;
 const goodImg = (u) => (typeof u === 'string' && /^https:\/\//.test(u) && !/flaticon\.com|149071\.png/.test(u) ? u : '');
 
+// naam me email aa jaye (jaise rahul@gmail.com) to sirf @ se pehle wala hissa
+const cleanName = (n) => {
+  const t = String(n || '').trim();
+  if (!t || t === 'All' || t === 'user' || t === 'User') return '';
+  return t.includes('@') ? t.split('@')[0] : t;
+};
+
+// DP ko pehle hi phone par download karke WebView ko data URL do:
+// (1) CORS / slow net se DP gayab nahi hoti (pehle 1.5 sec me na aaye to safed dots hi rehte the)
+// (2) animation shuru hote hi DP tayyar
+async function toDataUrl(url, ms = 5000) {
+  if (!url) return '';
+  try {
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const t = setTimeout(() => ctl && ctl.abort(), ms);
+    const res = await fetch(url, ctl ? { signal: ctl.signal } : undefined);
+    clearTimeout(t);
+    if (!res.ok) return url;
+    const blob = await res.blob();
+    if (!blob || blob.size > 2.5 * 1024 * 1024) return url; // bahut badi -> seedha URL
+    return await new Promise((resolve) => {
+      const fr = new FileReader();
+      fr.onloadend = () => resolve(typeof fr.result === 'string' && fr.result.startsWith('data:image') ? fr.result : url);
+      fr.onerror = () => resolve(url);
+      fr.readAsDataURL(blob);
+    });
+  } catch (e) {
+    return url;
+  }
+}
+
 async function resolveTarget(d) {
   const uid = d.receiverId && d.receiverId !== 'all' ? String(d.receiverId) : '';
-  let name = d.receiverName && d.receiverName !== 'All' && d.receiverName !== 'user' ? d.receiverName : '';
-  let img = goodImg(d.receiverImg);
-  if (uid && (!img || !name)) {
-    const m = peekUserMini(uid) || (await getUserMini(uid));
-    if (m) { if (!img) img = goodImg(m.img); if (!name) name = m.username || m.name || ''; }
+  let name = '';
+  let img = '';
+  // FIX: pehle gift ke saath aayi photo use hoti thi - wo kai baar Google (email) account ki
+  // photo hoti thi, app wali DP nahi. Ab hamesha users doc (app profile) ki DP + username.
+  if (uid) {
+    const m = peekUserMini(uid) || (await getUserMini(uid).catch(() => null));
+    if (m) { img = goodImg(m.img); name = cleanName(m.username || m.name); }
   }
+  if (!name) name = cleanName(d.receiverName);
+  if (!img) img = goodImg(d.receiverImg);
   // "All" ko gift / receiver pata nahi -> bhejne wale ki DP
-  if (!name && !img) { name = d.senderName || 'TopKing'; img = goodImg(d.senderImg); }
-  return { name: name || 'TopKing', img };
+  if (!name && !img) { name = cleanName(d.senderName) || 'TopKing'; img = goodImg(d.senderImg); }
+  return { name: name || 'TopKing', img: await toDataUrl(img) };
 }
 
 function DpMagicPlayer() {

@@ -16,6 +16,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageRow, NOTIF_ROWS, timeAgo, toMillis } from '../../components/messages/data';
 // @ts-ignore (JS file)
 import { peekScreenCache, readScreenCache, writeScreenCache } from '../screenCache';
+// @ts-ignore (JS file)
+import { loadSeen, markSeen, onSeenChange, peekSeen } from './notifSeen';
 
 export function useNotifications(uid: string | undefined) {
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -60,6 +62,16 @@ export function useNotifications(uid: string | undefined) {
   // SAHI UNREAD GINTI (server se): pehle sirf aakhri 100 me ginte the -> follow zyada ho to
   // like / comment ka count galat, aur dekhne ke baad bhi nahi hat-ta tha. (har type = 1 sasta count read)
   const [serverUnread, setServerUnread] = useState<Record<string, number> | null>(null);
+
+  // row click ka time (type -> ms). Iske baad wali hi nayi gini jaati hain.
+  const [seen, setSeen] = useState<Record<string, number>>(() => (uid && peekSeen(uid)) || {});
+  useEffect(() => {
+    if (!uid) { setSeen({}); return; }
+    let alive = true;
+    loadSeen(uid).then((v: any) => { if (alive) setSeen({ ...(v || {}) }); });
+    const off = onSeenChange((u: string) => { if (u === uid) setSeen({ ...(peekSeen(uid) || {}) }); });
+    return () => { alive = false; off(); };
+  }, [uid]);
   const refreshCounts = useCallback(async () => {
     if (!uid) return;
     const db = getFirestore();
@@ -85,11 +97,21 @@ export function useNotifications(uid: string | undefined) {
   const { notifRows, unreadByType } = useMemo(() => {
     const latest: Record<string, any> = {};
     const unread: Record<string, number> = {};
+    const afterSeen: Record<string, number> = {};
+    const now = Date.now();
     for (const n of notifications) {
       if (!latest[n.type]) latest[n.type] = n; // desc sorted -> pehla = latest
-      if (!n.isRead) unread[n.type] = (unread[n.type] || 0) + 1;
+      if (!n.isRead) {
+        unread[n.type] = (unread[n.type] || 0) + 1;
+        const at = toMillis(n.createdAt) || now; // abhi-abhi aayi (time pending) = nayi
+        if (seen[n.type] && at > seen[n.type]) afterSeen[n.type] = (afterSeen[n.type] || 0) + 1;
+      }
     }
     if (serverUnread) Object.keys(serverUnread).forEach((t) => { unread[t] = serverUnread[t]; });
+    // ek baar dekh liya -> sirf uske BAAD wali nayi (server ka purana / stale count nahi)
+    Object.keys(seen).forEach((t) => {
+      if (seen[t]) unread[t] = Math.min(unread[t] || 0, afterSeen[t] || 0);
+    });
     const rows: MessageRow[] = NOTIF_ROWS.map((cfg) => {
       const l = latest[cfg.notifType];
       return {
@@ -103,14 +125,16 @@ export function useNotifications(uid: string | undefined) {
       };
     });
     return { notifRows: rows, unreadByType: unread };
-  }, [notifications, serverUnread]);
+  }, [notifications, serverUnread, seen]);
 
   // Us type ki SAARI unread padhi hui (pehle sirf aakhri 100 me se) -> count turant 0
   const markTypeRead = useCallback(
     async (type: string) => {
       if (!uid) return;
+      markSeen(uid, type); // count turant 0 (aur restart ke baad bhi 0)
       setServerUnread((p) => ({ ...(p || {}), [type]: 0 }));
       const db = getFirestore();
+      try {
       for (let round = 0; round < 5; round += 1) {
         const snap = await getDocs(
           query(collection(db, 'users', uid, 'notifications'), where('type', '==', type), where('isRead', '==', false), limit(400))
@@ -120,6 +144,9 @@ export function useNotifications(uid: string | undefined) {
         snap.docs.forEach((d) => batch.update(d.ref, { isRead: true }));
         await batch.commit();
         if (snap.size < 400) break;
+      }
+      } catch (e) {
+        __DEV__ && console.log('MARK READ ERROR', (e as any)?.message);
       }
     },
     [uid]

@@ -154,7 +154,8 @@ export default function MessagesPage() {
     (item: MessageRow) => {
       const cfg = NOTIF_ROWS.find((c) => c.id === item.id);
       if (cfg) {
-        // ALAG PAGE (Tiki jaisa): Comments / Likes / Followers. Page khulte hi count 0.
+        // ALAG PAGE (Tiki jaisa): Comments / Likes / Followers. Click karte hi count 0.
+        markTypeRead(cfg.notifType).catch(() => {});
         router.push({ pathname: '/activity', params: { type: cfg.notifType } } as any);
         return;
       }
@@ -165,7 +166,7 @@ export default function MessagesPage() {
       }
       router.push(item.route as any);
     },
-    [router, openNotifType]
+    [router, openNotifType, markTypeRead]
   );
 
   // ---- popup ke andar ke actions ----

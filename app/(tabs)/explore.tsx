@@ -55,6 +55,7 @@ import {
   getDoc,
   runTransaction,
 } from '@react-native-firebase/firestore';
+import { callApi } from '../../utils/api'; // Accounts search server se
 import UserTick, { isFaceVerified } from '../../components/UserTick';
 import { cleanTag, formatCount } from '../../services/hashtags/hashtagService';
 import Image from '../../components/FastImage'; // disk+memory cache: avatars/thumbnails turant, flicker nahi
@@ -647,6 +648,15 @@ const withTimeout = <T,>(p: Promise<T>, ms = 7000): Promise<T | null> =>
 const searchAccounts = async (term: string, raw = '') => {
   if (!term) return [];
   lastSearchErr = '';
+  // PEHLE SERVER SE (tez + bharosemand). Server na mile tabhi phone se seedha Firestore.
+  try {
+    const r: any = await callApi('/search/users', { q: raw || term });
+    if (r && Array.isArray(r.users)) {
+      return r.users.map((u: any) => ({ ...u, level: levelCache.get(u.id) ?? u.level ?? 1 }));
+    }
+  } catch (e: any) {
+    __DEV__ && console.log('SERVER SEARCH FAIL -> phone search', e?.message);
+  }
   const cap = term.charAt(0).toUpperCase() + term.slice(1);
 
   // FIX: "ags" likhne par "ags_aman_bhai" nahi aata tha - "ags" se shuru hone wale bahut users the

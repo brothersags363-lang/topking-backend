@@ -91,9 +91,9 @@ icon: require("./gifts/trophy.webp"),
 {
 id:"dpmagic",
 name:"DP Magic",
-price:999,
+price:15000,
 duration:11000,
-icon: require("./gifts/superstar.webp"),
+icon: require("./gifts/dpmagic.webp"),
 },
 
 ];

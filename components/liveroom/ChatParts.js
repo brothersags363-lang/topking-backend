@@ -37,7 +37,7 @@ export const chatKeyExtractor = (item, index) => item.id || String(index);
 // SPEED FIX (chat lag): typed text ab is chhote component ke andar rehta hai.
 // Pehle `chatMessage` poori LiveRoom screen ka state tha, isliye har akshar
 // likhne par 6000 line ki screen dobara render hoti thi -> keyboard lagta tha.
-export const ChatTextInput = memo(({ onSend, locked = false, onFocus, onBlur }) => {
+export const ChatTextInput = memo(({ onSend, locked = false, onFocus, onBlur, inputRef }) => {
   const [text, setText] = useState('');
   const textRef = useRef('');
 
@@ -58,6 +58,7 @@ export const ChatTextInput = memo(({ onSend, locked = false, onFocus, onBlur }) 
   return (
     <>
       <TextInput
+        ref={inputRef}
         style={[styles.inputStyle, locked && { opacity: 0.6 }]}
         placeholder={locked ? "🔒 Chat locked by host" : "Chat"}
         placeholderTextColor="rgba(255,255,255,0.85)"

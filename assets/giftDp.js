@@ -68,7 +68,7 @@ function start(){if(t0===null){aim();post('start');requestAnimationFrame(frame)}
 var started=false;
 function ready(img){if(started)return;started=true;build(img);makeDots();start()}
 function load(cors){var im=new Image();if(cors)im.crossOrigin='anonymous';im.onload=function(){ready(im)};im.onerror=function(){cors?load(false):ready(null)};im.src=DP}
-if(DP){load(true);setTimeout(function(){ready(null)},1500)}else ready(null);
+if(DP){load(true);setTimeout(function(){ready(null)},DP.indexOf("data:")===0?1500:3500)}else ready(null);
 
 function frame(now){
  if(t0===null)t0=now;var t=(now-t0)/1000;
