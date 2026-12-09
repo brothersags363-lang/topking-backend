@@ -628,27 +628,37 @@ const ensureVideoCache = (): Promise<void> => {
 
 // SPEED FIX: net slow ho to Firestore getDocs kabhi-kabhi bahut der latakta tha -> search "leta hi rehta".
 // Ab har query max 7 sec, phir jo mila wahi dikha do (spinner hamesha band hoga).
+// aakhri search me kya galat hua (sab query fail -> "No accounts" ki jagah asli wajah dikhe)
+let lastSearchErr = '';
 const withTimeout = <T,>(p: Promise<T>, ms = 7000): Promise<T | null> =>
   new Promise((resolve) => {
-    const t = setTimeout(() => resolve(null), ms);
+    const t = setTimeout(() => { lastSearchErr = lastSearchErr || 'timeout (slow internet)'; resolve(null); }, ms);
     p.then(
       (v) => { clearTimeout(t); resolve(v); },
-      () => { clearTimeout(t); resolve(null); }
+      (e: any) => {
+        clearTimeout(t);
+        lastSearchErr = String(e?.code || e?.message || 'error');
+        __DEV__ && console.log('SEARCH QUERY ERROR', e?.code, e?.message);
+        resolve(null);
+      }
     );
   });
 
 const searchAccounts = async (term: string, raw = '') => {
   if (!term) return [];
+  lastSearchErr = '';
   const cap = term.charAt(0).toUpperCase() + term.slice(1);
 
-  const mk = (field: string, value: string) =>
+  // FIX: "ags" likhne par "ags_aman_bhai" nahi aata tha - "ags" se shuru hone wale bahut users the
+  // (ags.xxx, ags1.. alphabet me "_" se pehle aate hain) aur sirf 15 aate the. Username ke liye 30.
+  const mk = (field: string, value: string, n = /username/i.test(field) ? 30 : 12) =>
     withTimeout(
       getDocs(
         query(
           collection(db, 'users'),
           where(field, '>=', value),
           where(field, '<=', value + '\uf8ff'),
-          limit(15)
+          limit(n)
         )
       )
     );
@@ -656,7 +666,7 @@ const searchAccounts = async (term: string, raw = '') => {
   const jobs: Promise<any>[] = [mk('username', term), mk('name', term), mk('name', cap)];
   // NAAM / USERNAME kaise bhi likho: chhote akshar wala naam (nameLower), har shabd bada
   // ("rohit patel" -> "Rohit Patel"), aur space ki jagah _ / bina space ("rohit patel" -> rohit_patel)
-  jobs.push(mk('nameLower', term), mk('usernameLower', term));
+  jobs.push(mk('nameLower', term), mk('usernameLower', term, 15));
   const words = term.replace(/\s+/g, ' ').trim();
   if (words.includes(' ')) {
     const title = words.split(' ').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
@@ -675,6 +685,10 @@ const searchAccounts = async (term: string, raw = '') => {
   const r = raw.trim().replace(/^[@#]+/, '');
   if (r && r !== term && r !== cap) jobs.push(mk('username', r), mk('name', r));
   const snaps = await Promise.all(jobs);
+  // sab query fail hui (ek ka bhi jawab nahi) -> asli wajah upar bhejo
+  if (snaps.every((x: any) => !x) && lastSearchErr) {
+    throw Object.assign(new Error(lastSearchErr), { searchFailed: true });
+  }
 
   const map = new Map<string, any>();
   snaps.forEach((snap: any) => {
@@ -686,7 +700,7 @@ const searchAccounts = async (term: string, raw = '') => {
   // SPEED: level ka wallet read yahan nahi (pehle 20 wallets ka wait hota tha).
   // Cache me ho to turant, warna baad me fillLevels() bharta hai.
   const users = Array.from(map.values())
-    .slice(0, 20)
+    .slice(0, 60)
     .map((u) => ({ ...u, level: levelCache.get(u.id) ?? u.level ?? 1 }));
 
   // exact / starts-with username pehle
@@ -707,7 +721,8 @@ const searchAccounts = async (term: string, raw = '') => {
 
 // Results dikhne ke BAAD level (SVIP badge) peeche se aata hai
 const fillLevels = async (users: any[]) => {
-  const need = users.filter((u) => !levelCache.has(u.id));
+  // BUDGET: sirf upar ke 20 ka level (baaki ke wallet reads bekaar)
+  const need = users.slice(0, 20).filter((u) => !levelCache.has(u.id));
   if (!need.length) return null;
   await Promise.all(
     need.map(async (u) => {
@@ -1333,6 +1348,7 @@ export default function ExplorePage() {
   const searchResults = useMemo(() => rawSearchResults.filter((u: any) => !blockedIds.has(u.id)), [rawSearchResults, blockedIds]);
   const videoResults = useMemo(() => rawVideoResults.filter((v: any) => !blockedIds.has(v.userId)), [rawVideoResults, blockedIds]);
   const [loading, setLoading] = useState(false);
+  const [searchErr, setSearchErr] = useState(''); // search fail hua to wajah (No accounts ki jagah)
   const [activeTab, setActiveTab] = useState<'accounts' | 'videos'>('accounts');
 
   // cache se start => screen khulte hi data dikhta hai (blank/spinner nahi)
@@ -1549,9 +1565,14 @@ export default function ExplorePage() {
     try {
       users = await searchAccounts(term, text);
       if (reqId !== searchReqId.current) return; // purana result ignore
+      setSearchErr('');
       setSearchResults(users);
-    } catch (error) {
+    } catch (error: any) {
       __DEV__ && console.log('Search Error:', error);
+      if (reqId === searchReqId.current) {
+        setSearchResults([]);
+        setSearchErr(String(error?.message || 'error'));
+      }
     } finally {
       if (reqId === searchReqId.current) setLoading(false);
     }
@@ -1915,7 +1936,11 @@ export default function ExplorePage() {
                   windowSize={7}
                   removeClippedSubviews={false}
                   ListEmptyComponent={
-                    !loading ? <Text style={styles.emptyText}>No accounts found</Text> : null
+                    !loading ? (
+                      <Text style={styles.emptyText}>
+                        {searchErr ? `Search failed (${searchErr}). Check internet and try again.` : 'No accounts found'}
+                      </Text>
+                    ) : null
                   }
                 />
               </View>
