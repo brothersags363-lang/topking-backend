@@ -19,18 +19,23 @@
 // POST /tp/join     { roomId }            -> table par baitho (max 3)
 // POST /tp/leave    { roomId }            -> uthho (khel ke beech = pack)
 // POST /tp/start    { roomId }            -> boot 50 sabse, patte baanto (2-3 players)
-// POST /tp/action   { roomId, action }    -> see | blind | chaal | pack | show
+// POST /tp/action   { roomId, action }    -> see | blind | chaal | raise | pack | show | sideshow
+//   ASLI NIYAM: blind = stake, chaal (patte dekh liye) = 2x stake, raise = stake double karke chalo,
+//   show = sirf 2 bache hon, side show = 3 bache hon + dono ne patte dekhe hon (pichle player se).
 // POST /tp/tick     { roomId }            -> time khatam ho gaya to us player ko pack
 // POST /tp/my-cards { roomId }            -> sirf mere patte
 // =====================================================
 const crypto = require("crypto");
 
 const BOOT = 50;              // har round ki entry
-const STAKE = 50;             // blind / chaal
+const STAKE = 50;             // shuru ka blind daav (stake)
+const MAX_STAKE = 400;        // blind daav isse upar nahi (chaal = 2x = 800 tak)
 const MAX_PLAYERS = 3;
 const DAILY_CHIPS = 1000;     // roz kam se kam itne
 const TURN_MS = 25 * 1000;    // har chaal ke liye 25 sec
-const POT_LIMIT = 1500;       // pot itna ho jaye to sabke patte khulenge (auto show)
+const AUTO_START_MS = 5000;   // 3 log baithte hi 5 sec me khel apne aap shuru
+const NEXT_ROUND_MS = 8000;   // round khatam -> 3 log baithe hon to 8 sec me agla round
+const POT_LIMIT = 5000;       // pot itna ho jaye to sabke patte khulenge (auto show)
 const COMMISSION_PCT = 7;     // jeetne par pot ka 7% chips katenge (150 -> 10 kata -> 140 mile)
 const commissionOf = (pot) => Math.floor((Number(pot) || 0) * COMMISSION_PCT / 100);
 const IST_MS = 330 * 60 * 1000;
@@ -135,6 +140,8 @@ module.exports = function teenPatti({ app, db, admin, verifyUser, generalLimiter
       reveal: alive.length > 1 ? reveal : {},
       log: alive.length > 1 ? `${w.name} wins ${amount} chips (${best.sc.name})` : `${w.name} wins ${amount} chips`,
       reason: reason || "",
+      // 3 log baithe hain -> agla round 8 sec me apne aap
+      autoStartAt: (g.players || []).length >= MAX_PLAYERS ? Date.now() + NEXT_ROUND_MS : 0,
     };
   }
 
@@ -188,10 +195,13 @@ module.exports = function teenPatti({ app, db, admin, verifyUser, generalLimiter
         if ((g.players || []).length >= MAX_PLAYERS) throw bad(400, "Table is full (3 players)");
         if (chipsOf(cs) < BOOT) throw bad(400, `You need at least ${BOOT} chips. Free chips refill tomorrow.`);
         const players = [...(g.players || []), { uid, name: prof.name, img: prof.img, packed: false, seen: false, bet: 0 }];
+        const full = players.length >= MAX_PLAYERS;
         tx.set(gameRef(roomId), {
           ...g, roomId, players,
           status: g.status === "done" ? "done" : "waiting",
-          log: `${prof.name} joined the table`,
+          // 3 log poore -> 5 sec me apne aap shuru (koi bhi phone /tp/start bulata hai)
+          autoStartAt: full ? Date.now() + AUTO_START_MS : 0,
+          log: full ? `Table full! Game starts in ${AUTO_START_MS / 1000} sec` : `${prof.name} joined the table`,
           updatedAt: FV.serverTimestamp(),
         });
       });
@@ -224,7 +234,7 @@ module.exports = function teenPatti({ app, db, admin, verifyUser, generalLimiter
             const wc = await tx.get(chipsRef(alive[0].uid));
             chipsMap[alive[0].uid] = chipsOf(wc);
             const fin = finishWrites(tx, g2, hands, chipsMap, "left");
-            tx.set(gameRef(roomId), { ...g2, ...fin, players: ps.filter((p) => p.uid !== uid), updatedAt: FV.serverTimestamp() });
+            tx.set(gameRef(roomId), { ...g2, ...fin, autoStartAt: 0, players: ps.filter((p) => p.uid !== uid), updatedAt: FV.serverTimestamp() });
           } else {
             const turn = g.turn === uid ? nextTurn(g2, uid) : g.turn;
             tx.set(gameRef(roomId), {
@@ -236,6 +246,7 @@ module.exports = function teenPatti({ app, db, admin, verifyUser, generalLimiter
         }
         tx.set(gameRef(roomId), {
           ...g, players: g.players.filter((p) => p.uid !== uid),
+          autoStartAt: 0, // 3 se kam -> auto start ruk gaya
           log: `${meP.name} left the table`, updatedAt: FV.serverTimestamp(),
         });
       });
@@ -285,6 +296,7 @@ module.exports = function teenPatti({ app, db, admin, verifyUser, generalLimiter
           winner: null,
           reveal: {},
           commissionPct: COMMISSION_PCT,
+          autoStartAt: 0,
           log: `Boot ${BOOT} each. Pot ${BOOT * players.length}`,
           updatedAt: FV.serverTimestamp(),
         });
@@ -336,25 +348,63 @@ module.exports = function teenPatti({ app, db, admin, verifyUser, generalLimiter
         if (action === "pack") {
           meP.packed = true;
           g2.log = `${meP.name} packed`;
-        } else if (action === "blind" || action === "chaal") {
+        } else if (action === "blind" || action === "chaal" || action === "raise") {
           if (action === "blind" && meP.seen) throw bad(400, "You have seen your cards. Use Chaal.");
-          if (chipsMap[uid] < STAKE) throw bad(400, "Not enough chips. Pack or Show.");
-          chipsMap[uid] -= STAKE;
+          if (action === "chaal" && !meP.seen) throw bad(400, "See your cards first, or play Blind.");
+          let stake = Number(g2.stake || STAKE);
+          if (action === "raise") {
+            if (stake >= MAX_STAKE) throw bad(400, "Maximum bet reached. Use " + (meP.seen ? "Chaal" : "Blind") + ".");
+            stake = Math.min(MAX_STAKE, stake * 2);
+          }
+          const amt = meP.seen ? stake * 2 : stake; // dekhne wala double deta hai (asli Teen Patti)
+          if (chipsMap[uid] < amt) throw bad(400, `You need ${amt} chips. Pack or Show.`);
+          chipsMap[uid] -= amt;
           tx.set(chipsRef(uid), { chips: chipsMap[uid], day: istDay() }, { merge: true });
-          meP.bet = (meP.bet || 0) + STAKE;
-          g2.pot = (g2.pot || 0) + STAKE;
-          g2.log = `${meP.name} ${action === "blind" ? "played blind" : "chaal"} ${STAKE}`;
+          meP.bet = (meP.bet || 0) + amt;
+          g2.pot = (g2.pot || 0) + amt;
+          g2.stake = stake;
+          g2.log = action === "raise"
+            ? `${meP.name} raised to ${amt}`
+            : `${meP.name} ${meP.seen ? "chaal" : "blind"} ${amt}`;
         } else if (action === "show") {
           if (active(g2).length !== 2) throw bad(400, "Show is allowed when only 2 players are left");
-          if (chipsMap[uid] >= STAKE) {
-            chipsMap[uid] -= STAKE;
+          const stake = Number(g2.stake || STAKE);
+          const amt = meP.seen ? stake * 2 : stake;
+          if (chipsMap[uid] >= amt) {
+            chipsMap[uid] -= amt;
             tx.set(chipsRef(uid), { chips: chipsMap[uid], day: istDay() }, { merge: true });
-            meP.bet = (meP.bet || 0) + STAKE;
-            g2.pot = (g2.pot || 0) + STAKE;
+            meP.bet = (meP.bet || 0) + amt;
+            g2.pot = (g2.pot || 0) + amt;
           }
           const fin = finishWrites(tx, g2, hands, chipsMap, "show");
           tx.set(gameRef(roomId), { ...g2, ...fin, updatedAt: FV.serverTimestamp() });
           return;
+        } else if (action === "sideshow") {
+          // 3 bache hon, maine patte dekhe hon, aur mujhse pehle wale ne bhi -> dono ke patte milao,
+          // haarne wala pack (barabar ho to maangne wala haarta hai - asli niyam)
+          if (active(g2).length < 3) throw bad(400, "Side show is for 3 players. Use Show.");
+          if (!meP.seen) throw bad(400, "See your cards first");
+          const ps2 = g2.players;
+          const i = ps2.findIndex((p) => p.uid === uid);
+          let prev = null;
+          for (let k = 1; k < ps2.length; k++) {
+            const p = ps2[(i - k + ps2.length) % ps2.length];
+            if (!p.packed) { prev = p; break; }
+          }
+          if (!prev || !prev.seen) throw bad(400, "Side show needs the previous player to have seen cards");
+          const stake = Number(g2.stake || STAKE);
+          const amt = stake * 2;
+          if (chipsMap[uid] < amt) throw bad(400, `You need ${amt} chips`);
+          chipsMap[uid] -= amt;
+          tx.set(chipsRef(uid), { chips: chipsMap[uid], day: istDay() }, { merge: true });
+          meP.bet = (meP.bet || 0) + amt;
+          g2.pot = (g2.pot || 0) + amt;
+          const mine = hands[uid] ? scoreHand(hands[uid]).s : 0;
+          const theirs = hands[prev.uid] ? scoreHand(hands[prev.uid]).s : 0;
+          const loser = mine > theirs ? prev : meP;
+          loser.packed = true;
+          g2.lastSideShow = { a: uid, b: prev.uid, loser: loser.uid, at: Date.now() };
+          g2.log = `Side show: ${loser.uid === uid ? meP.name : prev.name} lost to ${loser.uid === uid ? prev.name : meP.name}`;
         } else {
           throw bad(400, "Unknown action");
         }
@@ -372,7 +422,7 @@ module.exports = function teenPatti({ app, db, admin, verifyUser, generalLimiter
     });
   }
 
-  const ACTIONS = new Set(["see", "blind", "chaal", "pack", "show"]);
+  const ACTIONS = new Set(["see", "blind", "chaal", "raise", "pack", "show", "sideshow"]);
   app.post("/tp/action", generalLimiter, verifyUser, async (req, res) => {
     try {
       const roomId = String((req.body && req.body.roomId) || "");

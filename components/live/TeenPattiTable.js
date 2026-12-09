@@ -7,13 +7,14 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Animated, Dimensions, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { doc, getFirestore, onSnapshot } from '@react-native-firebase/firestore';
 import Image from '../FastImage';
 import { callApi } from '../../utils/api';
 
 const { width: W, height: H } = Dimensions.get('window');
-const PANEL_H = Math.round(Math.min(H * 0.58, 560));
+const PANEL_H = Math.round(Math.min(H * 0.6, 580));
 const DEFAULT_DP = 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png';
 const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
 const GOLD = '#F7C948';
@@ -50,7 +51,7 @@ const Card = memo(function Card({ card, size = 'md', tilt = 0, faceDown }) {
 });
 
 // ---------- seat ----------
-const Seat = memo(function Seat({ p, idx, isTurn, revealCards, isMe, style, winner }) {
+const Seat = memo(function Seat({ p, idx, isTurn, revealCards, isMe, style, winner, onSit }) {
   const pulse = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     if (!isTurn) { pulse.setValue(1); return undefined; }
@@ -64,12 +65,16 @@ const Seat = memo(function Seat({ p, idx, isTurn, revealCards, isMe, style, winn
 
   if (!p) {
     return (
-      <View style={[s.seat, style]}>
-        <View style={[s.avatarRing, { borderColor: 'rgba(255,255,255,0.25)' }]}>
-          <Ionicons name="person-add" size={22} color="rgba(255,255,255,0.5)" />
+      <TouchableOpacity style={[s.seat, style]} activeOpacity={0.8} onPress={onSit} disabled={!onSit}>
+        <View style={s.letter}><Text style={s.letterTxt}>{SEAT_LETTER[idx]}</Text></View>
+        <View style={s.emptyRing}>
+          <Ionicons name="add" size={26} color={GOLD} />
         </View>
-        <Text style={s.emptySeat}>Empty</Text>
-      </View>
+        <View style={s.namePlate}>
+          <Text style={s.seatName}>Seat {SEAT_LETTER[idx]}</Text>
+          <Text style={s.emptySeat}>{onSit ? 'Tap to sit' : 'Empty'}</Text>
+        </View>
+      </TouchableOpacity>
     );
   }
   return (
@@ -101,6 +106,9 @@ const Seat = memo(function Seat({ p, idx, isTurn, revealCards, isMe, style, winn
 
 // =====================================================
 export default memo(function TeenPattiTable({ visible, roomId, uid, onClose, bottom = 0 }) {
+  // phone ke neeche wale navigation bar (back / home) ke UPAR rahe
+  const insets = useSafeAreaInsets();
+  const navPad = Math.max(insets.bottom, 12);
   const [g, setG] = useState(null);
   const [chips, setChips] = useState(null);
   const [myCards, setMyCards] = useState(null);
@@ -108,10 +116,10 @@ export default memo(function TeenPattiTable({ visible, roomId, uid, onClose, bot
   const [busy, setBusy] = useState('');
   const [now, setNow] = useState(Date.now());
   const tickSentRef = useRef('');
-  const slide = useRef(new Animated.Value(PANEL_H)).current;
+  const slide = useRef(new Animated.Value(PANEL_H + 80)).current;
 
   useEffect(() => {
-    Animated.timing(slide, { toValue: visible ? 0 : PANEL_H, duration: 220, useNativeDriver: true }).start();
+    Animated.timing(slide, { toValue: visible ? 0 : PANEL_H + 80, duration: 220, useNativeDriver: true }).start();
   }, [visible, slide]);
 
   // table ka live haal (sirf jab khula ho -> reads bachao)
@@ -134,6 +142,22 @@ export default memo(function TeenPattiTable({ visible, roomId, uid, onClose, bot
   const me = meIdx >= 0 ? players[meIdx] : null;
   const myTurn = status === 'playing' && g?.turn === uid && me && !me.packed;
   const activeCount = players.filter((p) => !p.packed).length;
+  // ASLI NIYAM: blind = stake, patte dekh liye to chaal = 2x stake; raise = stake double
+  const MAX_STAKE = 400;
+  const stake = Number(g?.stake || 50);
+  const myAmt = me?.seen ? stake * 2 : stake;
+  const canRaise = stake < MAX_STAKE;
+  const raiseAmt = (me?.seen ? 2 : 1) * Math.min(MAX_STAKE, stake * 2);
+  // side show: 3 bache, maine dekha, mujhse pehle wale ne bhi dekha
+  const prevActive = useMemo(() => {
+    if (meIdx < 0) return null;
+    for (let k = 1; k < players.length; k++) {
+      const p = players[(meIdx - k + players.length) % players.length];
+      if (p && !p.packed) return p;
+    }
+    return null;
+  }, [players, meIdx]);
+  const canSideShow = activeCount >= 3 && !!me?.seen && !!prevActive?.seen;
 
   // round badla -> purane patte hatao; round khatam -> chips taaza
   const roundRef = useRef(0);
@@ -153,12 +177,27 @@ export default memo(function TeenPattiTable({ visible, roomId, uid, onClose, bot
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, me?.seen, g?.round, status]);
 
-  // timer
+  // timer (baari ka + auto start ka)
+  const autoAt = status !== 'playing' ? Number(g?.autoStartAt || 0) : 0;
   useEffect(() => {
-    if (!visible || status !== 'playing') return undefined;
+    if (!visible || (status !== 'playing' && !autoAt)) return undefined;
+    setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
-  }, [visible, status]);
+  }, [visible, status, autoAt]);
+  const startIn = autoAt ? Math.max(0, Math.ceil((autoAt - now) / 1000)) : 0;
+
+  // 3 log baith gaye -> 5 sec baad apne aap shuru (baithe hue phone se ek baar; server double start rokta hai)
+  const autoSentRef = useRef(0);
+  useEffect(() => {
+    if (!autoAt || !me || status === 'playing') return;
+    if (now < autoAt) return;
+    if (autoSentRef.current === autoAt) return;
+    autoSentRef.current = autoAt;
+    const jitter = Math.max(0, meIdx) * 400; // teeno ek saath na bulaayen
+    setTimeout(() => { callApi('/tp/start', { roomId }).catch(() => {}); }, jitter);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now, autoAt, status]);
   const left = status === 'playing' && g?.turnEndsAt ? Math.max(0, Math.ceil((g.turnEndsAt - now) / 1000)) : 0;
 
   // time khatam -> server ko batao (ek baar per baari)
@@ -217,7 +256,7 @@ export default memo(function TeenPattiTable({ visible, roomId, uid, onClose, bot
   if (!visible && !g) return null;
 
   return (
-    <Animated.View pointerEvents={visible ? 'auto' : 'none'} style={[s.panel, { bottom, transform: [{ translateY: slide }] }]}>
+    <Animated.View pointerEvents={visible ? 'auto' : 'none'} style={[s.panel, { bottom, height: PANEL_H + navPad, paddingBottom: navPad, transform: [{ translateY: slide }] }]}>
       <LinearGradient colors={['#2A0F57', '#160634']} style={StyleSheet.absoluteFill} />
 
       {/* header */}
@@ -232,6 +271,22 @@ export default memo(function TeenPattiTable({ visible, roomId, uid, onClose, bot
           <Text style={s.chipsTxt}>{chips == null ? '…' : fmt(chips)}</Text>
           <Text style={s.freeTag}>FREE</Text>
         </View>
+        <TouchableOpacity
+          style={s.closeBtn}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          onPress={() => Alert.alert('How to play', [
+            'Free game chips only (1000 free every day). No stars or money.',
+            'Boot 50 each. Blind = current bet. After See, Chaal = 2x bet.',
+            'Raise doubles the bet (max blind 400).',
+            'Show: only when 2 players are left.',
+            'Side Show: 3 players left, you and the previous player both have seen cards. Loser packs (tie: you lose).',
+            'Hands: Trail > Pure Sequence > Sequence > Color > Pair > High Card.',
+            'Winner gets the pot minus 7% chips commission (150 -> 140).',
+            '25 seconds per turn, then auto pack.',
+          ].join('\n\n'))}
+        >
+          <Ionicons name="help" size={18} color="#fff" />
+        </TouchableOpacity>
         <TouchableOpacity onPress={onClose} style={s.closeBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
           <Ionicons name="close" size={20} color="#fff" />
         </TouchableOpacity>
@@ -256,15 +311,18 @@ export default memo(function TeenPattiTable({ visible, roomId, uid, onClose, bot
                 <Text style={s.winTxt} numberOfLines={1}>🏆 {g.winner.uid === uid ? 'You' : g.winner.name} won {fmt(g.winner.amount)}</Text>
                 {!!g.winner.hand && <Text style={s.winSub}>{g.winner.hand}</Text>}
               </LinearGradient>
-            ) : (
+            ) : null}
+            {autoAt ? (
+              <Text style={s.startIn}>Game starts in {startIn}s</Text>
+            ) : status !== 'done' ? (
               <Text style={s.logTxt} numberOfLines={1}>{g?.log || 'Sit at the table to play'}</Text>
-            )}
+            ) : null}
           </LinearGradient>
         </LinearGradient>
 
-        <Seat p={seatAt(0)} idx={0} style={s.seatA} isMe={seatAt(0)?.uid === uid} isTurn={status === 'playing' && g?.turn === seatAt(0)?.uid} revealCards={reveal[seatAt(0)?.uid]} winner={winUid && winUid === seatAt(0)?.uid} />
-        <Seat p={seatAt(1)} idx={1} style={s.seatB} isMe={seatAt(1)?.uid === uid} isTurn={status === 'playing' && g?.turn === seatAt(1)?.uid} revealCards={reveal[seatAt(1)?.uid]} winner={winUid && winUid === seatAt(1)?.uid} />
-        <Seat p={seatAt(2)} idx={2} style={s.seatC} isMe={seatAt(2)?.uid === uid} isTurn={status === 'playing' && g?.turn === seatAt(2)?.uid} revealCards={reveal[seatAt(2)?.uid]} winner={winUid && winUid === seatAt(2)?.uid} />
+        <Seat p={seatAt(0)} idx={0} style={s.seatA} isMe={seatAt(0)?.uid === uid} isTurn={status === 'playing' && g?.turn === seatAt(0)?.uid} revealCards={reveal[seatAt(0)?.uid]} winner={winUid && winUid === seatAt(0)?.uid} onSit={!me && status !== 'playing' ? () => run('/tp/join', {}, 'join') : null} />
+        <Seat p={seatAt(1)} idx={1} style={s.seatB} isMe={seatAt(1)?.uid === uid} isTurn={status === 'playing' && g?.turn === seatAt(1)?.uid} revealCards={reveal[seatAt(1)?.uid]} winner={winUid && winUid === seatAt(1)?.uid} onSit={!me && status !== 'playing' ? () => run('/tp/join', {}, 'join') : null} />
+        <Seat p={seatAt(2)} idx={2} style={s.seatC} isMe={seatAt(2)?.uid === uid} isTurn={status === 'playing' && g?.turn === seatAt(2)?.uid} revealCards={reveal[seatAt(2)?.uid]} winner={winUid && winUid === seatAt(2)?.uid} onSit={!me && status !== 'playing' ? () => run('/tp/join', {}, 'join') : null} />
       </View>
 
       {/* bottom: mere patte + buttons */}
@@ -283,18 +341,39 @@ export default memo(function TeenPattiTable({ visible, roomId, uid, onClose, bot
               )}
             </View>
             <View style={{ alignItems: 'center' }}>
-              <View style={{ flexDirection: 'row' }}>
+              <TouchableOpacity
+                activeOpacity={0.9}
+                disabled={!!myRevealed || status !== 'playing' || !!me.packed || !!busy}
+                onPress={see}
+                style={{ flexDirection: 'row' }}
+              >
                 {[0, 1, 2].map((i) => (
                   <Card key={i} size="lg" card={myRevealed ? myRevealed[i] : null} faceDown={!myRevealed} tilt={(i - 1) * 6} />
                 ))}
-              </View>
+                {!myRevealed && status === 'playing' && !me.packed && (
+                  <View style={s.seePill}>
+                    {busy === 'see' ? <ActivityIndicator color="#000" size="small" /> : (
+                      <><Ionicons name="eye" size={14} color="#000" /><Text style={s.seeTxt}>See cards</Text></>
+                    )}
+                  </View>
+                )}
+              </TouchableOpacity>
               {!!myHand && <Text style={s.handName}>{myHand}</Text>}
             </View>
           </>
         ) : (
-          <Text style={s.hint}>
-            {me ? `Players ${players.length}/3 · Start when 2 or 3 are seated` : `Free chips only · Boot 50 · No stars used`}
-          </Text>
+          <View style={{ flex: 1, alignItems: 'center' }}>
+            <Text style={s.hintBig}>
+              {me
+                ? autoAt ? `Starting in ${startIn}s…` : players.length < 2 ? 'Waiting for players…' : players.length < 3 ? 'Waiting for 1 more…' : 'Ready!'
+                : status === 'playing' ? 'A round is going on' : 'Tap Sit & Play to join'}
+            </Text>
+            <Text style={s.hint}>
+              {me
+                ? `Players ${players.length}/3 · Game starts by itself when 3 sit · Or tap Start with 2`
+                : status === 'playing' ? 'You can join after this round' : 'Free chips only · Boot 50 · Starts when 3 sit'}
+            </Text>
+          </View>
         )}
       </View>
 
@@ -305,11 +384,13 @@ export default memo(function TeenPattiTable({ visible, roomId, uid, onClose, bot
         {me && status === 'playing' && !me.packed && (
           <>
             {!me.seen
-              ? actionBtn('Blind', '50', ['#2F6BFF', '#1A3FC2'], () => run('/tp/action', { action: 'blind' }, 'blind'), myTurn, 'blind')
-              : actionBtn('Chaal', '50', ['#20C060', '#0E8A3E'], () => run('/tp/action', { action: 'chaal' }, 'chaal'), myTurn, 'chaal')}
-            {!me.seen && actionBtn('See', 'cards', ['#20C060', '#0E8A3E'], see, true, 'see')}
+              ? actionBtn('Blind', fmt(myAmt), ['#2F6BFF', '#1A3FC2'], () => run('/tp/action', { action: 'blind' }, 'blind'), myTurn, 'blind')
+              : actionBtn('Chaal', fmt(myAmt), ['#20C060', '#0E8A3E'], () => run('/tp/action', { action: 'chaal' }, 'chaal'), myTurn, 'chaal')}
+            {actionBtn('Raise', canRaise ? fmt(raiseAmt) : 'max', ['#F2A100', '#B86E00'], () => run('/tp/action', { action: 'raise' }, 'raise'), myTurn && canRaise, 'raise')}
             {actionBtn('Pack', '', ['#7A3CFF', '#4A1BB8'], () => run('/tp/action', { action: 'pack' }, 'pack'), myTurn, 'pack')}
-            {actionBtn('Show', activeCount === 2 ? '50' : '2 left', ['#FF3B3B', '#B31212'], () => run('/tp/action', { action: 'show' }, 'show'), myTurn && activeCount === 2, 'show')}
+            {activeCount >= 3
+              ? actionBtn('Side Show', canSideShow ? fmt(stake * 2) : 'both seen', ['#FF3B3B', '#B31212'], () => run('/tp/action', { action: 'sideshow' }, 'sideshow'), myTurn && canSideShow, 'sideshow')
+              : actionBtn('Show', fmt(myAmt), ['#FF3B3B', '#B31212'], () => run('/tp/action', { action: 'show' }, 'show'), myTurn && activeCount === 2, 'show')}
           </>
         )}
         {me && status === 'playing' && me.packed && <Text style={s.hint}>You packed. Wait for the next round.</Text>}
@@ -319,7 +400,7 @@ export default memo(function TeenPattiTable({ visible, roomId, uid, onClose, bot
 });
 
 const s = StyleSheet.create({
-  panel: { position: 'absolute', left: 0, right: 0, height: PANEL_H, borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: 'hidden', zIndex: 50, elevation: 20 },
+  panel: { position: 'absolute', left: 0, right: 0, height: PANEL_H, borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: 'hidden', zIndex: 999, elevation: 60 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingTop: 10, gap: 8 },
   titleBox: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.35)', borderWidth: 1, borderColor: 'rgba(247,201,72,0.6)', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
   title: { color: GOLD, fontSize: 18, fontWeight: '900', fontStyle: 'italic' },
@@ -328,25 +409,28 @@ const s = StyleSheet.create({
   freeTag: { color: '#7CF0A9', fontSize: 10, fontWeight: 'bold', borderWidth: 1, borderColor: '#7CF0A9', borderRadius: 6, paddingHorizontal: 4 },
   closeBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center' },
   tableWrap: { flex: 1, marginTop: 8, marginHorizontal: 10 },
-  rim: { position: 'absolute', left: W * 0.08, right: W * 0.08, top: '28%', bottom: '6%', borderRadius: 200, padding: 5 },
+  rim: { position: 'absolute', left: W * 0.1, right: W * 0.1, top: '40%', bottom: '4%', borderRadius: 200, padding: 5 },
   felt: { flex: 1, borderRadius: 200, alignItems: 'center', justifyContent: 'center' },
   potBox: { alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.45)', borderRadius: 16, borderWidth: 1, borderColor: 'rgba(247,201,72,0.7)', paddingHorizontal: 20, paddingVertical: 4 },
   potLbl: { color: GOLD, fontSize: 12, fontWeight: 'bold' },
   potTxt: { color: '#fff', fontSize: 24, fontWeight: '900', marginLeft: 4 },
   commTxt: { color: '#7CF0A9', fontSize: 10, fontWeight: 'bold', marginTop: 1 },
+  startIn: { color: '#FFE58A', fontSize: 15, fontWeight: '900', marginTop: 6 },
   logTxt: { color: 'rgba(255,255,255,0.85)', fontSize: 12, marginTop: 6, maxWidth: W * 0.6 },
   winBanner: { marginTop: 6, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 4, alignItems: 'center', borderWidth: 1, borderColor: GOLD },
   winTxt: { color: '#fff', fontWeight: 'bold', fontSize: 14, maxWidth: W * 0.6 },
   winSub: { color: '#FFE58A', fontSize: 11, fontWeight: 'bold' },
   seat: { position: 'absolute', alignItems: 'center', width: 110 },
-  seatA: { left: 0, top: '22%' },
+  seatA: { left: -4, top: '30%' },
   seatB: { alignSelf: 'center', left: (W - 20) / 2 - 55, top: -2 },
-  seatC: { right: 0, top: '22%' },
+  seatC: { right: -4, top: '30%' },
   letter: { position: 'absolute', top: -8, zIndex: 2, width: 22, height: 22, borderRadius: 11, backgroundColor: '#6A3DE8', borderWidth: 1.5, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   letterTxt: { color: '#fff', fontWeight: 'bold', fontSize: 11 },
   avatarRing: { width: 58, height: 58, borderRadius: 29, padding: 3, alignItems: 'center', justifyContent: 'center', borderWidth: 0 },
   avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#222' },
-  emptySeat: { color: 'rgba(255,255,255,0.5)', fontSize: 11, marginTop: 4 },
+  emptySeat: { color: '#9EC5FF', fontSize: 10, fontWeight: 'bold' },
+  emptyRing: { width: 54, height: 54, borderRadius: 27, borderWidth: 2, borderStyle: 'dashed', borderColor: GOLD, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
+  hintBig: { color: '#fff', fontSize: 16, fontWeight: 'bold', marginBottom: 2 },
   namePlate: { marginTop: -6, backgroundColor: 'rgba(0,0,0,0.75)', borderRadius: 10, borderWidth: 1, borderColor: 'rgba(247,201,72,0.6)', paddingHorizontal: 8, paddingVertical: 2, alignItems: 'center', maxWidth: 108 },
   seatName: { color: '#fff', fontSize: 12, fontWeight: 'bold', maxWidth: 96 },
   betRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
@@ -357,14 +441,16 @@ const s = StyleSheet.create({
   cardFace: { backgroundColor: '#fff', alignItems: 'flex-start', justifyContent: 'flex-start', paddingLeft: 4, paddingTop: 2, borderColor: '#ddd' },
   cardBackInner: { position: 'absolute', top: 3, left: 3, right: 3, bottom: 3, borderWidth: 1, borderColor: 'rgba(255,255,255,0.5)', alignItems: 'center', justifyContent: 'center' },
   cardRank: { fontWeight: '900' },
-  bottomRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, minHeight: 96, gap: 14 },
+  bottomRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, minHeight: 92, gap: 14 },
   turnBox: { alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.45)', borderWidth: 1, borderColor: 'rgba(247,201,72,0.7)', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6, minWidth: 82 },
   turnLbl: { color: GOLD, fontSize: 12, fontWeight: 'bold' },
   turnSec: { color: '#fff', fontSize: 22, fontWeight: '900' },
+  seePill: { position: 'absolute', alignSelf: 'center', left: '22%', top: '35%', flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#F7C948', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5 },
+  seeTxt: { color: '#000', fontWeight: 'bold', fontSize: 12 },
   handName: { color: '#FFE58A', fontSize: 12, fontWeight: 'bold', marginTop: 4 },
   hint: { color: 'rgba(255,255,255,0.8)', fontSize: 13, textAlign: 'center', flex: 1 },
-  btnRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 10, paddingBottom: 12, paddingTop: 4 },
+  btnRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 10, paddingBottom: 6, paddingTop: 4 },
   actBtn: { height: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
-  actTxt: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  actTxt: { color: '#fff', fontSize: 15, fontWeight: 'bold' },
   actSub: { color: 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: 'bold' },
 });
