@@ -706,15 +706,7 @@ function MultiGuestRoom() {
 
   // ---------- room ----------
   const [room, setRoom] = useState(null);
-  // FAMILY MULTI-GUEST: meri family (seat sirf isi family ke members ki)
-  const myFamilyIdRef = useRef('');
-  useEffect(() => {
-    const u = auth?.currentUser?.uid;
-    if (!db || !u) return;
-    getDoc(doc(db, 'users', u))
-      .then((sn) => { myFamilyIdRef.current = (sn.exists() && sn.data().familyId) || ''; })
-      .catch(() => {});
-  }, []);
+  // FAMILY MULTI-GUEST ab normal room jaisa (seat sabke liye) -> apni family padhne ka extra read hataya
   const roomRef = useRef(null);
   const [loading, setLoading] = useState(true);
   const leftRef = useRef(false);
@@ -1418,11 +1410,7 @@ function MultiGuestRoom() {
   const takeSeat = async (key, opts) => {
     if (ghostRef.current) { ghostNotice(); return; } // Hidden ID: ye kaam band
     if (!db || !myUid || busySeat) return;
-    // FAMILY ROOM: sab dekh sakte hain, seat sirf isi family ke members ki (host khud bula sakta hai)
-    if (!isHost && !(opts && opts.invited) && room?.roomType === 'family' && room?.familyId && myFamilyIdRef.current !== room.familyId) {
-      Alert.alert('Family Room', `Only ${room.familyName || "this family's"} members can take a seat. You can still watch and chat.`);
-      return;
-    }
+    // FAMILY ROOM: ab normal room jaisa - koi bhi seat le sakta hai (family logo + gift se family points)
     setBusySeat(true);
     try {
       await runTransaction(db, async (tx) => {

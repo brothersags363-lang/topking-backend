@@ -467,6 +467,7 @@ loadingRef.current = loading;
 const [showLoadBack, setShowLoadBack] = useState(false);
 // 6 sec tak naam load na ho to bhi room join hone do (fallback naam se) - warna loading par atak jata tha
 const [nameGateOpen, setNameGateOpen] = useState(false);
+const [loadErr, setLoadErr] = useState(''); // room kyun nahi khula (screen par dikhe -> wajah pakad sakein)
 useEffect(() => {
   if (!loading) { setShowLoadBack(false); return; }
   const t = setTimeout(() => setShowLoadBack(true), 8000);
@@ -514,14 +515,7 @@ const voiceDiagnosticRef = useRef({ agora: "Starting...", mic: false, remote: fa
 
 const currentUid = auth?.currentUser?.uid;
 const [sockViewers, setSockViewers] = useState(null); // server se online ginti (party room)
-// FAMILY ROOM: meri family (seat ke liye check). Hook UPAR (loading wale return se pehle) — warna crash
-const myFamilyIdRef = useRef("");
-useEffect(() => {
-  if (!db || !currentUid) return;
-  getDoc(doc(db, "users", currentUid))
-    .then((sn) => { myFamilyIdRef.current = (sn.exists() && sn.data().familyId) || ""; })
-    .catch(() => {});
-}, [currentUid]);
+// FAMILY ROOM ab normal room jaisa (seat sabke liye) -> apni family padhne ka extra read hataya
 
 // (yahan upar isliye: neeche ke useCallback deps me ye pehle use hote hain, baad me declare karne par undefined milta tha)
 const [currentName, setCurrentName] = useState(() => (_myLiveId && _myLiveId.username) || "User");
@@ -2473,10 +2467,25 @@ if (
     }, (e) => {
       log("Room listener error:", e);
       // listener fail (permission/net) -> loading par hamesha na atke, Back button turant dikhao
-      try { setShowLoadBack(true); } catch (_) {}
+      try { setShowLoadBack(true); setLoadErr(String(e?.code || e?.message || 'listener error')); } catch (_) {}
     });
 
-    return () => { unsubscribe(); if (joinRetryTimer) clearTimeout(joinRetryTimer); };
+    // BACKUP: listener ka pehla jawab 5 sec me na aaye (kamzor net / atka connection) to room
+    // seedha ek baar padh kar khol do -> "Entering Live Room..." + Back par atke nahi.
+    const loadFallback = setTimeout(() => {
+      if (!loadingRef.current || exitingRef.current) return;
+      getDoc(roomRef).then((sn) => {
+        if (!loadingRef.current || exitingRef.current) return;
+        if (sn.exists()) {
+          setRoomData(sn.data());
+          setLoading(false);
+        } else {
+          handleRoomEnded();
+        }
+      }).catch((e) => { try { setLoadErr(String(e?.code || e?.message || 'read error')); } catch (_) {} });
+    }, 5000);
+
+    return () => { unsubscribe(); clearTimeout(loadFallback); if (joinRetryTimer) clearTimeout(joinRetryTimer); };
 
   }, [
   roomId,
@@ -4548,6 +4557,13 @@ const requestsArray = useMemo(() => (
       ) : null}
       <Text style={{color:'#fff'}}>Entering Live Room...</Text>
       {showLoadBack && (
+        <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 10, textAlign: 'center', paddingHorizontal: 30 }}>
+          {loadErr
+            ? `Could not open this live (${loadErr}).`
+            : !currentUid ? 'Not logged in.' : !nameGateOpen && currentName === 'User' ? 'Loading your profile…' : 'Slow internet. Still trying…'}
+        </Text>
+      )}
+      {showLoadBack && (
         <TouchableOpacity
           onPress={navigateBack}
           activeOpacity={0.8}
@@ -4598,11 +4614,8 @@ const handleSeatPress = (key) => {
 
   if (!seat.userId && currentUserRole === "listener") {
     if (isAdmin) { adminTakeSeat(key); return; }   // admin = host jaisa: bina request ke seat
-    // FAMILY ROOM (Tiki jaisa): sab sun sakte hain, seat sirf isi family ke members ki
-    if (roomData?.roomType === "family" && roomData?.familyId && myFamilyIdRef.current !== roomData.familyId) {
-      Alert.alert("Family Room", `Only ${roomData.familyName || "this family's"} members can take a seat. You can still watch and chat.`);
-      return;
-    }
+    // FAMILY ROOM: ab normal room jaisa - koi bhi seat le sakta hai (family ka logo dikhta hai,
+    // room me koi bhi gift bheje to family ke points badhte hain - backend/liveGift.js)
     sendSeatRequest(key);
     return;
   }

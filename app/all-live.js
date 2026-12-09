@@ -334,7 +334,8 @@ const sameList = (a, b) => {
 // Ek room doc -> card ka data (ya null agar dikhana nahi hai)
 const parseRoom = (docId, rawData, now) => {
   if (!isRoomAlive(rawData)) return null;
-  if ((rawData.roomType || 'public') !== 'public') return null;
+  // FAMILY LIVE bhi sabko dikhe (sirf private chhupa) - pehle family room list se gayab tha
+  if (!['public', 'family'].includes(String(rawData.roomType || 'public').toLowerCase())) return null;
 
   const roomTime = getTimeInMilliseconds(rawData.createdAt);
   if (roomTime && now - roomTime > 24 * 60 * 60 * 1000) return null;
@@ -368,6 +369,7 @@ const parseRoom = (docId, rawData, now) => {
     hostImg: hostImg || null,
     createdAt: roomTime,
     layout: String(rawData.roomLayout || 'chat').toLowerCase(),
+    isFamily: String(rawData.roomType || '').toLowerCase() === 'family' || !!rawData.isFamily,
     seats: Object.keys(rawData.seatsData || {})
       .sort((a, b) => Number(a.split('_')[1]) - Number(b.split('_')[1]))
       .slice(0, 9)
@@ -513,6 +515,12 @@ const LiveCard = memo(function LiveCard({ stream, onPress, opening, isTop, first
         <Animated.View style={[styles.liveDot, { opacity: livePulse }]} />
         <Text style={styles.liveBadgeText}>LIVE</Text>
       </View>
+      {stream.isFamily && (
+        <View style={styles.familyBadge}>
+          <Ionicons name="people" size={10} color="#000" />
+          <Text style={styles.familyBadgeText}>FAMILY</Text>
+        </View>
+      )}
 
       {/* TOP broadcaster tag (sab se zyada stars) */}
       {isTop && (
@@ -1377,6 +1385,20 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     marginRight: 5,
   },
+  familyBadge: {
+    position: 'absolute',
+    top: 32,
+    left: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#FFD700',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+    zIndex: 2,
+  },
+  familyBadgeText: { color: '#000', fontSize: 9, fontWeight: '800' },
   liveBadgeText: {
     color: '#fff',
     fontSize: 10,

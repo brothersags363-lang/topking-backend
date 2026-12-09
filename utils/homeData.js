@@ -99,7 +99,7 @@ async function fetchFollow(uid) {
       const r = d.data();
       const st = String(r.status || '').toLowerCase().trim();
       if (st === 'ended' || st === 'inactive' || st === 'closed') return;
-      if ((r.roomType || 'public') !== 'public') return;
+      if (!['public', 'family'].includes(String(r.roomType || 'public').toLowerCase())) return; // family live bhi
       const hb = tsMs(r.hostHeartbeat) || tsMs(r.lastHeartbeat);
       if (hb && now - hb > 10 * 60 * 1000) return;
       const hostId = r.hostId || r.seatsData?.seat_1?.userId;

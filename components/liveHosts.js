@@ -40,7 +40,7 @@ const heartbeatMs = (d) => toMs(d.hostHeartbeat) || toMs(d.lastHeartbeat);
 const isAlive = (d) => {
   const s = d.status ? String(d.status).toLowerCase().trim() : '';
   if (s === 'ended' || s === 'inactive' || s === 'closed') return false;
-  if ((d.roomType || 'public') !== 'public') return false;
+  if (!['public', 'family'].includes(String(d.roomType || 'public').toLowerCase())) return false; // family live bhi
 
   const now = Date.now();
   const created = toMs(d.createdAt);

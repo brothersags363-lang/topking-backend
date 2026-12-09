@@ -22,7 +22,7 @@ const parse = (id, d, now) => {
   if (st === 'ended' || st === 'inactive' || st === 'closed') return null;
   const hb = ms(d.hostHeartbeat) || ms(d.lastHeartbeat);
   if (hb && now - hb > HEARTBEAT_TIMEOUT) return null;
-  if ((d.roomType || 'public') !== 'public') return null;
+  if (!['public', 'family'].includes(String(d.roomType || 'public').toLowerCase())) return null; // family live bhi swipe me
   const created = ms(d.createdAt);
   if (created && now - created > 24 * 60 * 60 * 1000) return null;
   const hostId = d.hostId || d.seatsData?.seat_1?.userId || null;
