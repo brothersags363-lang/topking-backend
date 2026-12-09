@@ -70,6 +70,8 @@ import LiveSwipeShell from '../components/live/LiveSwipeShell';
 import ProfileSheet, { SheetChip } from '../components/live/ProfileSheet';
 import { confirmBlockFromLive } from '../components/live/LiveBlockReport';
 import { Image as ExpoImage } from 'expo-image';
+import { loadMyLiveIdentity, peekMyLiveIdentity, saveMyLiveIdentity } from '../utils/liveFx';
+import { peekLivePreview } from '../utils/livePreview';
 import LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
 import FamilyRoomCard from '../components/live/FamilyRoomCard';
 import { useRoomMusic, MusicSheet } from '../components/live/RoomMusic'; // Live Room jaisa song
@@ -720,13 +722,17 @@ function MultiGuestRoom() {
   const lastSeenGiftKeyRef = useRef('');
 
   // ---------- my profile ----------
-  const [currentName, setCurrentName] = useState(me?.displayName || 'User');
-  const [currentRealName, setCurrentRealName] = useState(me?.displayName || 'User');
-  const [currentAvatar, setCurrentAvatar] = useState(me?.photoURL || DEFAULT_AVATAR);
-  const [myLevel, setMyLevel] = useState(1);
-  const [myVerified, setMyVerified] = useState(false);
-  const [myVerifiedColor, setMyVerifiedColor] = useState('white');
-  const [profileReady, setProfileReady] = useState(false);
+  // FAST ENTRY: apna naam / DP / level phone ki cache se pehle render me (net ka wait nahi)
+  const myIdC = peekMyLiveIdentity(myUid);
+  const [currentName, setCurrentName] = useState(myIdC?.username || me?.displayName || 'User');
+  const [currentRealName, setCurrentRealName] = useState(myIdC?.name || me?.displayName || 'User');
+  const [currentAvatar, setCurrentAvatar] = useState(myIdC?.img || me?.photoURL || DEFAULT_AVATAR);
+  const [myLevel, setMyLevel] = useState(myIdC?.level || 1);
+  const [myVerified, setMyVerified] = useState(!!myIdC?.verified);
+  const [myVerifiedColor, setMyVerifiedColor] = useState(myIdC?.verifiedColor ? normTickColor(myIdC.verifiedColor) : 'white');
+  const [profileReady, setProfileReady] = useState(!!myIdC);
+  // TURANT dikhe: all-live card ka cover + host DP (room ka data aane tak)
+  const livePreview = useMemo(() => peekLivePreview(roomId), [roomId]);
   const [stars, setStars] = useState(0);
   const [myLevelStars, setMyLevelStars] = useState(undefined);
   const [myTotalSpent, setMyTotalSpent] = useState(0);   // level bar ke liye
@@ -977,16 +983,35 @@ function MultiGuestRoom() {
     if (!db || !myUid) { setProfileReady(true); return undefined; }
     let alive = true;
     (async () => {
+      // memory me nahi tha -> phone (AsyncStorage) se, phir bhi net se pehle
+      if (!myIdC) {
+        const c = await loadMyLiveIdentity(myUid).catch(() => null);
+        if (alive && c && c.name) {
+          setCurrentName(c.username || c.name);
+          setCurrentRealName(c.name);
+          setCurrentAvatar(c.img || DEFAULT_AVATAR);
+          setMyVerified(!!c.verified);
+          setMyVerifiedColor(normTickColor(c.verifiedColor));
+          if (c.level) setMyLevel(c.level);
+          setProfileReady(true);
+        }
+      }
       try {
         const [snap, walletSnap] = await Promise.all([getDoc(doc(db, 'users', myUid)), getDoc(doc(db, 'wallets', myUid))]);
         if (!alive) return;
         if (snap.exists()) {
           const d = snap.data();
-          setCurrentName(d.username || d.name || me?.displayName || 'User');
-          setCurrentRealName(d.name || me?.displayName || 'User');
-          setCurrentAvatar(d.profileImg || d.photoURL || me?.photoURL || DEFAULT_AVATAR);
+          const un = d.username || d.name || me?.displayName || 'User';
+          const nm = d.name || me?.displayName || 'User';
+          const im = d.profileImg || d.photoURL || me?.photoURL || DEFAULT_AVATAR;
+          const lv = walletSnap.exists() ? walletSnap.data()?.level || 1 : 1;
+          setCurrentName(un);
+          setCurrentRealName(nm);
+          setCurrentAvatar(im);
           setMyVerified(isVerified(d.verified));
           setMyVerifiedColor(normTickColor(d.verifiedColor));
+          // agli baar turant (LiveRoom / Video live bhi yahi cache)
+          saveMyLiveIdentity(myUid, { name: nm, username: un, img: im, verified: isVerified(d.verified), verifiedColor: d.verifiedColor || null, level: lv });
         }
         if (walletSnap.exists()) setMyLevel(walletSnap.data()?.level || 1);
       } catch (e) { __DEV__ && console.log('MY PROFILE LOAD ERROR:', e); }
@@ -2010,8 +2035,18 @@ function MultiGuestRoom() {
   // RENDER
   // ============================================================
   if (loading) {
+    // TikTok jaisa: kaali screen + spinner ki jagah turant host ka cover + DP + naam
+    const pv = livePreview || {};
     return (
       <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        {(pv.cover || pv.hostImg) ? (
+          <>
+            <ExpoImage source={{ uri: pv.cover || pv.hostImg }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={18} cachePolicy="memory-disk" transition={0} />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.4)' }]} />
+            <ExpoImage source={{ uri: pv.hostImg || pv.cover }} style={{ width: 84, height: 84, borderRadius: 42, borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)', marginBottom: 14 }} cachePolicy="memory-disk" transition={0} />
+            {!!pv.hostName && <Text style={{ color: '#fff', fontSize: 17, fontWeight: 'bold', marginBottom: 12 }} numberOfLines={1}>{pv.hostName}</Text>}
+          </>
+        ) : null}
         <ActivityIndicator color={YELLOW} />
       </View>
     );
