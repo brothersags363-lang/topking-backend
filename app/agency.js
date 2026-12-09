@@ -39,6 +39,7 @@ getDocs,
 increment,
 setDoc,
 serverTimestamp,
+deleteField,
 getCountFromServer,
 } from "@react-native-firebase/firestore";
 import { peekScreenCache, readScreenCache, writeScreenCache } from "../utils/screenCache";
@@ -792,6 +793,7 @@ const removeHost = useCallback(async (host) => {
         agencyId:"",
         agencyName:"",
         agencyHost:false,
+        agencyJoinedAt:deleteField(),
       }
     );
 

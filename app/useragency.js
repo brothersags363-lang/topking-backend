@@ -32,6 +32,7 @@ query,
 where,
 getDocs,
 increment,
+serverTimestamp,
 } from "@react-native-firebase/firestore";
 
 
@@ -43,6 +44,13 @@ import {
 import UserTick from "../components/UserTick";
 import { agencyMonthStars, monthlyActive } from "../utils/monthStars";
 import { peekScreenCache, readScreenCache, writeScreenCache } from "../utils/screenCache";
+import { callApi } from "../utils/api";
+
+// Agency join ke 3 mahine baad hi chhod sakte hain (server bhi yahi check karta hai)
+const LOCK_MONTHS = 3;
+const addMonths = (ms, m) => { const d = new Date(ms); const day = d.getDate(); d.setMonth(d.getMonth() + m); if (d.getDate() < day) d.setDate(0); return d.getTime(); };
+const fmtDate = (ms) => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+const tsMs = (t) => (t && typeof t.toMillis === "function" ? t.toMillis() : typeof t === "number" ? t : t && typeof t.seconds === "number" ? t.seconds * 1000 : 0);
 
 
 export default function Agency(){
@@ -66,6 +74,8 @@ const [agency,setAgency]=useState(null);
 const [hosts,setHosts]=useState([]);
 
 const [loading, setLoading] = useState(true);
+const [joinedAt, setJoinedAt] = useState(0); // agency join ka time (ms), 0 = pata nahi
+const [leaving, setLeaving] = useState(false);
 
 const [newAgencyName,setNewAgencyName]=useState("");
 const [hostUsername,setHostUsername]=useState("");
@@ -203,6 +213,7 @@ setLoading((l) => (peekScreenCache("useragency_" + (auth.currentUser?.uid || "")
     }
 
     const userData = userSnap.data();
+    setJoinedAt(tsMs(userData.agencyJoinedAt));
 
     // User kisi agency me join nahi hai
     if (!userData.agencyId) {
@@ -477,10 +488,10 @@ const addHost = async () => {
 
     // User update
     await updateDoc(userDoc.ref, {
-      
       agencyId: agency.id,
       agencyName: agency.agencyName,
       agencyHost: true,
+      agencyJoinedAt: serverTimestamp(), // 3 mahine baad hi agency chhod sakta hai
     });
 
     // Agency member +1
@@ -574,6 +585,57 @@ Stars
 
 
 
+
+{agency.ownerUserId !== auth.currentUser?.uid && (() => {
+  const until = joinedAt ? addMonths(joinedAt, LOCK_MONTHS) : 0;
+  const locked = until > Date.now();
+  return (
+    <View style={styles.leaveCard}>
+      {joinedAt ? (
+        <Text style={styles.leaveInfo}>
+          Joined: {fmtDate(joinedAt)}{"\n"}
+          {locked ? `🔒 You can leave this agency after ${fmtDate(until)}` : "✅ You can leave this agency now"}
+        </Text>
+      ) : (
+        <Text style={styles.leaveInfo}>You can leave an agency {LOCK_MONTHS} months after joining.</Text>
+      )}
+      <TouchableOpacity
+        style={[styles.leaveBtn, (locked || leaving) && { opacity: 0.5 }]}
+        disabled={leaving}
+        onPress={() => {
+          if (locked) {
+            Alert.alert("Agency locked", `You joined on ${fmtDate(joinedAt)}. You can leave after ${fmtDate(until)} (${LOCK_MONTHS} months).`);
+            return;
+          }
+          Alert.alert("Leave agency?", `Do you want to leave ${agency.agencyName || "this agency"}?`, [
+            { text: "Cancel", style: "cancel" },
+            {
+              text: "Leave",
+              style: "destructive",
+              onPress: async () => {
+                setLeaving(true);
+                try {
+                  await callApi("/agency/leave", {});
+                  const u = auth.currentUser?.uid;
+                  if (u) writeScreenCache("useragency_" + u, null);
+                  Alert.alert("Done", "You have left the agency.");
+                  if (router.canGoBack()) router.back(); else router.replace("/(tabs)/profile");
+                } catch (e) {
+                  Alert.alert("Cannot leave", e?.message || "Try again");
+                  // server ne asli join date bata di ho to wahi dikhao
+                  callApi("/agency/leave-info", {}).then((r) => r?.joinedAt && setJoinedAt(r.joinedAt)).catch(() => {});
+                }
+                setLeaving(false);
+              },
+            },
+          ]);
+        }}
+      >
+        <Text style={styles.leaveBtnText}>{leaving ? "Please wait..." : locked ? "🔒 Leave Agency" : "Leave Agency"}</Text>
+      </TouchableOpacity>
+    </View>
+  );
+})()}
 
 <Text
 style={{
@@ -706,6 +768,10 @@ justifyContent:"center",
 }
 
 const styles=StyleSheet.create({
+leaveCard:{ backgroundColor:"#151515", borderRadius:14, padding:14, marginTop:20, borderWidth:1, borderColor:"#2a2a2a" },
+leaveInfo:{ color:"#ccc", fontSize:13, lineHeight:20 },
+leaveBtn:{ marginTop:10, backgroundColor:"#ff3b30", borderRadius:10, paddingVertical:11, alignItems:"center" },
+leaveBtnText:{ color:"#fff", fontWeight:"bold", fontSize:15 },
 
 container:{
 flex:1,

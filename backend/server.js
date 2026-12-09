@@ -5680,6 +5680,7 @@ app.post("/bd/delete-agency", generalLimiter, verifyUser, requireBD, async (req,
       agencyId: "",
       agencyName: "",
       agencyHost: false,
+      agencyJoinedAt: admin.firestore.FieldValue.delete(),
       isAgencyOwner: false,
       agencyApproved: false,
     };
@@ -5717,6 +5718,7 @@ app.post("/admin/delete-agency", generalLimiter, verifyUser, requireOfficialOrAd
       agencyId: "",
       agencyName: "",
       agencyHost: false,
+      agencyJoinedAt: admin.firestore.FieldValue.delete(),
       isAgencyOwner: false,
       agencyApproved: false,
     };
@@ -5761,7 +5763,7 @@ app.post("/admin/remove-agency-host", generalLimiter, verifyUser, requireAdminDo
       }
       tx.set(
         userRef,
-        { agencyId: "", agencyName: "", agencyHost: false },
+        { agencyId: "", agencyName: "", agencyHost: false, agencyJoinedAt: admin.firestore.FieldValue.delete() },
         { merge: true }
       );
       const members = Math.max(0, (aSnap.data().totalMembers || 0) - 1);
@@ -5871,6 +5873,7 @@ app.post("/official/delete-agency", generalLimiter, verifyUser, requireOfficialO
       agencyId: "",
       agencyName: "",
       agencyHost: false,
+      agencyJoinedAt: admin.firestore.FieldValue.delete(),
       isAgencyOwner: false,
       agencyApproved: false,
     };
@@ -6652,6 +6655,7 @@ app.post("/agency/respond-join-request", generalLimiter, verifyUser, async (req,
           agencyId: r.agencyId,
           agencyName: a.agencyName || "",
           agencyHost: true,
+          agencyJoinedAt: now, // 3 mahine ka lock isi se ginte hain
         },
         { merge: true }
       );
@@ -6676,6 +6680,101 @@ app.post("/agency/respond-join-request", generalLimiter, verifyUser, async (req,
     return res.json({ success: true, joined: result.joined });
   } catch (e) {
     return sendJoinError(res, e, "AGENCY RESPOND JOIN ERROR:");
+  }
+});
+
+// =====================================================
+// AGENCY CHHODNA: join karne ke 3 MAHINE baad hi (pehle nahi)
+//  POST /agency/leave-info -> { joinedAt, canLeaveAt, canLeave }
+//  POST /agency/leave      -> 3 mahine pure ho to agency se nikal jao
+// Join ka time: users.agencyJoinedAt. Purane members me nahi hai -> join request ka
+// accept time, wo bhi na mile to AAJ se ginti shuru (aur save kar dete hain).
+// Owner apni agency nahi chhod sakta. Owner / Admin ka host hatana pehle jaisa.
+// =====================================================
+const AGENCY_LOCK_MONTHS = 3;
+function addMonthsMs(ms, months) {
+  const d = new Date(ms);
+  const day = d.getUTCDate();
+  d.setUTCMonth(d.getUTCMonth() + months);
+  if (d.getUTCDate() < day) d.setUTCDate(0); // 31 Jan + 1 -> 28/29 Feb
+  return d.getTime();
+}
+async function agencyJoinMs(uid, u) {
+  const t = u.agencyJoinedAt;
+  if (t && typeof t.toMillis === "function") return { ms: t.toMillis(), save: false };
+  if (typeof t === "number" && t > 0) return { ms: t, save: false };
+  try {
+    const r = await db.collection("agencyJoinRequests").doc(joinReqId(u.agencyId, uid)).get();
+    const rd = r.exists ? r.data() : null;
+    if (rd && rd.status === "accepted" && rd.respondedAt && rd.respondedAt.toMillis) {
+      return { ms: rd.respondedAt.toMillis(), save: true };
+    }
+  } catch (e) {}
+  return { ms: Date.now(), save: true };
+}
+async function agencyLeaveInfo(uid) {
+  const uSnap = await db.collection("users").doc(uid).get();
+  const u = uSnap.exists ? uSnap.data() : {};
+  if (!u.agencyId) throw httpErr(400, "You are not in an agency");
+  const aSnap = await db.collection("agencies").doc(u.agencyId).get();
+  if (aSnap.exists && aSnap.data().ownerUserId === uid) {
+    throw httpErr(400, "You are the owner of this agency, you cannot leave it");
+  }
+  const j = await agencyJoinMs(uid, u);
+  if (j.save) {
+    // purane member ka join time ek baar save (agli baar same date)
+    await db.collection("users").doc(uid).set(
+      { agencyJoinedAt: admin.firestore.Timestamp.fromMillis(j.ms) }, { merge: true }
+    ).catch(() => {});
+  }
+  const canLeaveAt = addMonthsMs(j.ms, AGENCY_LOCK_MONTHS);
+  return { u, agencyExists: aSnap.exists, joinedAt: j.ms, canLeaveAt, canLeave: Date.now() >= canLeaveAt };
+}
+const fmtIstDate = (ms) =>
+  new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+
+app.post("/agency/leave-info", generalLimiter, verifyUser, async (req, res) => {
+  try {
+    const i = await agencyLeaveInfo(req.user.uid);
+    return res.json({ success: true, joinedAt: i.joinedAt, canLeaveAt: i.canLeaveAt, canLeave: i.canLeave });
+  } catch (e) {
+    return sendJoinError(res, e, "AGENCY LEAVE INFO ERROR:");
+  }
+});
+
+app.post("/agency/leave", generalLimiter, verifyUser, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    const i = await agencyLeaveInfo(uid);
+    if (!i.canLeave) {
+      throw httpErr(
+        400,
+        `You can leave this agency after ${fmtIstDate(i.canLeaveAt)} (${AGENCY_LOCK_MONTHS} months from joining on ${fmtIstDate(i.joinedAt)}).`
+      );
+    }
+    const agencyId = i.u.agencyId;
+    const userRef = db.collection("users").doc(uid);
+    const agencyRef = db.collection("agencies").doc(agencyId);
+    await db.runTransaction(async (tx) => {
+      const [uSnap, aSnap] = await Promise.all([tx.get(userRef), tx.get(agencyRef)]);
+      if (!uSnap.exists || uSnap.data().agencyId !== agencyId) throw httpErr(400, "You are not in this agency");
+      tx.set(
+        userRef,
+        {
+          agencyId: "",
+          agencyName: "",
+          agencyHost: false,
+          agencyJoinedAt: admin.firestore.FieldValue.delete(),
+        },
+        { merge: true }
+      );
+      if (aSnap.exists) tx.update(agencyRef, { totalMembers: admin.firestore.FieldValue.increment(-1) });
+    });
+    agencyFrameRecheck(agencyId); // host kam hua -> 10 se niche ho to frame hate
+    console.log(`AGENCY LEAVE: user=${uid} agency=${agencyId}`);
+    return res.json({ success: true });
+  } catch (e) {
+    return sendJoinError(res, e, "AGENCY LEAVE ERROR:");
   }
 });
 

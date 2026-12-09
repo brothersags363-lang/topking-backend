@@ -19,32 +19,29 @@ const RULES = [
       "Your video must be clear and must not be misleading or fake.",
       "Copied or re-uploaded videos will be removed and action may be taken on your account.",
     ],
-    tick: "5 videos x 300+ views = White Tick",
-    note: "When 5 of your original videos each reach 300+ views, you get the white verified tick. See the next point for the Grey V and Blue ticks. A tick stays only while your content is original and you follow the rules. Fake views are not counted.",
+    tick: "5 videos x 300+ views this month = White Tick",
+    note: "Ticks are earned every calendar month. Only videos you post in the current month count, and fake views are never counted. See the next point for the White, Grey V and Blue ticks.",
   },
   {
-    n: 2, t: "Verified Tick – White, Grey V and Blue",
-    p: "TopKing has 3 kinds of verified ticks. Each has its own requirements and benefits.",
+    n: 2, t: "Verified Ticks – White, Grey V and Blue",
+    p: "TopKing has 3 kinds of verified ticks. White and Grey V are given automatically by the app based on your monthly video views.",
     ticks: [
       {
         color: "#FFFFFF", name: "White Tick", sub: "Original creator",
         how: [
-          "Upload only your own original videos.",
-          "You get the white tick when 5 original videos each have 300+ views.",
+          "Post at least 5 original videos in the current calendar month.",
+          "When 5 of those videos each reach 300+ views, you get the White tick automatically.",
           "Copied videos and fake views are not counted.",
         ],
       },
       {
         color: "#A99BD6", grey: true, name: "Grey V Tick", sub: "Verified Creator",
         how: [
-          "Open Creator Verification from the Profile menu.",
-          "Face verification: submit a selfie and get it approved.",
-          "Add a real photo and bio to your profile.",
-          "Take the quiz and score 60 or more.",
-          "Get 5 videos with 3000+ views each.",
-          "As soon as everything is complete, your Grey V tick is applied automatically.",
+          "Post 5 more original videos in the same month (different from the 5 used for the White tick).",
+          "When those 5 videos each reach 3,000+ views, the Grey V tick is applied automatically.",
+          "You can follow your progress in Creator Verification from the Profile menu.",
         ],
-        perks: "Benefits: only Grey V creators can build a Family (White tick is not enough), priority reports within 24 hours, more visibility, higher earnings.",
+        perks: "Benefits: only Grey V creators can create a Family, more visibility and priority support.",
       },
       {
         color: "#1E90FF", name: "Blue Tick", sub: "Premium Creator",
@@ -56,22 +53,34 @@ const RULES = [
         perks: "Benefits: full TopKing support, events and creator programs, monthly salary opportunities, premium creator account.",
       },
     ],
-    note: "A tick can be removed if you break the rules. Fake views or copied content will not earn a tick.",
+    note: "White and Grey V ticks reset on the 1st of every month (Indian time), and you earn them again with that month's videos. If you delete or hide a video that was counted for your tick, the tick is removed. A tick can also be removed for breaking the rules.",
   },
   {
     n: 3, t: "About the TopKing App",
     p: "TopKing is a video and live-streaming social app where creators show their talent and connect with fans.",
     l: [
       "Upload short videos, and like, comment and share.",
-      "Join friends in Audio Live Rooms and Video Live.",
+      "Go live in Audio Live Rooms, Video Live, Multi-Guest rooms and Private rooms.",
       "Invite live friends to a PK battle and compete.",
       "Support your favourite creator with stars and gifts.",
+      "Join an agency or a family, and climb the monthly rankings.",
       "Give your profile a premium look with level frames, badges and Video Rank.",
       "Stay connected with 1-to-1 chat and stories.",
     ],
   },
   {
-    n: 4, t: "How to Get Live Access",
+    n: 4, t: "Your Account and Login",
+    l: [
+      "One person, one account. Do not create multiple accounts to cheat rankings, rewards or gifts.",
+      "Your account can be logged in on only one phone at a time. To use it on another phone, log out from the first phone.",
+      "Only one account per device can go live. An admin may allow more for verified hosts.",
+      "Do not sell, rent, share or buy accounts. You are responsible for everything done from your account.",
+      "Usernames, names and bios with abusive or offensive words are blocked automatically.",
+      "A device that is banned cannot be used to create new accounts.",
+    ],
+  },
+  {
+    n: 5, t: "How to Get Live Access",
     steps: [
       "Complete your profile: name, photo and bio.",
       "Be at least 18 years old.",
@@ -81,8 +90,51 @@ const RULES = [
     ],
     note: "Live access can be turned off at any time if a rule violation is reported.",
   },
+  { n: 6, t: "Live Room Rules", l: [
+    "The host is responsible for their room. Do not allow abuse, vulgar talk or fights in the room.",
+    "Audio Live Rooms have up to 9 seats. Multi-Guest rooms start with 4 seats and grow to 6 and then 9 as seats fill.",
+    "You can join a seat by sending a request, or when the host invites you. In Multi-Guest rooms your camera stays off until you turn it on from the menu.",
+    "If you mute yourself on a seat, only you can unmute yourself.",
+    "The host, room moderators and TopKing officials can mute, remove or kick anyone who breaks the rules.",
+    "In a Family Room, seats are for members of that family unless the host invites someone.",
+    "Do not share the password of a Private room with people the host did not invite.",
+    "Play PK battles fairly. Winning with fake votes or fake gifts is prohibited.",
+    "Do not pressure viewers to send gifts.",
+    "Do not record and spread someone's screen or voice without their permission.",
+  ]},
+  { n: 7, t: "Chat and Comments", l: [
+    "Be respectful in live chat, comments and messages.",
+    "Abusive and offensive words are blocked automatically. Trying to get around the filter is also a violation.",
+    "Do not spam. Sending messages too fast is limited automatically.",
+    "You can reply to any message. You can delete your own messages, and the host and moderators can delete any message in their room.",
+    "The host can lock the chat. When it is locked, only the host and moderators can write.",
+  ]},
+  { n: 8, t: "Daily Rewards", l: [
+    "Go live for 2 hours in a day to claim 150 Stars. Time in a Private or locked room does not count.",
+    "Receive 6,500 Gift Stars in a day to claim 180 Stars.",
+    "Share videos to earn 5 Stars per share, up to 3 shares (15 Stars) a day.",
+    "Rewards reset every night at 12 AM (Indian time). Each reward can be claimed once per day.",
+    "Rewards are counted by the server. Cheating, fake viewers or fake gifts will cancel your rewards and can lead to a ban.",
+  ]},
+  { n: 9, t: "Stars, Levels and Frames", l: [
+    "Your level grows only when you spend Stars that you recharged or that were given by an admin. Converted Stars and reward Stars do not increase your level.",
+    "The highest level is 50, which needs 799,000 Stars spent in total. Your level never goes down.",
+    "Level frames unlock automatically: Sky Blue at Lv 30, Royal Blue at Lv 40 and SVIP frames from Lv 50.",
+    "Your level and frame are the same everywhere in the app: profile, chat, live rooms and gift panel.",
+  ]},
+  { n: 10, t: "Wallet, Gift Stars and Withdrawals", l: [
+    "Gifts you receive become Gift Stars. 600 Gift Stars = 1 TK = ₹37.",
+    "The minimum withdrawal is 25 TK (15,000 Gift Stars). You can withdraw once every 7 days, and payment takes 5–7 working days.",
+    "You can convert TK into Stars to send gifts: 1 TK = 300 Stars (minimum 1 TK).",
+    "Use your own correct UPI or bank details. If the same payout account is used by more than one TopKing ID, the withdrawal is flagged and may be held for checking.",
+    "Withdrawals where almost all gifts came from very few people are checked more carefully.",
+    "If you are in an agency, your agency owner is told when you request a withdrawal.",
+    "Buy Stars only through the app's official methods, never from a third party.",
+    "Fake gifting, self-gifting with other accounts, abusing glitches or bugs, and hacking attempts lead to a permanent ban and the balance may be seized.",
+    "Never share your password, OTP or wallet details with anyone.",
+  ]},
   {
-    n: 5, t: "How to Join an Agency",
+    n: 11, t: "Agencies",
     steps: [
       "Open Agency or Agency Request from the Profile menu.",
       "Enter the agency ID or invite code, or send a request.",
@@ -91,65 +143,63 @@ const RULES = [
     ],
     l: [
       "Stay in only one agency at a time.",
-      "To leave an agency, talk to the agency or an admin first.",
-      "Do not pay money or trust false promises to join an agency. TopKing never charges a fee to join.",
-      "Both the agency and its hosts must follow these guidelines. If rules are broken, an admin can remove a host or take action against the agency.",
+      "After joining an agency you can leave it only after 3 months. After 3 months, use Leave Agency on your agency page.",
+      "The agency owner or an admin can still remove a host at any time.",
+      "TopKing never charges a fee to join an agency. Do not pay money or trust false promises.",
+      "Agency rankings count the Gift Stars received by the agency's hosts. From 1 January 2027 the ranking restarts on the 1st of every month.",
+      "Withdrawing or converting your Gift Stars does not lower your agency's rank.",
+      "Both the agency and its hosts must follow these guidelines. An admin can remove a host or take action against the agency.",
     ],
   },
-  { n: 6, t: "Respect and Safety", l: [
+  { n: 12, t: "Families", l: [
+    "Only Grey V creators can create a family. New family requests are reviewed within 72 hours.",
+    "A user can be in only one family at a time.",
+    "Family points are earned only from gifts sent inside a live that was started as a Family Room. Normal lives do not add family points.",
+    "Families are ranked weekly and monthly.",
+    "Fake or copied family names, and wrong or offensive logos, are not allowed.",
+  ]},
+  { n: 13, t: "Respect and Safety", l: [
     "Abuse, bullying, threats and harassment are not allowed.",
     "Spreading hate based on religion, caste, country, gender or body is prohibited.",
     "Repeatedly messaging someone or forming groups to harass them is prohibited.",
   ]},
-  { n: 7, t: "Age and Child Safety", l: [
+  { n: 14, t: "Age and Child Safety", l: [
     "You must be 18+ for Live and withdrawals.",
     "Do not show children in harmful, exploitative or inappropriate content.",
     "Report anything like this immediately. This is a zero tolerance rule.",
   ]},
-  { n: 8, t: "Adult, Violent and Dangerous Content", l: [
+  { n: 15, t: "Adult, Violent and Dangerous Content", l: [
     "Nudity, sexual or vulgar content is not allowed in videos, lives, profile photos or chats.",
     "Fighting, gore, weapons or content that encourages self-harm is prohibited.",
     "Promoting drugs, gambling or illegal activity is prohibited.",
     "Do not show dangerous stunts or challenges that could get someone hurt.",
   ]},
-  { n: 9, t: "Copyright", l: [
+  { n: 16, t: "Copyright", l: [
     "Use only music, photos and videos that you have the rights to.",
     "Do not misuse the name or logo of any brand, creator or celebrity.",
     "Content will be removed after a copyright complaint.",
   ]},
-  { n: 10, t: "Stars, Gifts, Wallet and Withdrawals", l: [
-    "Buy stars only through the app's official methods, never from a third party.",
-    "Fake gifting, abusing glitches or bugs, and hacking attempts lead to a permanent ban and the balance may be seized.",
-    "Give your own correct details for withdrawals. Do not use someone else's account or false details.",
-    "Asking for money or personal gain in return for gifts, and cheating viewers, is prohibited.",
-    "Never share your password, OTP or wallet details with anyone.",
-  ]},
-  { n: 11, t: "Live Room Rules", l: [
-    "The host is responsible for their room. Do not allow abuse, vulgar talk or fights in the room.",
-    "Play PK battles fairly. Winning with fake votes or fake gifts is prohibited.",
-    "Do not pressure viewers to send gifts.",
-    "Do not record and spread someone's screen or voice without their permission.",
-  ]},
-  { n: 12, t: "Fake Accounts, Spam and Impersonation", l: [
+  { n: 17, t: "Fake Accounts, Spam and Impersonation", l: [
     "Do not create a fake profile using someone else's name or photo.",
-    "Fake follows, likes, views and bots are prohibited. Such views will not count towards a verified tick.",
+    "Fake follows, likes, views and bots are prohibited. Such views do not count towards a verified tick.",
     "Do not send spam links, scams or unauthorised ads.",
   ]},
-  { n: 13, t: "Privacy", l: [
+  { n: 18, t: "Privacy", l: [
     "Do not share anyone's personal information, number, address or photos without permission.",
     "Making private chats public or blackmailing someone is prohibited.",
     "Do not reveal your own sensitive information on live.",
   ]},
-  { n: 14, t: "How to Report",
+  { n: 19, t: "How to Report",
     p: "If you see a video, user, chat or live that breaks the rules, tap it and choose Report. Every report is reviewed. Repeatedly filing false reports is also against the rules." },
-  { n: 15, t: "Action for Breaking Rules", l: [
+  { n: 20, t: "Action for Breaking Rules", l: [
     "First minor mistake: warning or content removal.",
     "Repeated mistakes: restriction on live or comments, and loss of the verified tick.",
-    "Serious violations: temporary or permanent account ban.",
+    "Serious violations: temporary or permanent account ban, and the device can be banned too.",
+    "Withdrawals can be held or cancelled when cheating or fraud is found.",
     "If a host breaks the rules, action can also be taken against their agency.",
   ], note: "If you have questions about an action, you can appeal through Feedback." },
-  { n: 16, t: "Changes to the Guidelines",
-    p: "TopKing may update these guidelines when needed. Continuing to use the app means you accept the new rules." },
+  { n: 21, t: "Changes to the Guidelines",
+    p: "TopKing may update these guidelines and app rules when needed. Continuing to use the app means you accept the new rules." },
 ];
 
 RULES.forEach((r, i) => { r.n = i + 1; });

@@ -22,6 +22,7 @@ import {
   updateDoc,
   doc,
   increment,
+  serverTimestamp,
 } from "@react-native-firebase/firestore";
 
 import { auth, db } from "./firebaseConfig";
@@ -78,6 +79,7 @@ const joinAgency = async (item) => {
         agencyId: item.agencyId,
         agencyName: item.agencyName,
         agencyHost: true,
+        agencyJoinedAt: serverTimestamp(), // 3 mahine baad hi agency chhod sakta hai
       }
     );
 
