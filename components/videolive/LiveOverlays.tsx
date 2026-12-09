@@ -9,6 +9,8 @@ import { RtcSurfaceView } from 'react-native-agora';
 import UserTick from '../../components/UserTick';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image as ExpoImage } from 'expo-image';
+// @ts-ignore (JS file)
+import GiftIcon from '../live/GiftIcon';
 import { STABLE_AVATAR, PK_RESULT_SHOW_MS, width, height } from './constants';
 import { GiftButtonLottie, WeeklyMinutesPill, MatchTimer, ChatBoxInput } from './LiveWidgets';
 import { PkTimerPill, PkGlovesVs, PkCenterTrophy, PkPanelResult, PkFinalCountdown } from './PkWidgets';
@@ -516,7 +518,7 @@ export function BottomControls({ sendQuickRose, filterId, setFilterModalVisible,
                 {/* Tiki jaisa: ek tap = host ko 1 gulab (Rose) */}
                 {!!ROSE?.icon && !!sendQuickRose && (
                   <TouchableOpacity style={styles.giftCircle} onPress={sendQuickRose} activeOpacity={0.8}>
-                    <Image source={ROSE.icon} style={styles.roseIcon} resizeMode="contain" />
+                    <GiftIcon source={ROSE.icon} style={styles.roseIcon} />
                   </TouchableOpacity>
                 )}
                 <TouchableOpacity style={styles.giftCircle} onPress={openGiftModal}>

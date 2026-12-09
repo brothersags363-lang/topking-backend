@@ -3,6 +3,8 @@ import { maybeDpMagic } from '../../utils/dpMagic';
 import React, { useEffect, useRef, useState, memo, forwardRef, useImperativeHandle } from 'react';
 import { View, Text, Image, TextInput, Animated, Easing } from 'react-native';
 import { Image as ExpoImage } from 'expo-image'; // DP cache se turant
+// @ts-ignore (JS file)
+import GiftIcon from '../live/GiftIcon'; // ek baar decode -> hamesha turant
 import { gifts } from '../../assets/giftsData';
 import LevelFrame from '../../components/LevelFrame';
 import { STABLE_AVATAR, WEEKLY_TARGET_MIN, GIFT_GOLD, width, height } from './constants';
@@ -180,7 +182,7 @@ export const ComboRow = memo(({ data, leaving }: any) => {
         </View>
       </View>
       {gd?.icon ? (
-        <Image source={gd.icon} fadeDuration={0} style={{ width: 46, height: 46, resizeMode: "contain", marginLeft: -26 }} />
+        <GiftIcon source={gd.icon} style={{ width: 46, height: 46, marginLeft: -26 }} />
       ) : (
         <View style={{ width: 20 }} />
       )}

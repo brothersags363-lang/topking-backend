@@ -72,6 +72,7 @@ import { confirmBlockFromLive } from '../components/live/LiveBlockReport';
 import { Image as ExpoImage } from 'expo-image';
 import { loadMyLiveIdentity, peekMyLiveIdentity, saveMyLiveIdentity } from '../utils/liveFx';
 import { peekLivePreview } from '../utils/livePreview';
+import GiftIcon from '../components/live/GiftIcon'; // gift icon ek baar decode -> hamesha turant
 import LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
 import FamilyRoomCard from '../components/live/FamilyRoomCard';
 import { useRoomMusic, MusicSheet } from '../components/live/RoomMusic'; // Live Room jaisa song
@@ -2353,7 +2354,7 @@ function MultiGuestRoom() {
           </View>
           {(() => {
             const gd = gifts.find((g) => String(g.id) === String(giftCombo.giftId));
-            return gd?.icon ? <Image source={gd.icon} style={{ width: 58, height: 58, resizeMode: 'contain', marginLeft: 6 }} /> : null;
+            return gd?.icon ? <GiftIcon source={gd.icon} style={{ width: 58, height: 58, marginLeft: 6 }} /> : null;
           })()}
           <Text style={styles.comboX}>x{giftCombo.count || 1}</Text>
         </View>

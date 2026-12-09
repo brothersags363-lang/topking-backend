@@ -2,6 +2,7 @@ import { maybeDpMagic } from '../../utils/dpMagic';
 import React, { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Image, Text, View } from 'react-native';
 import { Image as ExpoImage } from 'expo-image'; // DP: cache se turant (gift banner atke nahi)
+import GiftIcon from '../live/GiftIcon'; // ek baar decode -> hamesha turant
 import { gifts } from '../../assets/giftsData';
 import { GuardedFrame } from './SharedUI';
 import { STABLE_AVATAR, height } from './constants';
@@ -62,7 +63,7 @@ export const ComboRow = memo(({ data }) => {
     <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
       <ComboHead senderImg={data.senderImg} senderId={data.senderId} level={data.level} senderName={data.senderName} />
       {gd?.icon ? (
-        <Image source={gd.icon} style={{ width: 46, height: 46, resizeMode: "contain", marginLeft: -26 }} />
+        <GiftIcon source={gd.icon} style={{ width: 46, height: 46, marginLeft: -26 }} />
       ) : (
         <View style={{ width: 20 }} />
       )}

@@ -26,6 +26,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Image as ExpoImage } from 'expo-image';
+import GiftIcon from './GiftIcon'; // ek baar decode -> hamesha turant
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { gifts } from '../../assets/giftsData';
 import LevelBar from './LevelBar';
@@ -83,7 +84,7 @@ const GiftCell = memo(({ item, selected, onPick }) => (
     onPress={() => onPick(item)}
     style={[s.cell, selected && s.cellOn]}
   >
-    <Image source={item.icon} style={s.cellImg} resizeMode="contain" fadeDuration={0} />
+    <GiftIcon source={item.icon} style={s.cellImg} />
     <Text style={s.cellName} numberOfLines={1}>{item.name}</Text>
     <View style={s.priceRow}>
       <TCoin size={10} />

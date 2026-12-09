@@ -15,6 +15,7 @@
 //   <LevelPrefix level={lv} />                                                 (sirf badge)
 import React, { memo } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import GiftIcon from './GiftIcon';
 import { LevelPrefix, UserLabel } from './UserLabel';
 import UserTick from '../UserTick';
 import { svipForLevel, svipOf } from '../../utils/svip';
@@ -103,7 +104,7 @@ export const LiveChatItem = memo(function LiveChatItem({ chat, onUser, onMenu })
           <Text style={st.sys}> sent {qty} </Text>
           {gd?.icon ? (
             <View style={st.inlineGiftBox}>
-              <Image source={gd.icon} style={st.giftIcon} />
+              <GiftIcon source={gd.icon} style={st.giftIcon} />
             </View>
           ) : (
             <Text style={st.giftName}>{chat.giftName}</Text>

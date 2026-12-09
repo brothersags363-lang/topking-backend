@@ -1,5 +1,7 @@
 // SPEED: release build me console.log band (sabse pehle, taaki baaki imports ke logs bhi band hon)
 import DpMagicPlayer from '../components/live/DpMagicPlayer';
+// @ts-ignore (JS file)
+import { GiftWarmup } from '../components/live/GiftIcon';
 import '../utils/silenceLogs';
 import { Stack, usePathname, useGlobalSearchParams, router as expoRouter } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
@@ -458,6 +460,9 @@ export default function RootLayout() {
 
       {/* DP MAGIC gift: 11 sec full screen (sirf jab ye gift aaye, warna kuch render nahi) */}
       <DpMagicPlayer />
+
+      {/* Gift icons ek baar decode (chhupe) -> live me har gift turant dikhe */}
+      <GiftWarmup />
 
     </LiveProvider>
 

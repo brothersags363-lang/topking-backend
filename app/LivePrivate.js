@@ -2,6 +2,7 @@ import { maybeDpMagic } from '../utils/dpMagic';
 import { walletLevelOf } from '../utils/levelProgress';
 import { createLiveSocket } from '../utils/liveSocket';
 import { cleanIdentity, loadMyLiveIdentity, makeRecent, makeSeen, peekMyLiveIdentity, saveMyLiveIdentity } from '../utils/liveFx';
+import GiftIcon from '../components/live/GiftIcon'; // gift icon ek baar decode -> hamesha turant
 import { guardNotOfficial, isOfficialUid } from "../utils/officialGuard";
 import { rememberMyGhost, setHideId } from "../utils/ghostMode";
 import HideIdButton from "../components/live/HideIdButton";
@@ -686,7 +687,7 @@ const ComboRow = memo(({ data }) => {
         </View>
       </View>
       {gd?.icon ? (
-        <Image source={gd.icon} style={{ width: 46, height: 46, resizeMode: "contain", marginLeft: -26 }} />
+        <GiftIcon source={gd.icon} style={{ width: 46, height: 46, marginLeft: -26 }} />
       ) : (
         <View style={{ width: 20 }} />
       )}
