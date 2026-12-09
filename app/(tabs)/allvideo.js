@@ -1402,24 +1402,12 @@ export default function App() {
     const user = auth.currentUser;
     if (!user || !videoId) return;
 
-    // Status abhi pata nahi -> pehle server se poochho, phir toggle.
-    // (Pehle yahan "not liked" maan liya jata tha => pehle se liked video par +1 ho jata tha)
+    // 1-TAP FIX: pehle status pata na ho to server ke jawab (slow net par 2-5 sec) tak tap par
+    // kuch nahi hota tha -> user 4-5 baar dabata tha. Ab phone me rakhi liked-list (hint) se
+    // TURANT toggle. Galti ka dar nahi: neeche wali transaction server ka asli haal dekh kar hi
+    // +1 / -1 karti hai (ek user ka like kabhi 2 baar nahi ginta).
     if (!(videoId in localLikesRef.current)) {
-      if (likeResolving.current.has(videoId)) return; // jaldi-jaldi taps
-      likeResolving.current.add(videoId);
-      getDoc(doc(db, 'all_videos', videoId, 'likes', user.uid))
-        .then((sn) => {
-          likeChecked.current.add(videoId);
-          if (!(videoId in localLikesRef.current)) setLikedState(videoId, sn.exists());
-        })
-        .catch(() => {
-          if (!(videoId in localLikesRef.current)) setLikedState(videoId, getLikedHint(user.uid, videoId));
-        })
-        .finally(() => {
-          likeResolving.current.delete(videoId);
-          handleLike(videoId);
-        });
-      return;
+      localLikesRef.current = { ...localLikesRef.current, [videoId]: !!getLikedHint(user.uid, videoId) };
     }
 
     const liked = !!localLikesRef.current[videoId];
@@ -1692,10 +1680,14 @@ export default function App() {
     [router]
   );
 
-  const openComments = useCallback(async (item) => {
-    // Owner ne comments lock kiye hon to panel nahi khulega
-    const chk = await checkVideoAction(item.userId, 'comments');
-    if (!chk.ok) { Alert.alert('Comments Off', chk.message); return; }
+  const openComments = useCallback((item) => {
+    // 1-TAP FIX: pehle owner ka "comments lock" net se aane tak panel nahi khulta tha (slow net =
+    // kai baar tap). Ab panel TURANT, lock peeche se check - band ho to panel band + message.
+    Promise.resolve(checkVideoAction(item.userId, 'comments'))
+      .then((chk) => {
+        if (chk && !chk.ok) { setShowComments(false); Alert.alert('Comments Off', chk.message); }
+      })
+      .catch(() => {});
     // Purana data hata do, loader dikhao
     setComments([]);
     setReplyCommentId(null);
@@ -1710,10 +1702,8 @@ export default function App() {
     setShowComments(true);
   }, []);
 
-  const openShare = useCallback(async (item) => {
-    // Owner ne share lock kiya ho to share popup nahi khulega
-    const chk = await checkVideoAction(item.userId, 'share');
-    if (!chk.ok) { Alert.alert('Share Off', chk.message); return; }
+  const openShare = useCallback((item) => {
+    // share hamesha khula (lock sirf comments par) -> turant popup
     setSelectedShareVideo(item);
     setShowSharePopup(true);
   }, []);

@@ -871,8 +871,15 @@ export default function AllLive() {
   const flushPendingRef = useRef(false);
 
   // Scroll chal raha ho to sirf yaad rakho; scroll rukte hi ek baar update
+  // 1-TAP FIX: ungli card par ho (ya abhi room khul raha ho) tab list ka order / ginti mat badlo.
+  // Pehle viewers / stars badalte hi cards apni jagah se khisak jaate the -> ungli uthate waqt card
+  // neeche nahi hota tha -> tap "gayab" (5-6 baar dabana padta tha).
+  const touchingRef = useRef(false);
   const flushOrDefer = useCallback(() => {
-    if (scrollGate.busy) { flushPendingRef.current = true; return; }
+    if (scrollGate.busy || touchingRef.current || Date.now() - navLockRef.current < 2500) {
+      flushPendingRef.current = true;
+      return;
+    }
     flushPendingRef.current = false;
     flushNow();
   }, [flushNow]);
@@ -1068,6 +1075,13 @@ export default function AllLive() {
 
   const keyExtractor = useCallback((item) => item.id, []);
 
+  const onListTouchStart = useCallback(() => { touchingRef.current = true; }, []);
+  const onListTouchEnd = useCallback(() => {
+    touchingRef.current = false;
+    // tap poora hone do, phir ruka hua update (agar room nahi khula)
+    setTimeout(() => { if (!touchingRef.current && flushPendingRef.current) flushOrDefer(); }, 400);
+  }, [flushOrDefer]);
+
   const header = useMemo(
     () => (
       <View>
@@ -1164,6 +1178,9 @@ export default function AllLive() {
           onMomentumScrollBegin={onScrollBegin}
           onScrollEndDrag={onDragEnd}
           onMomentumScrollEnd={onMomentumEnd}
+          onTouchStart={onListTouchStart}
+          onTouchEnd={onListTouchEnd}
+          onTouchCancel={onListTouchEnd}
           initialNumToRender={6}
           maxToRenderPerBatch={4}
           updateCellsBatchingPeriod={50}

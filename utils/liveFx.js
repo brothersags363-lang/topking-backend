@@ -81,6 +81,11 @@ export async function loadMyLiveIdentity(uid) {
   return null;
 }
 
+// memory se turant (sync) - pehle render me hi naam/DP (live jaldi khule)
+export function peekMyLiveIdentity(uid) {
+  return uid ? mem.get(uid) || null : null;
+}
+
 export function saveMyLiveIdentity(uid, v) {
   if (!uid || !v || !v.name) return;
   mem.set(uid, v);

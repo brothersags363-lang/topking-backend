@@ -1,7 +1,7 @@
 import { eventVisible } from '../utils/eventFlag';
 import { walletLevelOf } from '../utils/levelProgress';
 import { createLiveSocket } from '../utils/liveSocket';
-import { cleanIdentity, makeRecent, makeSeen } from '../utils/liveFx';
+import { cleanIdentity, loadMyLiveIdentity, makeRecent, makeSeen, peekMyLiveIdentity, saveMyLiveIdentity } from '../utils/liveFx';
 import { guardNotOfficial, isOfficialUid } from "../utils/officialGuard";
 import { rememberMyGhost, setHideId } from "../utils/ghostMode";
 import HideIdButton from "../components/live/HideIdButton";
@@ -264,7 +264,9 @@ const leaveOwnSeatRef = useRef(null);        // leaveOwnSeat ka latest version (
 const [profileVisible, setProfileVisible] = useState(false);
 
 
-const [hostLevel,setHostLevel]=useState(1);
+// FAST ENTRY: apna naam / DP / level phone ki cache se pehle render me (room ka listener turant shuru)
+const _myLiveId = peekMyLiveIdentity(auth?.currentUser?.uid);
+const [hostLevel,setHostLevel]=useState(() => (_myLiveId && _myLiveId.level) || 1);
 
 const [hostVerifiedColor, setHostVerifiedColor] = useState("white");
 
@@ -522,9 +524,25 @@ useEffect(() => {
 }, [currentUid]);
 
 // (yahan upar isliye: neeche ke useCallback deps me ye pehle use hote hain, baad me declare karne par undefined milta tha)
-const [currentName, setCurrentName] = useState("User");
-const [currentAvatar, setCurrentAvatar] = useState(STABLE_AVATAR);
-const [currentRealName, setCurrentRealName] = useState("User");
+const [currentName, setCurrentName] = useState(() => (_myLiveId && _myLiveId.username) || "User");
+const [currentAvatar, setCurrentAvatar] = useState(() => (_myLiveId && _myLiveId.img) || STABLE_AVATAR);
+const [currentRealName, setCurrentRealName] = useState(() => (_myLiveId && _myLiveId.name) || "User");
+// LIVE JALDI KHULE: pehle room tab tak nahi khulta tha jab tak net se apna naam na aa jaye
+// (2 baar net ka wait). Ab phone me rakha naam turant -> room listener usi pal shuru.
+// Join ke waqt users doc dobara taza padha jaata hai, isliye galat naam nahi likhta.
+useEffect(() => {
+  if (_myLiveId || !currentUid) return;
+  let alive = true;
+  loadMyLiveIdentity(currentUid).then((c) => {
+    if (!alive || !c || !c.name) return;
+    setCurrentName((p) => (p === "User" ? c.username || c.name : p));
+    setCurrentRealName((p) => (p === "User" ? c.name : p));
+    setCurrentAvatar((p) => (p === STABLE_AVATAR && c.img ? c.img : p));
+    if (c.level) setHostLevel((l) => (l === 1 ? c.level : l));
+  }).catch(() => {});
+  return () => { alive = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, []);
 
 // SCALE FIX: chat + audience no longer live inside the room doc.
 // They are separate Firestore subcollections so a chat message or a
@@ -1319,13 +1337,19 @@ setCurrentRealName(realName);
 setCurrentAvatar(_me.img || STABLE_AVATAR);
 
 
+const _lvl = walletSnap.exists() ? walletLevelOf(walletSnap.data()) || 1 : 1;
 if (walletSnap.exists()) {
 
-  setHostLevel(
-    walletLevelOf(walletSnap.data()) || 1
-  );
+  setHostLevel(_lvl);
 
 }
+// agli baar live turant khule (video live bhi yahi cache use karta hai)
+saveMyLiveIdentity(currentUid, {
+  ..._me,
+  verified: isVerified(data.verified),
+  verifiedColor: data.verifiedColor || null,
+  level: _lvl,
+});
 
 log("Avatar =", data.profileImg);
 log("Username =", data.username);
