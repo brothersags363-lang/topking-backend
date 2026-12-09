@@ -3850,6 +3850,8 @@ try {
 require("./authRoutes")({ app, db, admin, verifyUser, deviceHash, isDeviceBanned });
 // Phone login: OTP WhatsApp pe (Firebase SMS band) - backend/waOtp.js
 require("./waOtp")({ app, db, admin, deviceHash, isDeviceBanned });
+// Phone wale purane accounts: admin number hata kar email lagaye + Google login usi ID me (backend/phoneToEmail.js)
+require("./phoneToEmail")({ app, db, admin, verifyUser, requireAdminDoc, generalLimiter });
 // App banners: admin bina update ke banner jode / badle (backend/appBanners.js)
 require("./appBanners")({ app, db, verifyUser, requireAdminDoc });
 // Agency UPI / Bank (create par + agency panel se edit, admin withdrawal me dikhe) - backend/agencyPayout.js

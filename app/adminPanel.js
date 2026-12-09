@@ -29,6 +29,7 @@ const ITEMS = [
   { label: "Payment Proof", icon: "cash", route: "/adminPayments", bg: "#16C784", fg: "#fff" },
   { label: "Announcement", icon: "megaphone", route: "/adminAnnouncement", bg: "#8B5CF6", fg: "#fff" },
   { label: "Banners", icon: "images", route: "/adminBanners", bg: "#FF6B00", fg: "#fff" },
+  { label: "Phone → Email", icon: "call", route: "/adminPhoneUsers", bg: "#0ea5e9", fg: "#fff" },
   { label: "Feedback", icon: "chatbox-ellipses", route: "/feedbackAdmin", bg: "#FFD700", fg: "#000" },
   { label: "Profile Details", icon: "people", route: "/profileDetails", bg: "#8e44ad", fg: "#fff" },
   { label: "Reports", icon: "flag", route: "/reportsAdmin", bg: "#e74c3c", fg: "#fff" },

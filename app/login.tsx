@@ -6,8 +6,10 @@ import {
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithCredential,
+  signInWithCustomToken,
   signInWithEmailAndPassword,
 } from '@react-native-firebase/auth';
+import { API_BASE, fetchT } from '../utils/api';
 import React, { useEffect, useRef, useState } from 'react';
 import useBackStep from '../utils/useBackStep';
 import { Alert, Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -101,7 +103,21 @@ export default function LoginScreen() {
         const tokens: any = await GoogleSignin.getTokens();
         accessToken = tokens?.accessToken || '';
       } catch (e) {}
-      const result = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken, accessToken));
+      let result: any;
+      try {
+        result = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken, accessToken));
+      } catch (e: any) {
+        // Purana phone wala account jisme admin ne yahi email lagaya -> server se usi ID me login
+        if (e?.code !== 'auth/account-exists-with-different-credential' && e?.code !== 'auth/credential-already-in-use') throw e;
+        const r = await fetchT(`${API_BASE}/auth/google-bridge`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken }),
+        });
+        const j: any = await r.json().catch(() => ({}));
+        if (!r.ok || !j?.token) throw Object.assign(new Error(j?.error || 'Google Sign In Failed'), { code: r.status === 403 ? 'auth/user-disabled' : 'bridge' });
+        result = await signInWithCustomToken(auth, j.token);
+      }
       await finishLogin(router, result.user, result.user.displayName || result.user.email?.split('@')[0] || 'user');
     } catch (error: any) {
       if (error.code === statusCodes.SIGN_IN_CANCELLED) {
