@@ -117,6 +117,7 @@ import { useJoinDelay } from '../components/live/useJoinDelay';
 import { ViewersSheet as _ViewersSheet, GiftersSheet as _GiftersSheet, RoomMenuSheet as _RoomMenuSheet, EmojiStrip } from '../components/live/RoomSheets';
 import { T } from '../components/live/liveTheme';
 import { useRoomMusic, MusicFab, MusicSheet as _MusicSheet } from '../components/live/RoomMusic';
+import TeenPattiTable from '../components/live/TeenPattiTable'; // FREE chips Teen Patti (3 log)
 
 
 import { useSafeAreaInsets, SafeAreaProvider } from 'react-native-safe-area-context';
@@ -4914,6 +4915,15 @@ return (
       </ReAnimated.View>
     )}
 
+    {/* ================= TEEN PATTI (free chips, 3 players) ================= */}
+<TeenPattiTable
+  visible={gameOpen === 'tp'}
+  roomId={roomId}
+  uid={currentUid}
+  onClose={() => setGameOpen(false)}
+  bottom={navGap}
+/>
+
     {/* ================= BOTTOM BAR ================= */}
 <MusicSheet
   visible={musicSheetVisible}
@@ -5735,6 +5745,11 @@ onPress={sendInvite}
                 <Text allowFontScaling={false} style={styles.moreTxt} numberOfLines={1}>{isHost ? 'Host' : 'Admin'}</Text>
               </TouchableOpacity>
             )}
+
+            <TouchableOpacity style={styles.moreTile} activeOpacity={0.7} onPress={() => moreGo(() => setGameOpen('tp'))}>
+              <View style={styles.moreIcon}><MaterialCommunityIcons name="cards-playing" size={22} color={T.gold} /></View>
+              <Text allowFontScaling={false} style={styles.moreTxt} numberOfLines={1}>Teen Patti</Text>
+            </TouchableOpacity>
 
             <TouchableOpacity style={styles.moreTile} activeOpacity={0.7} onPress={() => moreGo(() => setGiftersVisible(true))}>
               <View style={styles.moreIcon}><MaterialCommunityIcons name="trophy" size={22} color={T.gold} /></View>

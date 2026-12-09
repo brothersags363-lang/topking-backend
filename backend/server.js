@@ -3852,6 +3852,8 @@ require("./authRoutes")({ app, db, admin, verifyUser, deviceHash, isDeviceBanned
 require("./waOtp")({ app, db, admin, deviceHash, isDeviceBanned });
 // Phone wale purane accounts: admin number hata kar email lagaye + Google login usi ID me (backend/phoneToEmail.js)
 require("./phoneToEmail")({ app, db, admin, verifyUser, requireAdminDoc, generalLimiter });
+// Teen Patti (sirf FREE game chips, koi commission nahi) - Live Room me 3 log (backend/teenPatti.js)
+require("./teenPatti")({ app, db, admin, verifyUser, generalLimiter });
 // App banners: admin bina update ke banner jode / badle (backend/appBanners.js)
 require("./appBanners")({ app, db, verifyUser, requireAdminDoc });
 // Agency UPI / Bank (create par + agency panel se edit, admin withdrawal me dikhe) - backend/agencyPayout.js
