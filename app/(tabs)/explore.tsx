@@ -648,6 +648,7 @@ const withTimeout = <T,>(p: Promise<T>, ms = 7000): Promise<T | null> =>
 const searchAccounts = async (term: string, raw = '') => {
   if (!term) return [];
   lastSearchErr = '';
+  let serverErr = '';
   // PEHLE SERVER SE (tez + bharosemand). Server na mile tabhi phone se seedha Firestore.
   try {
     const r: any = await callApi('/search/users', { q: raw || term });
@@ -656,6 +657,7 @@ const searchAccounts = async (term: string, raw = '') => {
     }
   } catch (e: any) {
     __DEV__ && console.log('SERVER SEARCH FAIL -> phone search', e?.message);
+    serverErr = `server ${e?.status || ''} ${e?.message || ''}`.trim();
   }
   const cap = term.charAt(0).toUpperCase() + term.slice(1);
 
@@ -697,7 +699,7 @@ const searchAccounts = async (term: string, raw = '') => {
   const snaps = await Promise.all(jobs);
   // sab query fail hui (ek ka bhi jawab nahi) -> asli wajah upar bhejo
   if (snaps.every((x: any) => !x) && lastSearchErr) {
-    throw Object.assign(new Error(lastSearchErr), { searchFailed: true });
+    throw Object.assign(new Error(serverErr ? `${serverErr} / phone ${lastSearchErr}` : lastSearchErr), { searchFailed: true });
   }
 
   const map = new Map<string, any>();
