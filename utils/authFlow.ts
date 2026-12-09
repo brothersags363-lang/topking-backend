@@ -129,6 +129,10 @@ export const finishLogin = async (router: any, user: any, usernameSeed: string) 
       {
         name: user.displayName || '',
         username,
+        // SEARCH: chhote akshar wali copy (Explore me "rohit" likho to "Rohit Patel" bhi mile)
+        nameLower: String(user.displayName || '').trim().toLowerCase(),
+        usernameLower: String(username || '').toLowerCase(),
+        shortId: String(uid).slice(0, 8).toUpperCase(),
         profileImg: user.photoURL || '',
         bioText: 'bio.........',
         category: 'Video Creator',

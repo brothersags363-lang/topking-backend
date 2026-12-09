@@ -296,6 +296,19 @@ export default function ProfileScreen() {
 
       if (!docSnap.exists()) return null;
       const data = docSnap.data();
+      // SEARCH BY ID: ID card par dikhne wala TOPKING ID (uid ke pehle 8 akshar) users doc me bhi rakho,
+      // taaki Explore me koi bhi us ID se dhoondh sake. Ek hi baar likhta hai.
+      const _myShort = String(uid).slice(0, 8).toUpperCase();
+      const _nl = String(data.name || '').trim().toLowerCase();
+      const _ul = String(data.username || '').toLowerCase();
+      if (data.shortId !== _myShort || data.nameLower !== _nl || data.usernameLower !== _ul) {
+        // search ke liye: ID + chhote akshar wala naam / username (ek hi baar, badalne par dobara)
+        setDoc(doc(db, 'users', uid), {
+          ...(!data.topkingId && !data.userNumber ? { shortId: _myShort } : {}),
+          nameLower: _nl,
+          usernameLower: _ul,
+        }, { merge: true }).catch(() => {});
+      }
 
       setHasAgency(data.agencyApproved === true);
 

@@ -3852,6 +3852,46 @@ require("./authRoutes")({ app, db, admin, verifyUser, deviceHash, isDeviceBanned
 require("./waOtp")({ app, db, admin, deviceHash, isDeviceBanned });
 // Phone wale purane accounts: admin number hata kar email lagaye + Google login usi ID me (backend/phoneToEmail.js)
 require("./phoneToEmail")({ app, db, admin, verifyUser, requireAdminDoc, generalLimiter });
+
+// SEARCH BY ID (ek baar): har user ke doc me shortId = uid ke pehle 8 akshar (bade) - yahi
+// profile ke ID card par "TOPKING ID" dikhta hai. Explore me isse koi bhi kisi ko dhoondh sake.
+// Naye / profile kholne wale users ka app khud likhta hai; ye purane sab users ke liye ek hi baar.
+setTimeout(async () => {
+  const metaRef = db.collection("meta").doc("searchFieldsBackfill2");
+  try {
+    const m = await metaRef.get();
+    if (m.exists && m.data().done) return;
+    const FP = admin.firestore.FieldPath;
+    let last = null;
+    let fixed = 0;
+    for (let page = 0; page < 400; page++) {
+      let q = db.collection("users").orderBy(FP.documentId()).select("shortId", "topkingId", "name", "username", "nameLower", "usernameLower").limit(400);
+      if (last) q = q.startAfter(last);
+      const snap = await q.get();
+      if (snap.empty) break;
+      const batch = db.batch();
+      let n = 0;
+      snap.docs.forEach((d) => {
+        const want = d.id.slice(0, 8).toUpperCase();
+        const nl = String(d.get("name") || "").trim().toLowerCase();
+        const ul = String(d.get("username") || "").toLowerCase();
+        const upd = {};
+        if (d.get("shortId") !== want && !d.get("topkingId")) upd.shortId = want;
+        if (d.get("nameLower") !== nl) upd.nameLower = nl;
+        if (d.get("usernameLower") !== ul) upd.usernameLower = ul;
+        if (Object.keys(upd).length) { batch.set(d.ref, upd, { merge: true }); n++; }
+      });
+      if (n) await batch.commit();
+      fixed += n;
+      last = snap.docs[snap.docs.length - 1];
+      if (snap.size < 400) break;
+    }
+    await metaRef.set({ done: true, fixed, at: admin.firestore.FieldValue.serverTimestamp() });
+    console.log("SEARCH FIELDS BACKFILL done:", fixed);
+  } catch (e) {
+    console.error("SHORT ID BACKFILL ERROR:", e && e.message);
+  }
+}, 30 * 1000);
 // App banners: admin bina update ke banner jode / badle (backend/appBanners.js)
 require("./appBanners")({ app, db, verifyUser, requireAdminDoc });
 // Agency UPI / Bank (create par + agency panel se edit, admin withdrawal me dikhe) - backend/agencyPayout.js

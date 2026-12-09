@@ -653,7 +653,24 @@ const searchAccounts = async (term: string, raw = '') => {
       )
     );
 
-  const jobs = [mk('username', term), mk('name', term), mk('name', cap)];
+  const jobs: Promise<any>[] = [mk('username', term), mk('name', term), mk('name', cap)];
+  // NAAM / USERNAME kaise bhi likho: chhote akshar wala naam (nameLower), har shabd bada
+  // ("rohit patel" -> "Rohit Patel"), aur space ki jagah _ / bina space ("rohit patel" -> rohit_patel)
+  jobs.push(mk('nameLower', term), mk('usernameLower', term));
+  const words = term.replace(/\s+/g, ' ').trim();
+  if (words.includes(' ')) {
+    const title = words.split(' ').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    jobs.push(mk('name', title), mk('username', words.replace(/ /g, '_')), mk('username', words.replace(/ /g, '')));
+  }
+  // ID SEARCH: profile ke ID card wala "TOPKING ID" (8 akshar) ya poora user ID
+  const idRaw = raw.trim().replace(/^[@#]+/, '').replace(/^id[:\s]*/i, '');
+  if (/^[a-z0-9]{6,12}$/i.test(idRaw)) {
+    jobs.push(withTimeout(getDocs(query(collection(db, 'users'), where('shortId', '==', idRaw.toUpperCase()), limit(5)))));
+    jobs.push(withTimeout(getDocs(query(collection(db, 'users'), where('topkingId', '==', idRaw), limit(2)))));
+  }
+  if (/^[A-Za-z0-9]{20,40}$/.test(idRaw)) {
+    jobs.push(withTimeout(getDoc(doc(db, 'users', idRaw)).then((d: any) => ({ docs: d.exists() ? [d] : [] }))));
+  }
   // user ne bade akshar me likha (jaise "Rahul_King") -> wo bhi dhundo
   const r = raw.trim().replace(/^[@#]+/, '');
   if (r && r !== term && r !== cap) jobs.push(mk('username', r), mk('name', r));
@@ -673,7 +690,11 @@ const searchAccounts = async (term: string, raw = '') => {
     .map((u) => ({ ...u, level: levelCache.get(u.id) ?? u.level ?? 1 }));
 
   // exact / starts-with username pehle
+  const idUp = idRaw.toUpperCase();
   users.sort((a: any, b: any) => {
+    const ai = a.shortId === idUp || a.id === idRaw ? -1 : 0;
+    const bi = b.shortId === idUp || b.id === idRaw ? -1 : 0;
+    if (ai !== bi) return ai - bi;
     const au = String(a.username || '').toLowerCase();
     const bu = String(b.username || '').toLowerCase();
     const ae = au === term ? 0 : au.startsWith(term) ? 1 : 2;

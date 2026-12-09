@@ -237,6 +237,9 @@ export default function EditProfileScreen() {
         {
           name: cleanName,
           username: cleanUsername,
+          // SEARCH: chhote akshar wali copy (Explore search ke liye)
+          nameLower: String(cleanName || '').trim().toLowerCase(),
+          usernameLower: String(cleanUsername || '').toLowerCase(),
           birthday: bday.iso,
           bioText: clampBio(bio).trim(),
           category,
