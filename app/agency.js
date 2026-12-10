@@ -20,6 +20,7 @@ import { scopedBackHandler } from "../utils/scopedBack";
 import { auth, db } from "./firebaseConfig";
 
 import { useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "../utils/safeRouter";
 import useIsAdmin from "./useIsAdmin";
 import useIsOfficial from "./useIsOfficial";
@@ -282,6 +283,8 @@ const HostWithdrawalsModal = memo(function HostWithdrawalsModal({ visible, agenc
 });
 
 export default function Agency(){
+// Mobile ke neeche wale (navigation) bar ke upar tak content - "Show more" bar ke neeche na chhupe
+const insets = useSafeAreaInsets();
 
   const router = useRouter();
   // ADMIN: admin kisi bhi agency ke andar ja sakta hai (agencyPanel -> View -> agencyId param)
@@ -950,7 +953,7 @@ return(
 
 <View style={{flex:1}}>
 
-<ScrollView style={styles.container}>
+<ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: (insets.bottom || 0) + 40 }}>
 
 <Image
 source={{

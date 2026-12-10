@@ -2222,8 +2222,8 @@ useEffect(() => {
   const v = videos[currentIndex];
   const uid = v && v.userId;
   if (!uid || uid === auth.currentUser.uid) return;
-  const t1 = setTimeout(() => prefetchProfile(uid, 'user'), 1500);
-  const t2 = setTimeout(() => prefetchProfile(uid, 'videos'), 4000);
+  const t1 = setTimeout(() => prefetchProfile(uid, 'user'), 2500);
+  const t2 = setTimeout(() => prefetchProfile(uid, 'videos'), 6000);
   return () => { clearTimeout(t1); clearTimeout(t2); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
 }, [currentIndex, videos[currentIndex]?.userId]);

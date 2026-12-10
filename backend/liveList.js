@@ -103,11 +103,68 @@ module.exports = function registerLiveList(app, { admin, db }) {
   let builtAt = 0;
   let dirty = true;
 
+  // ---------------------------------------------------------------
+  // ROOMSTAT (BAJAT METER): har room doc ka badlav room ke HAR viewer ko poora doc bhejta hai
+  // (1 read + poore doc ka download). Server pehle se rooms sun raha hai, isliye yahan bina kisi
+  // extra read ke naap lete hain: kaunsa room kitni baar badla, doc kitna bada, kaunsa field
+  // sabse zyada badla. Har 15 min Render Logs me "ROOMSTAT" likhta hai.
+  // ---------------------------------------------------------------
+  const stat = { since: Date.now(), rooms: new Map(), fields: new Map(), prev: new Map() };
+  const noteChange = (id, d) => {
+    let size = 0;
+    try { size = JSON.stringify(d).length; } catch (_) {}
+    const viewers = Math.max(1, Number(d.viewerCount) || 0);
+    const r = stat.rooms.get(id) || { n: 0, size: 0, viewers: 0, estReads: 0, estBytes: 0, host: d.hostName || d.host || "" };
+    r.n += 1;
+    r.size = size;
+    r.viewers = viewers;
+    r.estReads += viewers;
+    r.estBytes += viewers * size;
+    stat.rooms.set(id, r);
+    const old = stat.prev.get(id);
+    if (old) {
+      const keys = new Set([...Object.keys(old), ...Object.keys(d)]);
+      keys.forEach((k) => {
+        let a = "", b = "";
+        try { a = JSON.stringify(old[k]); b = JSON.stringify(d[k]); } catch (_) {}
+        if (a !== b) {
+          const f = stat.fields.get(k) || { n: 0, estReads: 0 };
+          f.n += 1;
+          f.estReads += viewers;
+          stat.fields.set(k, f);
+        }
+      });
+    }
+    stat.prev.set(id, d);
+  };
+  setInterval(() => {
+    try {
+      const mins = Math.max(1, Math.round((Date.now() - stat.since) / 60000));
+      const rooms = Array.from(stat.rooms.entries()).sort((a, b) => b[1].estBytes - a[1].estBytes).slice(0, 8);
+      const fields = Array.from(stat.fields.entries()).sort((a, b) => b[1].estReads - a[1].estReads).slice(0, 12);
+      let totR = 0, totB = 0;
+      stat.rooms.forEach((r) => { totR += r.estReads; totB += r.estBytes; });
+      console.log(`ROOMSTAT last ${mins} min: room-doc reads ~${totR}, download ~${(totB / 1048576).toFixed(1)} MB`);
+      rooms.forEach(([id, r]) => console.log(
+        `ROOMSTAT room ${id.slice(0, 8)} (${String(r.host).slice(0, 14)}): updates=${r.n} docSize=${(r.size / 1024).toFixed(1)}KB viewers=${r.viewers} reads~${r.estReads} MB~${(r.estBytes / 1048576).toFixed(1)}`));
+      console.log("ROOMSTAT fields (kaunsa badlav kitne reads): " + fields.map(([k, f]) => `${k}=${f.estReads}`).join(", "));
+    } catch (_) {}
+    stat.since = Date.now();
+    stat.rooms.clear();
+    stat.fields.clear();
+    // prev rakho (agla diff sahi ho), sirf band rooms hatao
+    if (stat.prev.size > 500) stat.prev.clear();
+  }, 15 * 60 * 1000).unref();
+
   const apply = (key) => (snap) => {
     const m = maps[key];
     snap.docChanges().forEach((c) => {
-      if (c.type === "removed") m.delete(c.doc.id);
-      else m.set(c.doc.id, trim(c.doc.id, c.doc.data()));
+      if (c.type === "removed") { m.delete(c.doc.id); stat.prev.delete(c.doc.id); }
+      else {
+        const d = c.doc.data();
+        m.set(c.doc.id, trim(c.doc.id, d));
+        if (key === "num" || !maps.num.has(c.doc.id)) { try { noteChange(c.doc.id, d); } catch (_) {} }
+      }
     });
     ready = true;
     dirty = true;

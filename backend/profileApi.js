@@ -58,6 +58,8 @@ module.exports = function profileApi({ app, db, admin, verifyUser, generalLimite
   const totalsCache = mk();
   const countCache = mk();
   const roomCache = mk();
+  const firstPageCache = mk(); // BAJAT: ek creator ki pehli videos 30 sec tak sab viewers ke liye ek hi baar padhi
+  const userCache = mk();      // BAJAT: users + wallets doc 20 sec (feed me ek creator ko bahut log dekhte hain)
   const get = (m, k, ttl) => {
     const h = m.get(k);
     return h && Date.now() - h.at < ttl ? h.v : undefined;
@@ -160,11 +162,19 @@ module.exports = function profileApi({ app, db, admin, verifyUser, generalLimite
       if (!okId(uid)) return res.status(400).json({ success: false, error: "Bad uid" });
       const size = Math.max(6, Math.min(60, Number(req.body.size) || 30));
       const cursor = req.body.cursor && typeof req.body.cursor === "object" ? req.body.cursor : null;
+      const own = req.user && req.user.uid === uid; // apni profile hamesha taaza (naya upload turant dikhe)
+      const ck = uid + ":" + size;
+      if (!cursor && !own) {
+        const hit = get(firstPageCache, ck, 30 * 1000);
+        if (hit) return res.json(hit);
+      }
       const [page, pins] = await Promise.all([
         videoPage(uid, cursor, size),
         cursor ? Promise.resolve(null) : pinsOf(uid),
       ]);
-      return res.json({ success: true, ...page, pins: pins || undefined });
+      const out = { success: true, ...page, pins: pins || undefined };
+      if (!cursor && !own) put(firstPageCache, ck, out);
+      return res.json(out);
     } catch (e) {
       console.error("PROFILE VIDEOS ERROR:", e && e.message);
       return res.status(500).json({ success: false, error: "Videos failed" });
@@ -220,9 +230,21 @@ module.exports = function profileApi({ app, db, admin, verifyUser, generalLimite
         return v;
       };
 
+      // doc snapshot jaisa chhota object, 20 sec cache
+      const cachedDoc = async (key, fn) => {
+        const hit = get(userCache, key, 20 * 1000);
+        if (hit) return hit;
+        const d = await fn();
+        const v = { exists: !!d.exists, data: () => (d.exists ? d.data() : undefined) };
+        put(userCache, key, v);
+        return v;
+      };
+
       const [uSnap, wSnap, f1, f2, bl1, bl2, followers, following, likedCount] = await Promise.all([
-        users.doc(uid).get(),
-        db.collection("wallets").doc(uid).get().catch(() => null),
+        own ? users.doc(uid).get() : cachedDoc("u:" + uid, () => users.doc(uid).get()),
+        own
+          ? db.collection("wallets").doc(uid).get().catch(() => null)
+          : cachedDoc("w:" + uid, () => db.collection("wallets").doc(uid).get()).catch(() => null),
         me && !own ? follows.doc(`${me}_${uid}`).get().catch(() => null) : null,
         me && !own ? follows.doc(`${uid}_${me}`).get().catch(() => null) : null,
         me && !own ? db.collection("blockedUsers").doc(`${me}_${uid}`).get().catch(() => null) : null,
