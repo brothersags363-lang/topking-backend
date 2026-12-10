@@ -11,6 +11,7 @@ import { Platform, StyleSheet, Text, TouchableOpacity, View, type LayoutChangeEv
 import { Ionicons } from '@expo/vector-icons';
 import { getAuth } from '@react-native-firebase/auth';
 import { useRouter } from '../utils/safeRouter';
+import { usePathname } from 'expo-router';
 // @ts-ignore (JS file)
 import { requireLogin } from '../utils/requireLogin';
 import { useInboxBadge } from '../utils/messages/useInboxBadge';
@@ -24,8 +25,28 @@ type Props = {
   children?: React.ReactNode; // nav ke theek upar kuch dikhana ho (jaise seek bar)
 };
 
+// Ye pages ek hi (tabs) ke andar hain -> inke beech jaana = sirf tab badalna (screen dobara nahi banti)
+const TAB_PATHS = new Set(['/', '/profile', '/explore', '/messages', '/allvideo', '/follow', '/discover']);
+
 const AppBottomNav = memo(function AppBottomNav({ onLayout, children }: Props) {
   const router = useRouter();
+  const pathname = usePathname();
+
+  // TURANT (TikTok jaisa): All Live / User Profile jaise upar wale page se Home dabaya to pehle
+  // router.replace('/') NAYA poora Home bana deta tha (feed dobara load -> 6-10 sec kaala screen,
+  // aur purana Home bhi memory me pada rehta tha). Ab upar ke pages band karke PEHLE se bane
+  // Home par wapas -> feed wahi, video wahi, turant.
+  const goTab = (href: string) => {
+    try {
+      if (!TAB_PATHS.has(pathname) && (router as any).canDismiss && (router as any).canDismiss()) {
+        (router as any).dismissAll();
+        setTimeout(() => { try { router.navigate(href as any); } catch (e) {} }, 0);
+        return;
+      }
+      if (TAB_PATHS.has(pathname)) { router.navigate(href as any); return; }
+    } catch (e) {}
+    router.replace(href as any);
+  };
   const inboxCount = useInboxBadge();
 
   const goProfile = () => {
@@ -33,7 +54,7 @@ const AppBottomNav = memo(function AppBottomNav({ onLayout, children }: Props) {
       router.push('/login' as any);
       return;
     }
-    router.replace('/profile' as any);
+    goTab('/profile');
   };
 
   return (
@@ -45,12 +66,12 @@ const AppBottomNav = memo(function AppBottomNav({ onLayout, children }: Props) {
 
       <View style={styles.bottomNav}>
         {/* HOME */}
-        <TouchableOpacity style={styles.navItem} onPress={() => router.replace('/' as any)}>
+        <TouchableOpacity style={styles.navItem} onPress={() => goTab('/')}>
           <Ionicons name="home-outline" size={26} color="#fff" />
         </TouchableOpacity>
 
         {/* SEARCH */}
-        <TouchableOpacity style={styles.navItem} onPress={() => { if (requireLogin(router)) router.replace('/explore' as any); }}>
+        <TouchableOpacity style={styles.navItem} onPress={() => { if (requireLogin(router)) goTab('/explore'); }}>
           <Ionicons name="search" size={28} color="#fff" />
         </TouchableOpacity>
 
@@ -62,7 +83,7 @@ const AppBottomNav = memo(function AppBottomNav({ onLayout, children }: Props) {
         </TouchableOpacity>
 
         {/* MESSAGES */}
-        <TouchableOpacity style={styles.navItem} onPress={() => { if (requireLogin(router)) router.replace('/messages' as any); }}>
+        <TouchableOpacity style={styles.navItem} onPress={() => { if (requireLogin(router)) goTab('/messages'); }}>
           <View>
             <Ionicons name="mail-outline" size={26} color="#fff" />
             {inboxCount > 0 && (

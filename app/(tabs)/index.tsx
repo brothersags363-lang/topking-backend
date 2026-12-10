@@ -1091,6 +1091,7 @@ useEffect(() => {
       // net / Firestore ka wait kiye bina. Naya feed neeche peeche se judta rehta hai.
       // (Sirf cold start par; dusri screen se wapas aane par memory wala resume chalta hai.)
       let warmShown = null;
+      let resumeShown = false;
       try {
         const [warmSeen, warmList, memResume] = await Promise.all([
           loadSeenMap(),
@@ -1098,7 +1099,29 @@ useEffect(() => {
           loadResume(),
         ]);
         if (cancelled) return;
-        if (!(memResume && memResume.videos && memResume.videos.length)) {
+        if (memResume && memResume.videos && memResume.videos.length) {
+          // TURANT WAPSI (TikTok jaisa): live / dusre page se wapas aaye to wahi feed + wahi video
+          // TURANT. Pehle yahan blocked users + video page + authors check (phone ki Firestore query,
+          // 5-6 sec) ka wait hota tha -> kaala skeleton. Ab pehle dikhao, check peeche se.
+          const curId = memResume.videos[memResume.index]?.id;
+          const quick = memResume.videos.filter(
+            (v) => v && v.id && v.status !== "blocked" && v.hidden !== true && v.forYouRemoved !== true && !forYouRemovedIds.has(v.id)
+          );
+          if (quick.length) {
+            const found = quick.findIndex((v) => v.id === curId);
+            const qi = found >= 0 ? found : 0;
+            resumeShown = true;
+            seenRef.current = warmSeen;
+            initialIndexRef.current = qi;
+            lastViewableIndexRef.current = qi;
+            lastViewableIdRef.current = quick[qi].id;
+            setCurrentIndex(qi);
+            setActiveVideo(qi);
+            setMountIndex(qi);
+            setVideos(quick);
+            setLoading(false);
+          }
+        } else {
           const now = Date.now();
           const list = warmList.filter(
             (v) => v.status !== "blocked" && v.hidden !== true && v.forYouRemoved !== true && !forYouRemovedIds.has(v.id) && !isRecentlySeen(warmSeen, v.id, now)
@@ -1199,6 +1222,17 @@ useEffect(() => {
 
       await ingestSnap(firstSnap, session);
       if (cancelled || session !== sessionRef.current) return;
+
+      if (restoredList && resumeShown) {
+        // list pehle hi dikh rahi hai -> sirf aage wali (abhi tak na dekhi) blocked / hata di gayi videos hatao.
+        // Jo video chal rahi hai / peeche hai use nahi chhedte (warna video khisak jaati).
+        const okIds = new Set(restoredList.map((v) => v.id));
+        const cur = currentIndexRef.current || 0;
+        setVideos((prev) => prev.filter((v, i) => i <= cur || okIds.has(v.id)));
+        syncHasMore();
+        ensurePool(NEXT_BATCH_WANT * 2, session).catch(() => {});
+        return;
+      }
 
       if (restoredList) {
         initialIndexRef.current = restoredIdx;
