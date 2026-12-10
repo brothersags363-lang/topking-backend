@@ -41,6 +41,8 @@ function warmFor(target) {
     } else if (/(LiveRoom|LivePrivate|MultiGuestRoom|videolive)$/.test(path) && params.id) {
       const { prefetchLiveRoom } = require('./serverFirst');
       prefetchLiveRoom(String(params.id)).catch(() => {});
+      // aawaz turant: Agora token bhi abhi se (room khulte hi join, token ka wait nahi)
+      try { require('./agoraToken').prefetchAgoraToken(String(params.id)); } catch (e) {}
     }
   } catch (e) {}
 }

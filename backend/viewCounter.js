@@ -12,7 +12,7 @@
 //                shutdown me:  await views.flush();
 // =====================================================================
 
-const FLUSH_MS = 3 * 60 * 1000;           // har 3 min me Firestore me likho
+const FLUSH_MS = 3 * 60 * 1000;           // har 3 min me Firestore me likho (BAJAT: har write par creatorTick function bhi chalta hai). Views phir bhi turant dikhte hain: profileApi memory wale views jodta hai
 const DEDUPE_MS = 30 * 60 * 1000;         // same user + same video: 30 min me ek hi view
 const MAX_IDS_PER_REQ = 60;
 const ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
@@ -61,6 +61,10 @@ module.exports = function registerViewCounter({ app, db, admin, verifyUser, gene
   }
 
   setInterval(() => { flush().catch(() => {}); }, FLUSH_MS).unref();
+
+  // TURANT VIEWS: jo views abhi memory me hain (Firestore me likhe nahi gaye) wo bhi profile ki
+  // videos list me jod kar dikhao (backend/profileApi.js) -> creator ko view turant dikhe, extra write nahi.
+  global.__pendingViews = (id) => (pending.get(id) || 0);
 
   app.post("/videos/views", generalLimiter, verifyUser, (req, res) => {
     const uid = req.user.uid;

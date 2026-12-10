@@ -1,13 +1,13 @@
 // utils/viewQueue.js
 // Video views ab seedha Firestore me nahi likhte (1 view = 1 write tha).
-// Views yahan jama hote hain aur ~45 sec me ek request me server (/videos/views) ko jaate hain;
+// Views yahan jama hote hain aur ~10 sec me ek request me server (/videos/views) ko jaate hain;
 // server sab users ke views jodkar har video par 3 min me ek hi write karta hai.
 // Server purana ho (route nahi mila) ya guest ho to pehle jaisa seedha Firestore update.
 import { AppState } from 'react-native';
 import { doc, updateDoc, increment } from '@react-native-firebase/firestore';
 import { callApi } from './api';
 
-const FLUSH_MS = 45 * 1000;
+const FLUSH_MS = 10 * 1000; // pehle 45 sec -> views der se pahunchte the (request halki hai, Firestore 0)
 const MAX_BATCH = 50;
 const MAX_QUEUE = 300;
 

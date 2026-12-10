@@ -39,6 +39,7 @@ config.transformer = {
 // bas phone ke reads gine jaate hain -> Render Logs me "READMETER"). Band karna ho to ye block hata do.
 const path = require('path');
 const METER_FILE = path.resolve(__dirname, 'utils/fsMeter.js');
+const prevResolveRequest = config.resolver.resolveRequest; // pehle se koi resolver ho to use bhi chalne do
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (
     moduleName === '@react-native-firebase/firestore' &&
@@ -47,6 +48,7 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   ) {
     return { type: 'sourceFile', filePath: METER_FILE };
   }
+  if (typeof prevResolveRequest === 'function') return prevResolveRequest(context, moduleName, platform);
   return context.resolveRequest(context, moduleName, platform);
 };
 

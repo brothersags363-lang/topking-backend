@@ -2475,7 +2475,7 @@ if (!agoraKickRef.current) {
         scheduleAgoraReconnectRef.current && scheduleAgoraReconnectRef.current();
       });
     }, 50);
-  }, 1200);
+  }, 450); // pehle 1.2 sec idle ka wait -> aawaz der se
 }
 
 }
@@ -2553,6 +2553,32 @@ if (
   hostLevel,
   nameGateOpen,
 ]);
+
+// AAWAZ TURANT (TikTok jaisa): room ka data (server se / cache se / listener se) aate hi Agora join.
+// Pehle sirf room listener ke andar se join hota tha -> pehle apna naam load (max 3 sec), phir listener
+// ka server jawab, phir 1.2 sec idle ka wait = room khulne ke 3-4 sec baad aawaz. Join ke liye naam
+// ki zarurat hi nahi. (initAgora khud dobara join hone se rokta hai.)
+useEffect(() => {
+  if (!roomData || !currentUid || agoraEngineRef.current || agoraKickRef.current) return;
+  if (exitingRef.current || roomEndedRef.current) return;
+  if (roomData.status === 'ended') return;
+  if (roomData.kicked && roomData.kicked[currentUid] && roomData.hostId !== currentUid) return;
+  const seats = roomData.seatsData || {};
+  let role = 'listener';
+  if (seats.seat_1?.userId === currentUid) role = 'host';
+  else if (Object.keys(seats).some((k) => k !== 'seat_1' && seats[k]?.userId === currentUid)) role = 'speaker';
+  agoraKickRef.current = true;
+  runWhenIdle(() => {
+    setTimeout(() => {
+      agoraKickRef.current = false;
+      if (exitingRef.current || roomEndedRef.current || agoraEngineRef.current) return;
+      Promise.resolve(initAgora(role)).catch(() => {
+        scheduleAgoraReconnectRef.current && scheduleAgoraReconnectRef.current();
+      });
+    }, 30);
+  }, 450);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [roomData, currentUid]);
 
 
 // SCALE FIX: dedicated chat listener.
