@@ -2,6 +2,8 @@
 import DpMagicPlayer from '../components/live/DpMagicPlayer';
 // @ts-ignore (JS file)
 import { GiftWarmup } from '../components/live/GiftIcon';
+// @ts-ignore (JS file)
+import { setMeterRoute } from '../utils/fsMeter';
 import '../utils/silenceLogs';
 import { Stack, usePathname, useGlobalSearchParams, router as expoRouter } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
@@ -122,6 +124,7 @@ function RouteTracker({ currentRef, pathRef }: { currentRef: any; pathRef: any }
     currentRef.current = { pathname, userId: u || '', id: idp || '' };
     pathRef.current = pathname;
     setCurrentPath(pathname); // scoped back handlers ko batao ki abhi kaunsi screen upar hai
+    try { setMeterRoute(pathname); } catch (e) {} // bajat meter: reads kis screen ke
   }, [pathname, u, idp]);
 
   return null;

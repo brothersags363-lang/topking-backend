@@ -1496,7 +1496,6 @@ export default function ExplorePage() {
         loadTopVideos(),
         loadTags(),
         loadTopKing(),
-        getCurrentUserProfile(),
       ]);
       homeCache.ts = Date.now();
       saveHomeToDisk();
@@ -1518,7 +1517,6 @@ export default function ExplorePage() {
       await Promise.all([
         loadTopVideos(),
         loadTags(),
-        getCurrentUserProfile(),
         loadTopKing(true),
       ]);
       homeCache.ts = Date.now();
@@ -1827,10 +1825,10 @@ export default function ExplorePage() {
           style={styles.profileButton}
           onPress={() => router.push('/profile')}
         >
-          <Image
-            source={{ uri: profileImg || DEFAULT_AVATAR }}
-            style={styles.profileHeaderImage}
-          />
+          {/* SIMPLE: neeche menu jaisa profile icon (pehle apni DP aati thi -> uske liye Firestore read + photo load) */}
+          <View style={styles.profileHeaderIcon}>
+            <Ionicons name="person-outline" size={24} color="#fff" />
+          </View>
         </TouchableOpacity>
 
         {/* Search Box */}
@@ -2143,6 +2141,15 @@ const styles = StyleSheet.create({
 
 profileButton: {
   marginRight: 10,
+},
+
+profileHeaderIcon: {
+  width: 42,
+  height: 42,
+  borderRadius: 21,
+  alignItems: 'center',
+  justifyContent: 'center',
+  backgroundColor: 'rgba(255,255,255,0.08)',
 },
 
 profileHeaderImage: {

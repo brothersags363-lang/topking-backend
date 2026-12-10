@@ -35,4 +35,19 @@ config.transformer = {
   },
 };
 
+// BAJAT METER: '@react-native-firebase/firestore' ki jagah utils/fsMeter.js (asli module hi chalta hai,
+// bas phone ke reads gine jaate hain -> Render Logs me "READMETER"). Band karna ho to ye block hata do.
+const path = require('path');
+const METER_FILE = path.resolve(__dirname, 'utils/fsMeter.js');
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (
+    moduleName === '@react-native-firebase/firestore' &&
+    context.originModulePath !== METER_FILE &&
+    !String(context.originModulePath || '').includes(`${path.sep}node_modules${path.sep}`)
+  ) {
+    return { type: 'sourceFile', filePath: METER_FILE };
+  }
+  return context.resolveRequest(context, moduleName, platform);
+};
+
 module.exports = config;

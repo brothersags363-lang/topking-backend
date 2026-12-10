@@ -38,7 +38,15 @@ module.exports = function profileApi({ app, db, admin, verifyUser, generalLimite
     return out;
   };
   const msOf = (x) => (x && typeof x === "object" && x.__ts != null ? Number(x.__ts) : Number(x) || 0);
-  const vid = (d) => ({ id: d.id, ...plain(d.data() || {}) });
+  // views me wo bhi jodo jo server ki memory me hain (abhi Firestore me nahi likhe) -> views turant
+  const withPending = (v) => {
+    try {
+      const n = typeof global.__pendingViews === "function" ? global.__pendingViews(v.id) : 0;
+      if (n > 0) v.views = (Number(v.views) || 0) + n;
+    } catch (e) {}
+    return v;
+  };
+  const vid = (d) => withPending({ id: d.id, ...plain(d.data() || {}) });
 
   // Doosre user ka private data kabhi nahi bhejte
   const PRIVATE = new Set([
@@ -306,6 +314,48 @@ module.exports = function profileApi({ app, db, admin, verifyUser, generalLimite
       return res.status(500).json({ success: false, error: "Rooms failed" });
     }
   });
+
+  // ---------------- READMETER (bajat jaanch): ~20% phones apne Firestore reads ginkar bhejte hain ----------------
+  // POST /debug/reads { counts: { "route | kind collection": n } }  -> har 15 min Logs me top list. Firebase 0.
+  const meter = new Map();
+  const meterUsers = new Set();
+  let meterSince = Date.now();
+  app.post("/debug/reads", generalLimiter, verifyUser, (req, res) => {
+    try {
+      const c = req.body && req.body.counts;
+      if (c && typeof c === "object") {
+        let i = 0;
+        for (const k of Object.keys(c)) {
+          if (++i > 200) break;
+          const n = Number(c[k]);
+          if (!Number.isFinite(n) || n <= 0 || n > 1e6) continue;
+          const key = String(k).slice(0, 90);
+          meter.set(key, (meter.get(key) || 0) + n);
+        }
+        if (req.user && req.user.uid) meterUsers.add(req.user.uid);
+        if (meter.size > 3000) meter.clear();
+      }
+    } catch (e) {}
+    return res.json({ success: true });
+  });
+  setInterval(() => {
+    try {
+      if (!meter.size) return;
+      const mins = Math.max(1, Math.round((Date.now() - meterSince) / 60000));
+      const rows = Array.from(meter.entries()).sort((a, b) => b[1] - a[1]);
+      let tot = 0;
+      rows.forEach((r) => { tot += r[1]; });
+      console.log(`READMETER last ${mins} min: ${meterUsers.size} phones (~20% users), reads=${tot} (sab users ~${tot * 5})`);
+      // collection ke hisaab se kul
+      const byColl = new Map();
+      rows.forEach(([k, n]) => { const c = k.split(" | ")[1] || k; byColl.set(c, (byColl.get(c) || 0) + n); });
+      console.log("READMETER by collection: " + Array.from(byColl.entries()).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, n]) => `${k}=${n}`).join(", "));
+      rows.slice(0, 25).forEach(([k, n]) => console.log(`READMETER ${n}  ${k}`));
+    } catch (e) {}
+    meter.clear();
+    meterUsers.clear();
+    meterSince = Date.now();
+  }, 15 * 60 * 1000).unref();
 
   // ---------------- live room (entry turant) ----------------
   app.post("/live/room", generalLimiter, verifyUser, async (req, res) => {
