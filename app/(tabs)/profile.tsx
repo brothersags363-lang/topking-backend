@@ -623,7 +623,11 @@ export default function ProfileScreen() {
           setLoading(false);
           router.replace('/setupProfile'); // naya user: photo, name, username, password
           return;
-        } else if (userSnap.data()?.usernameSet === false) {
+        } else if (
+          userSnap.data()?.usernameSet === false ||
+          userSnap.data()?.profileSetupDone === false ||
+          !userSnap.data()?.username
+        ) {
           // Username add nahi kiya -> profile mat kholo, Edit Profile par bhejo
           setLoading(false);
           router.replace('/setupProfile'); // naya user: photo, name, username, password

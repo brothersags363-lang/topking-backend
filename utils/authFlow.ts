@@ -43,7 +43,9 @@ export const routeAfterLogin = async (router: any, uid: string) => {
   try {
     const snap = await getDoc(doc(db, 'users', uid));
     const d: any = snap.exists() ? snap.data() : null;
-    if (!d || d.usernameSet === false || d.profileSetupDone === false) {
+    // NAYA USER FIX: login ke waqt server (device register / session) users doc me pehle hi
+    // 1-2 field likh deta hai -> doc "hai" par username nahi -> pehle seedha profile khul jaati thi.
+    if (!d || !d.username || d.usernameSet === false || d.profileSetupDone === false) {
       router.replace('/setupProfile');
       return;
     }
@@ -122,7 +124,10 @@ export const finishLogin = async (router: any, user: any, usernameSeed: string) 
 
   const userRef = doc(db, 'users', uid);
   const userSnap = await getDoc(userRef);
-  if (!userSnap.exists()) {
+  // doc ho sakta hai pehle se bana ho (server ne sirf session / deviceRegistered likha) -> username
+  // nahi hai to NAYA user hi maano (warna setup page skip ho jaata tha)
+  const prev: any = userSnap.exists() ? userSnap.data() || {} : null;
+  if (!prev || !prev.username) {
     const username = await createUniqueUsername(usernameSeed);
     await setDoc(
       userRef,
