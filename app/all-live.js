@@ -30,7 +30,7 @@ import { useNavigation } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
 import { listenRecentRooms } from '../utils/recentRooms';
 import { setLivePreview } from '../utils/livePreview';
-import { prefetchLiveRoom, prefetchLiveRooms } from '../utils/serverFirst';
+import { prefetchLiveRooms } from '../utils/serverFirst';
 import useSwipeTabs from '../utils/useSwipeTabs';
 import { ensureUsername, hasUsernameCached, checkUsername } from '../utils/usernameGate';
 
@@ -449,10 +449,7 @@ const SeatAvatar = memo(function SeatAvatar({ uid, fallbackImg }) {
 
 const LiveCard = memo(function LiveCard({ stream, onPress, opening, isTop, firstScreen }) {
   const handlePress = useCallback(() => onPress(stream), [onPress, stream]);
-  // UNGLI LAGTE HI room ka data mangwao (tap poora hone tak ~150ms bach jaate hain)
-  const handlePressIn = useCallback(() => {
-    if (stream.type !== 'video') prefetchLiveRoom(stream.id).catch(() => {});
-  }, [stream.id, stream.type]);
+
   const focused = useContext(FocusContext);
   // LIVE: host ne DP / naam badla to room doc ka wait nahi, users/{hostId} se turant
   const prof = useUserProfile(stream.hostId, focused);
@@ -464,7 +461,6 @@ const LiveCard = memo(function LiveCard({ stream, onPress, opening, isTop, first
     <TouchableOpacity
       style={[styles.liveCard, isTop && styles.liveCardTop]}
       activeOpacity={0.88}
-      onPressIn={handlePressIn}
       onPress={handlePress}
     >
       {/* Host / room banner */}
@@ -473,7 +469,7 @@ const LiveCard = memo(function LiveCard({ stream, onPress, opening, isTop, first
           source={{ uri: coverUri }}
           style={styles.cardImage}
           contentFit="cover"
-          transition={100}
+          transition={0} // SMOOTH: scroll me har naya card fade animation nahi chalata
           // pehli screen ke 6 card sabse pehle (baaki baad me) -> jo dikh raha hai wo turant
           priority={firstScreen ? "high" : "normal"}
         />
@@ -730,6 +726,8 @@ export default function AllLive() {
 
   // Rooms React state me nahi, map me: snapshot aate hi sirf badle hue room update.
   const streamMapRef = useRef(new Map()); // id -> {stream, sig}
+  const orderRef = useRef(null);   // dikh rahe cards ka order (scroll ke baad cards na koodein)
+  const resortRef = useRef(true);  // true = agli baar poora stars wala sort
   const heartbeatMapRef = useRef({});
   const flushTimerRef = useRef(null);
   const navLockRef = useRef(0);
@@ -838,9 +836,10 @@ export default function AllLive() {
     if (focused) checkUsername().catch(() => {});
   }, [focused]);
 
-  // Screen wapas aaye to lock + spinner saaf
+  // Screen wapas aaye to lock + spinner saaf (+ agli list poore stars order me)
   useEffect(() => {
     if (focused) {
+      resortRef.current = true;
       navLockRef.current = 0;
       setOpeningId(null);
     }
@@ -863,9 +862,31 @@ export default function AllLive() {
       clearTimeout(flushTimerRef.current);
       flushTimerRef.current = null;
     }
-    const arr = [];
-    streamMapRef.current.forEach((v) => arr.push(v.stream));
-    arr.sort(compareStreams);
+    const all = [];
+    streamMapRef.current.forEach((v) => all.push(v.stream));
+    // SMOOTH (TikTok jaisa): jo cards dikh rahe hain unki jagah scroll ke baad NAHI badalti.
+    // Pehle har update (stars / viewers) par poori list dobara sort hoti thi -> scroll rukte hi
+    // cards upar-neeche kood jaate the (jhatka / lag jaisa lagta tha). Ab purane rooms apni jagah,
+    // naye room stars ke hisaab se beech me. Poora sort sirf screen dobara khulne par.
+    let arr;
+    const order = orderRef.current;
+    if (!order || resortRef.current) {
+      arr = all.sort(compareStreams);
+      resortRef.current = false;
+    } else {
+      const pos = new Map();
+      order.forEach((id, i) => pos.set(id, i));
+      const known = all.filter((x) => pos.has(x.id)).sort((a, b) => pos.get(a.id) - pos.get(b.id));
+      const fresh = all.filter((x) => !pos.has(x.id)).sort(compareStreams);
+      arr = [];
+      let i = 0;
+      known.forEach((k) => {
+        while (i < fresh.length && compareStreams(fresh[i], k) < 0) arr.push(fresh[i++]);
+        arr.push(k);
+      });
+      while (i < fresh.length) arr.push(fresh[i++]);
+    }
+    orderRef.current = arr.map((x) => x.id);
     // INSTANT DP: pehle sirf PEHLI SCREEN (8 card) ki cover/DP. Pehle 24 card + har card ki 9 seat DP
     // (200+ photo) ek saath maangte the -> net jam, jo card dikh raha tha uski DP bhi 9-10 sec me aati thi.
     // Baaki card ki DP scroll par apne aap (card bante hi) aati hai.
@@ -1082,7 +1103,7 @@ export default function AllLive() {
   useEffect(() => {
     if (!focused || !hasStreams) return undefined;
     const t = setTimeout(() => {
-      prefetchLiveRooms((streamsRef.current || []).filter((x) => x && x.type !== 'video').slice(0, 8).map((x) => x.id));
+      prefetchLiveRooms((streamsRef.current || []).filter((x) => x && x.id).slice(0, 8).map((x) => x.id));
     }, 800);
     return () => clearTimeout(t);
   }, [focused, activeTab, hasStreams]);
@@ -1095,17 +1116,24 @@ export default function AllLive() {
   // LIST PARTS
   // ------------------------------------
 
+  // TOP tag: jiske sabse zyada stars (order ab har update par nahi badalta, isliye index 0 nahi)
+  const topId = useMemo(() => {
+    let best = null;
+    filteredStreams.forEach((x) => { if (x && x.stars > 0 && (!best || x.stars > best.stars)) best = x; });
+    return best ? best.id : null;
+  }, [filteredStreams]);
+
   const renderItem = useCallback(
     ({ item, index }) => (
       <LiveCard
         stream={item}
         onPress={openLiveRoom}
         opening={item.id === openingId}
-        isTop={index === 0 && item.stars > 0}
+        isTop={item.id === topId}
         firstScreen={index < 6}
       />
     ),
-    [openLiveRoom, openingId]
+    [openLiveRoom, openingId, topId]
   );
 
   const keyExtractor = useCallback((item) => item.id, []);

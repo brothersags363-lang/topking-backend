@@ -42,6 +42,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Image, Platform, StatusBar, F
 import { runAfterInteractions } from '../utils/afterInteractions';
 import { scopedBackHandler } from '../utils/scopedBack';
 import { peekLivePreview } from "../utils/livePreview";
+import { prefetchLiveRoom, peekLiveRoom } from "../utils/serverFirst";
 import { useMiniHeal, healAud, fixJoinLine, getUserMini, mergeLine, isPlaceholder } from "../utils/userMini";
 import { useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
@@ -139,8 +140,19 @@ function VideoLive() {
   }, [isHost]);
 
   // ---------- room doc ----------
-  const [roomData, setRoomData] = useState<any>(null);
-  const roomDataRef = useRef<any>(null);
+  // TURANT PK (TikTok jaisa): room ka taaza data tap ke waqt aa chuka ho to PEHLE frame se wahi
+  // (PK chal raha ho to seedha PK screen). Pehle: pehle single, fir PK, fir score/gifts.
+  const warmRoom = React.useMemo(() => {
+    const r: any = peekLiveRoom(roomId, 15000);
+    const me = auth?.currentUser?.uid;
+    if (!r || r.status === "ended" || (me && r.kicked && r.kicked[me] && r.hostId !== me)) return null;
+    return r;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomId]);
+  const [roomData, setRoomData] = useState<any>(warmRoom);
+  const roomDataRef = useRef<any>(warmRoom);
+  const seededAtRef = useRef(warmRoom ? Date.now() : 0);
+  const gotServerRoomRef = useRef(false);
   const [hostLevel, setHostLevel] = useState(1);
   const [hostVerified, setHostVerified] = useState(false);
   const [hostVerifiedColor, setHostVerifiedColor] = useState("white");
@@ -246,6 +258,7 @@ function VideoLive() {
   const [localReady, setLocalReady] = useState(false);
   const [remoteUsers, setRemoteUsers] = useState<number[]>([]); // main channel (host camera)
   const [oppRemoteUid, setOppRemoteUid] = useState<number | null>(null); // opponent channel (PK)
+  const [oppVideoOn, setOppVideoOn] = useState(false); // opponent ki video sach me chal rahi (kaala dabba nahi)
   const [pkConn, setPkConn] = useState<any>(null);
   const [agoraStatus, setAgoraStatus] = useState(isHost ? "Starting camera..." : "Connecting to live...");
   const [agoraRetry, setAgoraRetry] = useState(0); // bump = tear down + start Agora again
@@ -694,7 +707,23 @@ function VideoLive() {
     let pendingRoom: any = null;
     let throttleTimer: any = null;
 
-    const unsub = onSnapshot(roomRef, (snap) => {
+    // server se bhi turant (listener ka pehla jawab kabhi der se) - sirf tab jab abhi kuch nahi dikha
+    let alive = true;
+    if (!roomDataRef.current) {
+      prefetchLiveRoom(roomId).then((r: any) => {
+        if (!alive || roomDataRef.current || !r || !r.exists || !r.room) return;
+        const me = auth?.currentUser?.uid;
+        if (r.room.status === "ended" || (me && r.room.kicked && r.room.kicked[me] && r.room.hostId !== me)) return;
+        seededAtRef.current = Date.now();
+        roomDataRef.current = r.room;
+        setRoomData(r.room);
+      }).catch(() => {});
+    }
+
+    const unsub = onSnapshot(roomRef, { includeMetadataChanges: true }, (snap) => {
+      // PURANA DATA FIX: taaza (server) room dikh raha hai -> phone cache ka purana snapshot skip
+      if (!snap.metadata?.fromCache) gotServerRoomRef.current = true;
+      else if (seededAtRef.current && !gotServerRoomRef.current && Date.now() - seededAtRef.current < 20000) return;
       if (!snap.exists()) {
         roomDataRef.current = null;
         lastRoomSigRef.current = "";
@@ -784,7 +813,7 @@ function VideoLive() {
       }
     });
 
-    return () => { unsub(); if (throttleTimer) clearTimeout(throttleTimer); };
+    return () => { alive = false; unsub(); if (throttleTimer) clearTimeout(throttleTimer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId]);
 
@@ -1333,6 +1362,13 @@ function VideoLive() {
       setOppRoom(null);
       return;
     }
+    // TURANT PK: opponent ka score / gifters server se turant (listener ka server jawab baad me aata hai).
+    // oppLoaded nahi lagate (wo "opponent chala gaya" wali jaanch ke liye sirf listener se).
+    let oppAlive = true;
+    prefetchLiveRoom(oppRoomId).then((r: any) => {
+      if (!oppAlive || lastOppSigRef.current || !r || !r.exists || !r.room) return;
+      setOppRoom({ status: r.room.status, pk: r.room.pk || null });
+    }).catch(() => {});
     let oppCore = "";
     let oppPendingOd: any = null;
     let oppTimer: any = null;
@@ -1378,6 +1414,7 @@ function VideoLive() {
       }
     );
     return () => {
+      oppAlive = false;
       unsub();
       if (oppTimer) clearTimeout(oppTimer);
     };
@@ -2045,6 +2082,7 @@ function VideoLive() {
       cancelled = true;
       setPkConn(null);
       setOppRemoteUid(null);
+      setOppVideoOn(false);
       if (joinedConn) {
         try {
           engine.leaveChannelEx(joinedConn);
@@ -2273,6 +2311,8 @@ function VideoLive() {
                 try { (engine as any)?.setRemoteVideoStreamTypeEx?.(uid, 1, connection); } catch (_) {}
                 setOppRemoteUid(uid);
               }
+              if (state === 2) setOppVideoOn(true);
+              else if (state === 0 || state === 4) setOppVideoOn(false);
               return;
             }
             // main channel: remember who's video is really showing (guest tiles use this)
@@ -2283,6 +2323,7 @@ function VideoLive() {
             if (!mounted) return;
             if (connection?.channelId && connection.channelId !== roomId) {
               setOppRemoteUid((cur) => (cur === uid ? null : cur));
+              setOppVideoOn(false);
               return;
             }
             setRemoteUsers((prev) => prev.filter((id) => id !== uid));
@@ -4637,7 +4678,7 @@ function VideoLive() {
     <View style={styles.container}>
       <StatusBar translucent backgroundColor="transparent" barStyle="light-content" />
 
-      <BackgroundStage camFrontRef={camFrontRef} hostImg={hostImg} hostRemoteUid={hostRemoteUid} hostVideoOff={hostVideoOff} isHost={isHost} mainVideoArea={mainVideoArea} myResult={myResult} oppRemoteUid={oppRemoteUid} oppResult={oppResult} oppRoom={oppRoom} pausedOverlay={pausedOverlay} pk={pk} pkActive={pkActive} pkBarAnim={pkBarAnim} pkBarTop={pkBarTop} pkConn={pkConn} pkEnded={pkEnded} pkPanelH={pkPanelH} pkPanelTop={pkPanelTop} pkPanelW={pkPanelW} pkSideAnim={pkSideAnim} showLocalVideo={showLocalVideo} showPk={showPk} showRemoteVideo={showRemoteVideo} shownMy={shownMy} shownOpp={shownOpp} videoOff={videoOff} />
+      <BackgroundStage camFrontRef={camFrontRef} hostImg={hostImg} hostRemoteUid={hostRemoteUid} hostVideoOff={hostVideoOff} isHost={isHost} mainVideoArea={mainVideoArea} myResult={myResult} oppRemoteUid={oppRemoteUid} oppVideoOn={oppVideoOn} hostVideoOn={!!(hostRemoteUid != null && remoteVideoOn[hostRemoteUid as number])} oppResult={oppResult} oppRoom={oppRoom} pausedOverlay={pausedOverlay} pk={pk} pkActive={pkActive} pkBarAnim={pkBarAnim} pkBarTop={pkBarTop} pkConn={pkConn} pkEnded={pkEnded} pkPanelH={pkPanelH} pkPanelTop={pkPanelTop} pkPanelW={pkPanelW} pkSideAnim={pkSideAnim} showLocalVideo={showLocalVideo} showPk={showPk} showRemoteVideo={showRemoteVideo} shownMy={shownMy} shownOpp={shownOpp} videoOff={videoOff} />
 
       {/* tap anywhere on the video = send a heart */}
       <View style={StyleSheet.absoluteFill} {...liveSwipe.panHandlers}>

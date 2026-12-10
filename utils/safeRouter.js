@@ -38,7 +38,7 @@ function warmFor(target) {
     if (/userProfile$/.test(path) && params.userId) {
       const { prefetchProfile } = require('./profilePrefetch');
       prefetchProfile(String(params.userId), 'both');
-    } else if (/(LiveRoom|MultiGuestRoom)$/.test(path) && params.id) {
+    } else if (/(LiveRoom|LivePrivate|MultiGuestRoom|videolive)$/.test(path) && params.id) {
       const { prefetchLiveRoom } = require('./serverFirst');
       prefetchLiveRoom(String(params.id)).catch(() => {});
     }

@@ -22,7 +22,7 @@ import { gifts } from '../../assets/giftsData';
 // bottom bar ka ek-tap gulab (Tiki jaisa)
 const ROSE: any = gifts.find((g: any) => String(g.id).toLowerCase() === 'rose');
 
-export function BackgroundStage({ camFrontRef, hostImg, hostRemoteUid, hostVideoOff, isHost, mainVideoArea, myResult, oppRemoteUid, oppResult, oppRoom, pausedOverlay, pk, pkActive, pkBarAnim, pkBarTop, pkConn, pkEnded, pkPanelH, pkPanelTop, pkPanelW, pkSideAnim, showLocalVideo, showPk, showRemoteVideo, shownMy, shownOpp, videoOff }: any) {
+export function BackgroundStage({ oppVideoOn, hostVideoOn, camFrontRef, hostImg, hostRemoteUid, hostVideoOff, isHost, mainVideoArea, myResult, oppRemoteUid, oppResult, oppRoom, pausedOverlay, pk, pkActive, pkBarAnim, pkBarTop, pkConn, pkEnded, pkPanelH, pkPanelTop, pkPanelW, pkSideAnim, showLocalVideo, showPk, showRemoteVideo, shownMy, shownOpp, videoOff }: any) {
   // First Blood: pill IS ROOM ke host ki (left panel). Uska score 0 hai = abhi pehla gift nahi mila.
   // (Doosre host ke room me wahan ka host left me hota hai -> wahan uski apni pill.)
   const firstBloodOn = !!pkActive && !!pk?.pkId && Number(shownMy || 0) === 0;
@@ -103,7 +103,11 @@ export function BackgroundStage({ camFrontRef, hostImg, hostRemoteUid, hostVideo
               {showLocalVideo ? (
                 <RtcSurfaceView style={{ flex: 1 }} canvas={{ uid: 0 }} />
               ) : showRemoteVideo ? (
-                <RtcSurfaceView style={{ flex: 1 }} canvas={{ uid: hostRemoteUid as number }} />
+                <>
+                  <RtcSurfaceView style={{ flex: 1 }} canvas={{ uid: hostRemoteUid as number }} />
+                  {/* video ka pehla frame aane tak kaala dabba nahi, host ki DP */}
+                  {!hostVideoOn && <View style={StyleSheet.absoluteFill}><PkWaiting img={hostImg} /></View>}
+                </>
               ) : (
                 <PkWaiting img={hostImg} />
               )}
@@ -119,7 +123,11 @@ export function BackgroundStage({ camFrontRef, hostImg, hostRemoteUid, hostVideo
             {/* RIGHT = opponent host (their channel) */}
             <View style={{ width: pkPanelW, height: pkPanelH, backgroundColor: "#1B1545" }}>
               {oppRemoteUid && pkConn ? (
-                <RtcSurfaceView style={{ flex: 1 }} canvas={{ uid: oppRemoteUid }} connection={pkConn} />
+                <>
+                  <RtcSurfaceView style={{ flex: 1 }} canvas={{ uid: oppRemoteUid }} connection={pkConn} />
+                  {/* KAALA DABBA FIX: video ka pehla frame aane tak opponent ki DP (TikTok jaisa) */}
+                  {!oppVideoOn && <View style={StyleSheet.absoluteFill}><PkWaiting img={pk?.opponentImg} loading={pkActive} /></View>}
+                </>
               ) : (
                 <PkWaiting img={pk?.opponentImg} loading={pkActive} />
               )}
