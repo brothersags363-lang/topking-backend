@@ -102,12 +102,18 @@ export const guardBanned = async () => {
 export const finishLogin = async (router: any, user: any, usernameSeed: string) => {
   const uid = user.uid;
 
-  const reg = await registerDevice();
+  let reg: any = await registerDevice();
+  // Server so raha / deploy ho raha / net kamzor -> 2 baar aur koshish (pehle seedha "Update" aa jaata tha)
+  for (let i = 0; i < 2 && !reg.ok && !reg.banned && !reg.unsupported; i++) {
+    await new Promise((r) => setTimeout(r, 2500));
+    reg = await registerDevice();
+  }
   if (!reg.ok) {
     await signOut(auth).catch(() => {});
     await GoogleSignin.signOut().catch(() => {});
     if (reg.banned) Alert.alert('Device Banned', 'This device has been banned. You cannot log in.');
-    else Alert.alert('Update Required', 'Please update the app to continue.');
+    else if (reg.unsupported) Alert.alert('Update Required', 'Please update the app to continue.');
+    else Alert.alert('Server busy', 'Could not reach the server. Check your internet and try again in 1 minute.');
     return false;
   }
 
@@ -129,6 +135,11 @@ export const finishLogin = async (router: any, user: any, usernameSeed: string) 
   const prev: any = userSnap.exists() ? userSnap.data() || {} : null;
   if (!prev || !prev.username) {
     const username = await createUniqueUsername(usernameSeed);
+    // PERMISSION FIX: doc pehle se bana ho (server ne session likha) to rules ise "username badalna"
+    // maante hain (14 din lock) -> pehle usernameSet:false likho, tab username (rules: pehli baar = allowed)
+    if (prev && prev.usernameSet !== false) {
+      await setDoc(userRef, { usernameSet: false, profileSetupDone: false }, { merge: true });
+    }
     await setDoc(
       userRef,
       {

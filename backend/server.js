@@ -3855,7 +3855,12 @@ require("./phoneToEmail")({ app, db, admin, verifyUser, requireAdminDoc, general
 // Explore Accounts search ab server se (phone ki Firestore query fail / atak jaati thi) - backend/userSearch.js
 require("./userSearch")({ app, db, verifyUser, generalLimiter });
 // Profile / User Profile / Live room ka pehla data server se (phone ki Firestore query atakti thi) - backend/profileApi.js
-require("./profileApi")({ app, db, admin, verifyUser, generalLimiter });
+// (try: file push na hui ho to bhi poora server band na ho -> login "Update the app" na aaye)
+try {
+  require("./profileApi")({ app, db, admin, verifyUser, generalLimiter });
+} catch (e) {
+  console.error("PROFILE API LOAD ERROR (backend/profileApi.js push hui?):", e && e.message);
+}
 
 // SEARCH BY ID (ek baar): har user ke doc me shortId = uid ke pehle 8 akshar (bade) - yahi
 // profile ke ID card par "TOPKING ID" dikhta hai. Explore me isse koi bhi kisi ko dhoondh sake.

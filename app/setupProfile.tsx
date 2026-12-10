@@ -167,6 +167,15 @@ export default function SetupProfileScreen() {
 
       if (!hasPassword && password) await setLoginPassword(password);
 
+      // PERMISSION FIX: setup adhoora hai par doc me usernameSet:false nahi (server ne pehle doc banaya)
+      // -> rules username ko "badalna" (14 din lock) maante the -> "permission denied". Pehle flag likho.
+      try {
+        const cur: any = (await getDoc(doc(db, 'users', user.uid))).data() || {};
+        if (cur.usernameSet !== false && cur.profileSetupDone !== true && cur.username !== u) {
+          await setDoc(doc(db, 'users', user.uid), { usernameSet: false }, { merge: true });
+        }
+      } catch (e) {}
+
       await setDoc(
         doc(db, 'users', user.uid),
         {
