@@ -1165,6 +1165,14 @@ const [shareModalVisible, setShareModalVisible] = useState(false);
 
 const [selectedSpeaker, setSelectedSpeaker] = useState(null);
 
+// SEAT / VIEWER ka card khulte hi uski profile peeche se (View Profile dabate hi TURANT khule)
+useEffect(() => {
+  const u = selectedSpeaker?.userId;
+  if (!u || u === auth?.currentUser?.uid) return undefined;
+  const t = setTimeout(() => { try { require('../utils/profilePrefetch').prefetchProfile(String(u), 'both'); } catch (_) {} }, 250);
+  return () => clearTimeout(t);
+}, [selectedSpeaker?.userId]);
+
 const [selfSeatModalVisible, setSelfSeatModalVisible] = useState(false);
 
 const [selfMuted, setSelfMuted] = useState(false);

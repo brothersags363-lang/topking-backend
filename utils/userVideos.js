@@ -7,6 +7,7 @@ import {
 } from '@react-native-firebase/firestore';
 import { Image as ExpoImage } from 'expo-image';
 import { db } from '../app/firebaseConfig';
+import { serverFirst, apiProfileVideos, apiProfileTotals, takeFirstVideos } from './serverFirst';
 
 const TTL = 2 * 60 * 1000;
 const listCache = new Map();
@@ -87,6 +88,25 @@ export async function fetchUserVideoTotals(uid, { force = false } = {}) {
     const hit = fresh(totalsCache, uid);
     if (hit) return hit;
   }
+  // SPEED: pehle server (1 sec), phone ki query sirf backup
+  try {
+    const { v: sv } = await serverFirst(
+      () => apiProfileTotals(uid, force).then((r) => {
+        if (!r || r.count == null) throw new Error('no count');
+        return { count: Number(r.count), likes: r.likes == null ? null : Number(r.likes), views: r.views == null ? null : Number(r.views) };
+      }),
+      () => phoneTotals(uid),
+      3000
+    );
+    if (sv) {
+      totalsCache.set(uid, { ts: Date.now(), v: sv });
+      return sv;
+    }
+  } catch (e) {}
+  return null;
+}
+
+async function phoneTotals(uid) {
   const q = query(collection(db, 'all_videos'), where('userId', '==', uid));
   const [c, sums] = await Promise.all([
     getCountFromServer(q).then((r) => Number(r.data().count || 0)).catch((e) => {
@@ -104,14 +124,12 @@ export async function fetchUserVideoTotals(uid, { force = false } = {}) {
             return null;
           }),
   ]);
-  if (c == null && !sums) return null;
-  const v = {
+  if (c == null && !sums) throw new Error('totals failed');
+  return {
     count: c, // null = count nahi mila
     likes: sums ? Number(sums.likes || 0) : null, // null = sum nahi mila (list se jodo)
     views: sums ? Number(sums.views || 0) : null,
   };
-  totalsCache.set(uid, { ts: Date.now(), v });
-  return v;
 }
 
 // Thumbnails pehle se cache me (scroll karte hi turant dikhen, khaali dabba na dikhe)
@@ -217,6 +235,9 @@ export function createVideoPager(uid, pageSize = 12, firstSize = pageSize) {
   // Ordered list khatam + kul ginti se kam mili -> bina orderBy wali query se baaki dhoondho (aakhir me).
   let rest = null;     // { last, done }
 
+  // SERVER MODE: pehla page server se aaya to aage ke page bhi server se (tez, atakta nahi)
+  let srv = null; // { cursor, done }
+
   let pinIds = new Set(); // sirf yahi (max 3) "Pinned" dikhenge, baaki pinned normal video jaise
   const merge = (arr) => {
     arr.forEach((v) => {
@@ -227,9 +248,27 @@ export function createVideoPager(uid, pageSize = 12, firstSize = pageSize) {
     });
   };
   const needRest = () => orderedDone && total != null && items.length < total;
-  const isDone = () => orderedDone && (!needRest() || (rest && rest.done));
+  const isDone = () => (srv ? srv.done : orderedDone && (!needRest() || (rest && rest.done)));
 
   const pageOnce = async () => {
+    if (srv) {
+      if (srv.done) return;
+      let r = null;
+      let err = null;
+      for (let i = 0; i < 2 && !r; i++) {
+        try { r = await apiProfileVideos(uid, srv.cursor, pageSize); } catch (e) {
+          err = e;
+          if (i < 1) await new Promise((res) => setTimeout(res, 700));
+        }
+      }
+      if (!r) throw err || new Error('page failed');
+      const list = Array.isArray(r.videos) ? r.videos : [];
+      prefetchThumbs(list);
+      merge(list);
+      srv.cursor = r.cursor || null;
+      srv.done = !!r.done || !r.cursor;
+      return;
+    }
     if (!orderedDone) {
       const page = await fetchUserVideosPage(uid, { after: last, size: pageSize, fallback });
       prefetchThumbs(page.list);
@@ -267,9 +306,17 @@ export function createVideoPager(uid, pageSize = 12, firstSize = pageSize) {
       orderedDone = false;
       fallback = false;
       rest = null;
+      srv = null;
       items = [];
       ids = new Set();
       firstP = (async () => {
+        // feed / tap par pehle se maanga hua pehla page ho to wahi (turant)
+        const warm = takeFirstVideos(uid);
+        const viaServer = () =>
+          (warm || apiProfileVideos(uid, null, firstSize)).then((r) => {
+            if (!r || !Array.isArray(r.videos)) throw new Error('bad videos reply');
+            return r;
+          });
         // SLOW NET: pehla page fail ho to 3 baar tak dobara (0.6s, 1.2s) — warna profile par
         // sirf purani cache wali kuch videos reh jaati thin aur "load more" bhi nahi chalta tha
         const firstPage = async () => {
@@ -282,7 +329,19 @@ export function createVideoPager(uid, pageSize = 12, firstSize = pageSize) {
           }
           throw err;
         };
-        const [page, pins] = await Promise.all([firstPage(), fetchPinnedVideos(uid)]);
+        const viaPhone = () => Promise.all([firstPage(), fetchPinnedVideos(uid)]);
+        const { v: got, src } = await serverFirst(viaServer, viaPhone, 2500);
+        if (src === 'server') {
+          const pins = Array.isArray(got.pins) ? got.pins : [];
+          prefetchThumbs(pins);
+          prefetchThumbs(got.videos);
+          pinIds = new Set(pins.map((v) => v.id));
+          merge(pins);
+          merge(got.videos);
+          srv = { cursor: got.cursor || null, done: !!got.done || !got.cursor };
+          return items.slice();
+        }
+        const [page, pins] = got;
         prefetchThumbs(pins);
         prefetchThumbs(page.list);
         pinIds = new Set(pins.map((v) => v.id));

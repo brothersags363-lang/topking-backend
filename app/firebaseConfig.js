@@ -36,6 +36,17 @@ export const auth = getAuth();
 export const db = getFirestore();
 // Kabhi pehle net band reh gaya ho (purana disable/enable, reload) to app khulte hi ON
 enableNetwork(db).catch(() => {});
+// SPEED: phone ke cache me (bahut saara purana data jama ho jaata hai) query bina index ke poora
+// cache chhaan'ti thi -> profile / videos ki query kabhi 10+ sec. Ab SDK khud local index banata hai.
+try {
+  const fsMod = require('@react-native-firebase/firestore');
+  const mgr = fsMod.getPersistentCacheIndexManager ? fsMod.getPersistentCacheIndexManager(db) : null;
+  if (mgr && fsMod.enablePersistentCacheIndexAutoCreation) {
+    Promise.resolve(fsMod.enablePersistentCacheIndexAutoCreation(mgr)).catch(() => {});
+  } else if (mgr && typeof mgr.enableIndexAutoCreation === 'function') {
+    Promise.resolve(mgr.enableIndexAutoCreation()).catch(() => {});
+  }
+} catch (e) {}
 
 export const storage = getStorage();
 

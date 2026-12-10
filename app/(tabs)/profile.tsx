@@ -2,6 +2,7 @@ import { walletLevelOf } from '../../utils/levelProgress';
 import { setVideoListCache } from '../../utils/videoListCache';
 import { sortProfileVideos, getPinVersion } from '../../utils/pinnedVideos';
 import { fetchUserVideos, createVideoPager, fetchUserVideoTotals, blendWithCached } from '../../utils/userVideos';
+import { apiProfileBundle, serverFirst } from '../../utils/serverFirst';
 import LevelBadge from '../../components/LevelBadge';
 import { SvipTag } from '../../components/SvipBadge';
 import { svipForLevel } from '../../utils/svip';
@@ -347,8 +348,29 @@ export default function ProfileScreen() {
     }
   };
 
+  // SPEED: followers / following / likes / rank EK server request se (phone ki count query kuch
+  // phones par 10+ sec atakti thi). 4 sec me jawab na aaye to purana phone wala tareeka.
+  const bundleQuick = (uid) =>
+    Promise.race([
+      apiProfileBundle(uid),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 4000)),
+    ]).catch(() => null);
+
   // Followers/following ki puri list download karne ki jagah sirf COUNT (bahut halka)
-  const fetchProfileStats = async (uid, totalLikes) => {
+  const fetchProfileStats = async (uid, totalLikes?) => {
+    const b: any = await bundleQuick(uid);
+    if (b && b.exists !== false && b.followers != null && b.following != null) {
+      if (b.likedCount != null) setLikedCount(b.likedCount);
+      if (b.rank != null) setUserRank(b.rank);
+      setProfileData((prev) =>
+        mergeProfile(prev, {
+          followers: String(b.followers),
+          following: String(b.following),
+          ...(totalLikes != null ? { likes: String(totalLikes) } : {}),
+        })
+      );
+      return;
+    }
     try {
       const [f, g, l] = await Promise.all([
         getCountFromServer(query(collection(db, 'follows'), where('followingId', '==', uid))),
@@ -373,11 +395,18 @@ export default function ProfileScreen() {
     try {
       // SPEED: pehle 9 thumbnail (screen bhar), phir scroll par 12-12 (1000+ videos bhi).
       // Totals server par gine/jode jaate hain (saare videos download nahi hote)
-      pagerRef.current = createVideoPager(uid, 18, 18); // 6 line pehle, phir 18-18
-      const [list, totals] = await Promise.all([
-        pagerRef.current.first(),
-        fetchUserVideoTotals(uid, { force: true }),
-      ]);
+      // server se aata hai -> bade page (100 video = 3 page). Kul ginti / likes peeche se, GRID TURANT.
+      const pager = createVideoPager(uid, 36, 24);
+      pagerRef.current = pager;
+      const totalsP = fetchUserVideoTotals(uid, { force: true }).catch(() => null);
+      const list = await pager.first();
+      if (pagerRef.current !== pager) return { videos: list, totalLikes: 0, totalViews: 0 };
+      sortProfileVideos(list); // pinned upar, phir newest
+      setVideos(blendWithCached(list, cachedVideosRef.current, pager.done));
+      setMoreVideos(!pager.done);
+      setVideosLoaded(true);
+      if (!pager.done && list.length < 48) setTimeout(() => loadMoreRef.current?.(), 50);
+      const totals = await totalsP;
       let totalLikes = 0;
       let totalViews = 0;
       if (totals && totals.likes != null) {
@@ -390,14 +419,12 @@ export default function ProfileScreen() {
         });
       }
 
-      sortProfileVideos(list); // pinned upar, phir newest
-      setVideos(blendWithCached(list, cachedVideosRef.current, pagerRef.current.done));
       if (totals && totals.count != null) setVideoTotal(totals.count); // 100 dale to 100, 1000 to 1000
       // asli kul ginti pager ko -> createdAt ke bina wali purani videos bhi aayengi (sirf 9 wali dikkat)
-      if (totals && totals.count != null) pagerRef.current.setTotal(totals.count);
-      setMoreVideos(!pagerRef.current.done);
-      // screen na bhare to FlatList "end" nahi bolti -> khud agla page
-      if (!pagerRef.current.done && list.length < 24) setTimeout(() => loadMoreRef.current?.(), 50);
+      if (totals && totals.count != null && pagerRef.current === pager) {
+        pager.setTotal(totals.count);
+        setMoreVideos(!pager.done);
+      }
       pinSeenRef.current = getPinVersion();
       setVideosLoaded(true);
 
@@ -435,11 +462,13 @@ export default function ProfileScreen() {
       setMoreVideos(pagerRef.current === p && !p.done);
     }
     // abhi bhi screen nahi bhari -> ek aur page (FlatList dobara "end" nahi bolegi)
-    if (got && got < 24 && !p.done && pagerRef.current === p) setTimeout(() => loadMoreRef.current?.(), 50);
+    if (got && got < 48 && !p.done && pagerRef.current === p) setTimeout(() => loadMoreRef.current?.(), 50);
   };
   loadMoreRef.current = loadMoreVideos;
 
   const loadUserRank = async (uid, myReceivedStars = 0) => {
+    const b: any = await bundleQuick(uid);
+    if (b && b.rank != null) { setUserRank(b.rank); return; }
     try {
       const countSnap = await getCountFromServer(
         query(collection(db, 'wallets'), where('receivedStars', '>', myReceivedStars))
@@ -558,11 +587,22 @@ export default function ProfileScreen() {
 
       try {
         // SPEED: user + wallet EK SAATH (pehle ek ke baad ek = slow net par double wait)
-        const walletPromise = getDoc(doc(db, 'wallets', user.uid));
-        walletPromise.catch(() => {});
-        const userSnap = await getDoc(doc(db, 'users', user.uid));
+        // SPEED: videos turant shuru (pehle user doc ke baad shuru hoti thin)
+        let videosPromise = loadVideos(user.uid);
+        // User doc: server (1 sec) ya phone - jo pehle. Kuch phones par seedha getDoc 10+ sec atakta tha.
+        const fakeSnap = (d) => ({ exists: () => !!d, data: () => d || undefined });
+        const phonePair = () => Promise.all([getDoc(doc(db, 'users', user.uid)), getDoc(doc(db, 'wallets', user.uid))]);
+        const { v: pair }: any = await serverFirst(
+          () => apiProfileBundle(user.uid).then((b: any) => {
+            if (!b || !b.exists || !b.user) throw new Error('no user');
+            return [fakeSnap(b.user), fakeSnap(b.wallet)];
+          }),
+          phonePair,
+          2500
+        );
+        const userSnap = pair[0];
+        const walletPromise = Promise.resolve(pair[1]);
         let core = null;
-        let videosPromise = null;
 
         if (!userSnap.exists()) {
           const newUserData = {
@@ -589,8 +629,7 @@ export default function ProfileScreen() {
           router.replace('/setupProfile'); // naya user: photo, name, username, password
           return;
         } else {
-          videosPromise = loadVideos(user.uid); // header ke saath parallel
-          core = await fetchCoreProfile(user.uid, userSnap, walletPromise);
+          core = await fetchCoreProfile(user.uid, userSnap, walletPromise); // videos pehle se parallel chal rahi
         }
 
         setLoading(false); // header ready - videos ka wait nahi

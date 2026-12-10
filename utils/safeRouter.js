@@ -28,6 +28,23 @@ function allowed(target) {
   return true;
 }
 
+// TURANT KHULNA (TikTok jaisa): jis screen par ja rahe hain uska data navigation ke SAATH hi
+// mangwana shuru (screen banne / animation ke time me data aa jaata hai).
+function warmFor(target) {
+  try {
+    if (!target || typeof target !== 'object') return;
+    const path = String(target.pathname || '');
+    const params = target.params || {};
+    if (/userProfile$/.test(path) && params.userId) {
+      const { prefetchProfile } = require('./profilePrefetch');
+      prefetchProfile(String(params.userId), 'both');
+    } else if (/(LiveRoom|MultiGuestRoom)$/.test(path) && params.id) {
+      const { prefetchLiveRoom } = require('./serverFirst');
+      prefetchLiveRoom(String(params.id)).catch(() => {});
+    }
+  } catch (e) {}
+}
+
 export function useRouter() {
   const router = useExpoRouter();
   return useMemo(() => {
@@ -35,7 +52,11 @@ export function useRouter() {
     ['push', 'replace', 'navigate'].forEach((m) => {
       const orig = router[m];
       if (typeof orig !== 'function') return;
-      safe[m] = (...args) => (allowed(args[0]) ? orig.apply(router, args) : undefined);
+      safe[m] = (...args) => {
+        if (!allowed(args[0])) return undefined;
+        warmFor(args[0]);
+        return orig.apply(router, args);
+      };
     });
     return safe;
   }, [router]);

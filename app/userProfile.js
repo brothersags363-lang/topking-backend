@@ -70,6 +70,7 @@ import { categoryOf } from "../constants/creatorCategories";
 import { AvatarFrame } from "../components/FramedAvatar";
 import { useLiveHost, openLiveRoom } from "../components/liveHosts";
 import { fetchUserVideos, fetchUserVideoTotals, createVideoPager, blendWithCached } from "../utils/userVideos";
+import { apiProfileBundle, peekBundle, forgetBundle, prefetchFirstVideos } from "../utils/serverFirst";
 import { getProfileSeed, readProfileSeed, mergeProfileSeed, cleanUser, slimVideos } from "../utils/profilePrefetch";
 import { SkeletonGrid } from "../components/Skeleton";
 
@@ -791,7 +792,8 @@ export default function UserProfile() {
 
     try {
       // SPEED: pehle 18 (6 line = screen se zyada), phir scroll par 18-18. Purani grid beech me dikhti rehti hai.
-      pagerRef.current = createVideoPager(userId, 18, 18);
+      // server se aata hai to tez -> bade page (100 video = 3-4 page, pehle 6-7 the)
+      pagerRef.current = createVideoPager(userId, 36, 24);
       // INSTANT GRID: pehle grid videos aate hi dikhao. Kul ginti + likes ka total (server
       // aggregate, bahut videos par kai second) PEECHE se aata hai -- pehle dono ka wait hota tha.
       const totalsP = fetchUserVideoTotals(userId, { force: true }).catch(() => null);
@@ -804,7 +806,7 @@ export default function UserProfile() {
       setVideosFetched(true);
       setMoreVideos(!pagerRef.current.done);
       // screen na bhare to FlatList "end" nahi bolti -> khud agla page
-      if (!pagerRef.current.done && list.length < 24) setTimeout(() => loadMoreRef.current?.(), 50);
+      if (!pagerRef.current.done && list.length < 48) setTimeout(() => loadMoreRef.current?.(), 50);
 
       const totals = await totalsP;
       // asli kul ginti pager ko -> createdAt ke bina wali purani videos bhi aayengi (sirf 9 wali dikkat)
@@ -812,7 +814,7 @@ export default function UserProfile() {
         pagerRef.current.setTotal(totals.count);
         const more = !pagerRef.current.done;
         setMoreVideos(more);
-        if (more && list.length < 24) setTimeout(() => loadMoreRef.current?.(), 50);
+        if (more && list.length < 48) setTimeout(() => loadMoreRef.current?.(), 50);
       }
       let likesCount = 0;
       if (totals && totals.likes != null) likesCount = totals.likes;
@@ -902,25 +904,81 @@ export default function UserProfile() {
       __DEV__ && console.log("FOLLOW COUNT (aggregate) ERROR =", error?.code, error?.message);
     }
 
-    // 2) Fallback: documents gin lo (aggregate fail ho to bhi count dikhe)
-    try {
-      const [followersDocs, followingDocs] = await Promise.all([
-        getDocs(query(followersQ, limit(5000))),
-        getDocs(query(followingQ, limit(5000))),
-      ]);
-      setFollowersCount(followersDocs.size);
-      setFollowingCount(followingDocs.size);
-      return;
-    } catch (error) {
-      __DEV__ && console.log("FOLLOW COUNT (getDocs) ERROR =", error?.code, error?.message);
-    }
+    // (HANG FIX) pehle yahan 5000-5000 follow docs phone me download hote the -> Firestore ki line
+    // poori bhar jaati thi aur profile / like / comment sab minutes tak atak jaate the. Ab nahi.
 
-    // 3) Last fallback: users/{uid} ke counter fields
+    // 2) Last fallback: users/{uid} ke counter fields
     const ud = latest.current?.userData;
     if (ud) {
       setFollowersCount(Math.max(0, Number(ud.followersCount) || 0));
       setFollowingCount(Math.max(0, Number(ud.followingCount) || 0));
     }
+  }, [userId]);
+
+  // SPEED (TikTok jaisa): naam, DP, level, rank, followers, following, likes, follow button, block -
+  // sab EK server request me (1 sec). Pehle phone se 8-10 alag Firestore query jaati thin jo kuch
+  // phones par 10-20 sec / minutes atak jaati thin. Server 3 sec me na bole to purana tareeka bhi.
+  const followTouchedRef = useRef(false);
+  useEffect(() => { followTouchedRef.current = false; }, [userId]);
+  const applyBundle = useCallback((b) => {
+    if (!b || b.exists === false) return false;
+    if (b.blocked) {
+      setIsBlocked(true);
+      Alert.alert("Blocked", "This profile is unavailable.");
+      router.back();
+      return true;
+    }
+    if (b.user && !liveDataRef.current.user) {
+      liveDataRef.current.user = true;
+      setUserData(b.user);
+      setIsVerified(b.user.verified === true);
+      if (giftSigRef.current == null) {
+        const top = normalizeGifters(b.user.topGifters).slice(0, ANGEL_SHOW);
+        if (top.length) setTopGifters((prev) => (prev && prev.length ? prev : top));
+      }
+    }
+    if (b.wallet) {
+      setUserLevel(walletLevelOf(b.wallet));
+      setHasStars((b.wallet.receivedStars || 0) > 0);
+    }
+    if (b.rank != null) setUserRank(b.rank);
+    if (b.followers != null) setFollowersCount(b.followers);
+    if (b.following != null) setFollowingCount(b.following);
+    if (b.likedCount != null) setLikedCount(b.likedCount);
+    if (!followTouchedRef.current) {
+      if (typeof b.isFollowing === "boolean") setIsFollowing(b.isFollowing);
+      if (typeof b.isFollowBack === "boolean") setIsFollowBack(b.isFollowBack);
+    }
+    return true;
+  }, [router]);
+
+  const fetchHeader = useCallback(async () => {
+    if (!userId) return;
+    const uidAtStart = userId;
+    let applied = false;
+    const bp = apiProfileBundle(userId)
+      .then((b) => {
+        if (latestUidRef.current !== uidAtStart) return;
+        if (applyBundle(b)) applied = true;
+      })
+      .catch(() => {});
+    await Promise.race([bp, new Promise((r) => setTimeout(r, 3000))]);
+    if (applied) return;
+    // server slow / band -> phone wala purana tareeka (bundle baad me aaye to wo bhi lag jaata hai)
+    await Promise.all([fetchProfileExtras(), fetchFollowCounts(), fetchLikedCount()]);
+  }, [userId, applyBundle, fetchProfileExtras, fetchFollowCounts, fetchLikedCount]);
+  const latestUidRef = useRef(userId);
+  latestUidRef.current = userId;
+
+  // TURANT (TikTok jaisa): feed / tap ke time jo server se pehle aa chuka hai wo ABHI lagao (net ka wait
+  // nahi), aur naya data screen khulte hi mangwana shuru (animation ke time me aa jaata hai).
+  useEffect(() => {
+    if (!userId) return;
+    const warm = peekBundle(userId);
+    if (warm) applyBundle(warm);
+    apiProfileBundle(userId).catch(() => {});
+    prefetchFirstVideos(userId, 24); // pager isi ko use karega (dobara request nahi)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 
   // INSTANT: jo dikh raha hai wo save (agli baar / app restart par turant).
@@ -967,9 +1025,7 @@ export default function UserProfile() {
         ran = true;
         lastFocusFetchRef.current = { userId, t: Date.now() };
         if (hasGrid) fetchVideos();
-        fetchProfileExtras();
-        fetchFollowCounts();
-        fetchLikedCount();
+        fetchHeader();
       };
       const task = InteractionManager.runAfterInteractions(run);
       const timer = setTimeout(run, 600);
@@ -979,10 +1035,8 @@ export default function UserProfile() {
       };
     }, [
       userId,
-      fetchProfileExtras,
+      fetchHeader,
       fetchVideos,
-      fetchFollowCounts,
-      fetchLikedCount,
     ])
   );
 
@@ -994,19 +1048,15 @@ export default function UserProfile() {
       if (uid) setCurrentUserId(uid);
 
       await Promise.all([
-        fetchProfileExtras(),
+        fetchHeader(),
         fetchVideos(),
-        fetchFollowCounts(),
-        fetchLikedCount(),
       ]);
     } finally {
       setRefreshing(false);
     }
   }, [
-    fetchProfileExtras,
+    fetchHeader,
     fetchVideos,
-    fetchFollowCounts,
-    fetchLikedCount,
   ]);
 
   /* ---------------- Actions ---------------- */
@@ -1029,6 +1079,8 @@ export default function UserProfile() {
     if (!currentUserId || !userId || followBusyRef.current) return;
 
     followBusyRef.current = true;
+    followTouchedRef.current = true; // server ka purana jawab follow button ulta na kare
+    forgetBundle(userId);
 
     const wasFollowing = isFollowing;
     const followRef = doc(db, "follows", `${currentUserId}_${userId}`);
@@ -1081,6 +1133,7 @@ export default function UserProfile() {
 
             const blockedUser = latest.current.userData;
 
+            forgetBundle(userId);
             await setDoc(doc(db, "blockedUsers", `${myId}_${userId}`), {
               blockerId: myId,
               blockedUserId: userId,

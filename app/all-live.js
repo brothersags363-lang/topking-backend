@@ -30,6 +30,7 @@ import { useNavigation } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
 import { listenRecentRooms } from '../utils/recentRooms';
 import { setLivePreview } from '../utils/livePreview';
+import { prefetchLiveRoom, prefetchLiveRooms } from '../utils/serverFirst';
 import useSwipeTabs from '../utils/useSwipeTabs';
 import { ensureUsername, hasUsernameCached, checkUsername } from '../utils/usernameGate';
 
@@ -448,6 +449,10 @@ const SeatAvatar = memo(function SeatAvatar({ uid, fallbackImg }) {
 
 const LiveCard = memo(function LiveCard({ stream, onPress, opening, isTop, firstScreen }) {
   const handlePress = useCallback(() => onPress(stream), [onPress, stream]);
+  // UNGLI LAGTE HI room ka data mangwao (tap poora hone tak ~150ms bach jaate hain)
+  const handlePressIn = useCallback(() => {
+    if (stream.type !== 'video') prefetchLiveRoom(stream.id).catch(() => {});
+  }, [stream.id, stream.type]);
   const focused = useContext(FocusContext);
   // LIVE: host ne DP / naam badla to room doc ka wait nahi, users/{hostId} se turant
   const prof = useUserProfile(stream.hostId, focused);
@@ -459,6 +464,7 @@ const LiveCard = memo(function LiveCard({ stream, onPress, opening, isTop, first
     <TouchableOpacity
       style={[styles.liveCard, isTop && styles.liveCardTop]}
       activeOpacity={0.88}
+      onPressIn={handlePressIn}
       onPress={handlePress}
     >
       {/* Host / room banner */}
@@ -813,10 +819,18 @@ export default function AllLive() {
     // khud andar username check karte hain, isliye unhe turant kholo. MultiGuest me andar check nahi,
     // wahan purana tareeka.
     if (stream.layout !== 'multiguest') { go(); checkUsername().catch(() => {}); return; }
-    ensureUsername(router).then((ok) => {
-      if (ok) { go(); }
-      else { navLockRef.current = 0; setOpeningId(null); }
-    });
+    // MultiGuest: jawab 700ms tak ka intezaar, phir bhi na aaye to room khol do (1-tap). Baad me pata
+    // chale ki username nahi hai to tab Edit Profile.
+    let decided = false;
+    const t = setTimeout(() => { if (!decided) { decided = true; go(); } }, 700);
+    checkUsername().then((ok) => {
+      if (ok) { if (!decided) { decided = true; clearTimeout(t); go(); } return; }
+      const late = decided;
+      decided = true;
+      clearTimeout(t);
+      if (!late) { navLockRef.current = 0; setOpeningId(null); }
+      ensureUsername(router).catch(() => {});
+    }).catch(() => { if (!decided) { decided = true; clearTimeout(t); go(); } });
   }, [router]);
 
   // Username check pehle se (screen khulte hi) -> tap par wait nahi
@@ -1059,6 +1073,19 @@ export default function AllLive() {
       multiCount: multi.length,
     };
   }, [liveStreams, activeTab, blockedIds]);
+
+  // TIKTOK JAISA: screen khulte / tab badalte hi upar ke 8 rooms ka data pehle se (EK request) -> tap = room
+  // turant. Har update par nahi (bajat): sirf focus / tab badalne par. Baaki ungli lagte hi (onPressIn).
+  const streamsRef = useRef(filteredStreams);
+  streamsRef.current = filteredStreams;
+  const hasStreams = filteredStreams.length > 0;
+  useEffect(() => {
+    if (!focused || !hasStreams) return undefined;
+    const t = setTimeout(() => {
+      prefetchLiveRooms((streamsRef.current || []).filter((x) => x && x.type !== 'video').slice(0, 8).map((x) => x.id));
+    }, 800);
+    return () => clearTimeout(t);
+  }, [focused, activeTab, hasStreams]);
 
   const setAudio = useCallback(() => setActiveTab('audio'), []);
   const setVideo = useCallback(() => setActiveTab('video'), []);

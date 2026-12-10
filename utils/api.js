@@ -26,7 +26,7 @@ export function fetchT(url, options = {}, ms = 25000) {
     });
 }
 
-export async function callApi(path, body = {}) {
+export async function callApi(path, body = {}, opts = {}) {
   const { auth } = require("../app/firebaseConfig");
   const user = auth.currentUser;
   if (!user) throw new Error("Please login first");
@@ -42,7 +42,7 @@ export async function callApi(path, body = {}) {
       ...(deviceId ? { "x-device-id": deviceId } : {}),
     },
     body: JSON.stringify(body),
-  }, path.indexOf("/face/") === 0 ? 60000 : 30000);
+  }, opts && opts.timeoutMs ? opts.timeoutMs : path.indexOf("/face/") === 0 ? 60000 : 30000);
 
   let data = null;
   try {

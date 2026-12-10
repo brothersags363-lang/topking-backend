@@ -72,6 +72,7 @@ import { confirmBlockFromLive } from '../components/live/LiveBlockReport';
 import { Image as ExpoImage } from 'expo-image';
 import { loadMyLiveIdentity, peekMyLiveIdentity, saveMyLiveIdentity } from '../utils/liveFx';
 import { peekLivePreview } from '../utils/livePreview';
+import { prefetchLiveRoom, peekLiveRoom } from '../utils/serverFirst';
 import GiftIcon from '../components/live/GiftIcon'; // gift icon ek baar decode -> hamesha turant
 import LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
 import FamilyRoomCard from '../components/live/FamilyRoomCard';
@@ -705,10 +706,17 @@ function MultiGuestRoom() {
   const myUid = me?.uid || null;
 
   // ---------- room ----------
-  const [room, setRoom] = useState(null);
+  // TURANT ENTRY: room ka data pehle se aa chuka ho (card / tap) to pehle frame me room
+  const warmRoom = useMemo(() => {
+    const r = peekLiveRoom(roomId, 10000);
+    if (!r || r.status === 'ended' || (myUid && r.kicked && r.kicked[myUid] && r.hostId !== myUid)) return null;
+    return r;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomId]);
+  const [room, setRoom] = useState(warmRoom);
   // FAMILY MULTI-GUEST ab normal room jaisa (seat sabke liye) -> apni family padhne ka extra read hataya
-  const roomRef = useRef(null);
-  const [loading, setLoading] = useState(true);
+  const roomRef = useRef(warmRoom);
+  const [loading, setLoading] = useState(!warmRoom);
   const leftRef = useRef(false);
   const lastRoomSigRef = useRef('');
   const giftBaselineSetRef = useRef(false);
@@ -756,6 +764,14 @@ function MultiGuestRoom() {
   const chatInputRef = useRef(null); // viewers list "Invite to seat" ke liye khuli
   const [rankVisible, setRankVisible] = useState(false);
   const [profileCard, setProfileCard] = useState(null);
+
+  // SEAT / VIEWER ka card khulte hi uski profile peeche se (View Profile dabate hi TURANT khule)
+  useEffect(() => {
+    const u = profileCard?.uid;
+    if (!u || u === auth?.currentUser?.uid) return undefined;
+    const t = setTimeout(() => { try { require('../utils/profilePrefetch').prefetchProfile(String(u), 'both'); } catch (_) {} }, 250);
+    return () => clearTimeout(t);
+  }, [profileCard?.uid]);
   const [profileFollowing, setProfileFollowing] = useState(false);
   const [reportTarget, setReportTarget] = useState(null);
   const [settingsVisible, setSettingsVisible] = useState(false);
@@ -1013,6 +1029,24 @@ function MultiGuestRoom() {
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myUid]);
+
+  // TURANT ENTRY: room doc server se bhi (phone ka listener kabhi 5-10 sec leta tha). Listener baad me taaza rakhta hai.
+  useEffect(() => {
+    if (!roomId) return undefined;
+    let alive = true;
+    if (roomRef.current) return undefined;
+    prefetchLiveRoom(String(roomId)).then((r) => {
+      if (!alive || roomRef.current || leftRef.current) return;
+      const me = auth?.currentUser?.uid;
+      if (r && r.exists && r.room && r.room.status !== 'ended' && !(me && r.room.kicked && r.room.kicked[me] && r.room.hostId !== me)) {
+        roomRef.current = r.room;
+        setRoom(r.room);
+        setLoading(false);
+      }
+    }).catch(() => {});
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomId]);
 
   // ---------- room doc ----------
   useEffect(() => {

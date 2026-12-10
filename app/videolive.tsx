@@ -350,6 +350,14 @@ function VideoLive() {
   const [viewerListVisible, setViewerListVisible] = useState(false);
   const [rankVisible, setRankVisible] = useState(false);
   const [profileCard, setProfileCard] = useState<any>(null);
+
+  // SEAT / VIEWER ka card khulte hi uski profile peeche se (View Profile dabate hi TURANT khule)
+  useEffect(() => {
+    const u = profileCard?.uid;
+    if (!u || u === auth?.currentUser?.uid) return undefined;
+    const t = setTimeout(() => { try { require('../utils/profilePrefetch').prefetchProfile(String(u), 'both'); } catch (_) {} }, 250);
+    return () => clearTimeout(t);
+  }, [profileCard?.uid]);
   const [profileFollowing, setProfileFollowing] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");

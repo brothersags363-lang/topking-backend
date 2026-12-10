@@ -106,6 +106,7 @@ import GiftSheet from "../components/live/GiftSheet";
 import { isGifReaction, gifSource } from '../assets/emojiGifs';
 import { Image as ExpoImage } from 'expo-image';
 import { peekLivePreview } from '../utils/livePreview';
+import { prefetchLiveRoom, peekLiveRoom, apiProfileBundle } from '../utils/serverFirst';
 import FamilyRoomCard from '../components/live/FamilyRoomCard';
 import FastImage from '../components/FastImage';
 import LevelFrame from '../components/LevelFrame';
@@ -196,7 +197,14 @@ const from = params?.from;
   // TURANT ENTRY: list se aaye to host DP / cover pehle se ("Entering..." kaali screen nahi)
   const livePreview = useMemo(() => peekLivePreview(roomId), [roomId]);
 
-  const [roomData, setRoomData] = useState(null);
+  // TURANT ENTRY (TikTok jaisa): card dikha / tap hua tabhi room ka data aa chuka tha -> pehle frame me room
+  const warmRoom = useMemo(() => {
+    const r = peekLiveRoom(roomId, 20000);
+    const me = auth?.currentUser?.uid;
+    if (!r || (me && r.kicked && r.kicked[me] && r.hostId !== me) || r.status === 'ended') return null;
+    return r;
+  }, [roomId]);
+  const [roomData, setRoomData] = useState(warmRoom);
   const [currentUserRole, setCurrentUserRole] = useState('listener');
   // PERF/BUG FIX: the room's onSnapshot listener (set up once, deps below)
   // used to read `currentUserRole` straight from this closure. Since that
@@ -208,7 +216,7 @@ const from = params?.from;
   const currentUserRoleRef = useRef('listener');
   useEffect(() => { currentUserRoleRef.current = currentUserRole; }, [currentUserRole]);
   useSingleLiveHost(currentUserRole === 'host'); // EK ID = EK LIVE: host ki apni live kabhi evict nahi
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!warmRoom);
   const [controlModalVisible, setControlModalVisible] = useState(false);
 const [raiseHandLoading, setRaiseHandLoading] = useState(false);
 const [requestModalVisible, setRequestModalVisible] = useState(false);
@@ -251,6 +259,14 @@ const [selectedSeatKey, setSelectedSeatKey] = useState(null);
 const [shareModalVisible, setShareModalVisible] = useState(false);
 
 const [selectedSpeaker, setSelectedSpeaker] = useState(null);
+
+// SEAT / VIEWER ka card khulte hi uski profile peeche se (View Profile dabate hi TURANT khule)
+useEffect(() => {
+  const u = selectedSpeaker?.userId;
+  if (!u || u === auth?.currentUser?.uid) return undefined;
+  const t = setTimeout(() => { try { require('../utils/profilePrefetch').prefetchProfile(String(u), 'both'); } catch (_) {} }, 250);
+  return () => clearTimeout(t);
+}, [selectedSpeaker?.userId]);
 
 const [selfSeatModalVisible, setSelfSeatModalVisible] = useState(false);
 
@@ -462,6 +478,23 @@ const navigateBack = () => {
 // BackHandler effect [] deps wala hai, isliye latest loading ref se padhta hai
 const loadingRef = useRef(true);
 loadingRef.current = loading;
+// TURANT ENTRY (TikTok jaisa): room ka doc server se bhi (1 sec). Phone ka listener kabhi 5-10 sec
+// leta tha -> "Entering Live Room..." par atakna / 2-3 baar tap. Jo pehle aaye wahi; listener baad me
+// sab taaza rakhta hai.
+useEffect(() => {
+  if (!roomId) return undefined;
+  let alive = true;
+  prefetchLiveRoom(String(roomId)).then((r) => {
+    if (!alive || !loadingRef.current || exitingRef.current) return;
+    const me = auth?.currentUser?.uid;
+    if (r && r.exists && r.room && !(me && r.room.kicked && r.room.kicked[me] && r.room.hostId !== me)) {
+      setRoomData(r.room);
+      setLoading(false);
+    }
+  }).catch(() => {});
+  return () => { alive = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [roomId]);
 // Loading screen ka Back button normal entry me nahi dikhta; sirf tab jab room 8 sec se
 // zyada load na ho (net slow / atak gaya). Hardware back pehle din se kaam karta hai.
 const [showLoadBack, setShowLoadBack] = useState(false);
@@ -471,7 +504,7 @@ const [loadErr, setLoadErr] = useState(''); // room kyun nahi khula (screen par 
 useEffect(() => {
   if (!loading) { setShowLoadBack(false); return; }
   const t = setTimeout(() => setShowLoadBack(true), 8000);
-  const g = setTimeout(() => setNameGateOpen(true), 6000);
+  const g = setTimeout(() => setNameGateOpen(true), 3000);
   return () => { clearTimeout(t); clearTimeout(g); };
 }, [loading]);
 
@@ -527,6 +560,15 @@ const [currentRealName, setCurrentRealName] = useState(() => (_myLiveId && _myLi
 useEffect(() => {
   if (_myLiveId || !currentUid) return;
   let alive = true;
+  // phone me naam nahi mila (pehli baar) -> server se bhi (phone ka getDoc kabhi bahut der leta hai)
+  apiProfileBundle(currentUid).then((b) => {
+    if (!alive || !b || !b.user) return;
+    const c = cleanIdentity(b.user, auth?.currentUser, STABLE_AVATAR);
+    if (!c || !c.name) return;
+    setCurrentName((p) => (p === "User" ? c.username || c.name : p));
+    setCurrentRealName((p) => (p === "User" ? c.name : p));
+    setCurrentAvatar((p) => (p === STABLE_AVATAR && c.img ? c.img : p));
+  }).catch(() => {});
   loadMyLiveIdentity(currentUid).then((c) => {
     if (!alive || !c || !c.name) return;
     setCurrentName((p) => (p === "User" ? c.username || c.name : p));

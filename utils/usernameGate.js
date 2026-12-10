@@ -10,6 +10,8 @@
 
 import { Alert } from 'react-native';
 import { doc, getDoc } from '@react-native-firebase/firestore';
+import { peekMyLiveIdentity } from './liveFx';
+import { serverFirst, apiProfileBundle } from './serverFirst';
 
 let db = null;
 let auth = null;
@@ -43,7 +45,12 @@ export function userHasUsername(d) {
 
 export function hasUsernameCached() {
   const uid = auth && auth.currentUser && auth.currentUser.uid;
-  return !!uid && okUid === uid;
+  if (!uid) return false;
+  if (okUid === uid) return true;
+  // live me pehle ja chuka (naam phone me yaad) -> username hai, tap par wait nahi
+  const id = peekMyLiveIdentity(uid);
+  if (id && typeof id.username === 'string' && id.username.trim()) { okUid = uid; return true; }
+  return false;
 }
 
 export async function checkUsername() {
@@ -51,8 +58,15 @@ export async function checkUsername() {
     const uid = auth && auth.currentUser && auth.currentUser.uid;
     if (!uid || !db) return false;
     if (okUid === uid) return true;
-    const snap = await getDoc(doc(db, 'users', uid));
-    const ok = snap.exists() && userHasUsername(snap.data());
+    // server (tez) ya phone - jo pehle
+    const { v: ok } = await serverFirst(
+      () => apiProfileBundle(uid).then((b) => {
+        if (!b || !b.exists || !b.user) throw new Error('no user');
+        return userHasUsername(b.user);
+      }),
+      () => getDoc(doc(db, 'users', uid)).then((snap) => snap.exists() && userHasUsername(snap.data())),
+      1500
+    );
     if (ok) okUid = uid;
     return ok;
   } catch (e) {
