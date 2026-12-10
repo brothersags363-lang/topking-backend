@@ -5539,7 +5539,8 @@ return (
               {fmtCount((roomData?.seatsData?.seat_1?.userId && roomData?.seatStars?.[roomData.seatsData.seat_1.userId]) || 0)}
             </Text>
           </View>
-          {!!roomStartTime && <LiveTimer startTime={roomStartTime} />}
+          {/* Live ka time sirf host ko (user / audience ko nahi) */}
+          {isHost && !!roomStartTime && <LiveTimer startTime={roomStartTime} />}
         </View>
 
         {!isHost && (
