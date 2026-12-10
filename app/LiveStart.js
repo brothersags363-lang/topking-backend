@@ -1,4 +1,5 @@
 import { notifyLiveStarted } from "../utils/pushNotify";
+import { callApi } from '../utils/api';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
@@ -161,8 +162,16 @@ const [loadingButton, setLoadingButton] = useState(null);
     }
   };
 
-  // Purane chat/audience docs ko 400-400 ke batch me delete karo (1-1 karke nahi).
+  // LIVE START TEZ: purana chat / audience ab SERVER saaf karta hai (phone se saare purane chats padh kar
+  // delete karne me slow net par 10-30 sec lagte the = live start atakta tha). Max 4 sec ka wait.
+  // Server purana ho / na mile to pehle wala tareeka.
   const clearOldSession = async (roomUniqueId) => {
+    try {
+      await callApi('/live/prepare', { roomId: roomUniqueId }, { timeoutMs: 6000 });
+      return;
+    } catch (e) {
+      if (!(e && (e.status === 404 || e.status === 405))) return; // net / timeout: server khud saaf kar raha hai
+    }
     try {
       const [oldChatsSnap, oldAudienceSnap] = await Promise.all([
         getDocs(collection(db, 'rooms', roomUniqueId, 'chats')),

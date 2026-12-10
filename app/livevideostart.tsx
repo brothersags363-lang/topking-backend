@@ -179,10 +179,12 @@ export default function VideoLiveStart() {
     setStarting(true);
 
     try {
-      await closeOldLives(uid);
-
-      let coverUrl = "";
-      if (coverImage) coverUrl = await uploadCover(coverImage, uid);
+      // TEZ: purani live band karna + cover upload EK SAATH (pehle ek ke baad ek)
+      const [, coverUp] = await Promise.all([
+        closeOldLives(uid),
+        coverImage ? uploadCover(coverImage, uid) : Promise.resolve(""),
+      ]);
+      let coverUrl = coverUp || "";
 
       const roomId = `video_${uid}_${Date.now()}`;
 

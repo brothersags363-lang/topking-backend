@@ -709,6 +709,7 @@ function MultiGuestRoom() {
   // TURANT ENTRY: room ka data pehle se aa chuka ho (card / tap) to pehle frame me room
   const warmRoom = useMemo(() => {
     const r = peekLiveRoom(roomId, 6000);
+    if (myUid && (roomId === myUid || (r && r.hostId === myUid))) return null; // host apni live: listener se hi
     if (!r || r.status === 'ended' || (myUid && r.kicked && r.kicked[myUid] && r.hostId !== myUid)) return null;
     return r;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1038,9 +1039,11 @@ function MultiGuestRoom() {
     if (!roomId) return undefined;
     let alive = true;
     if (roomRef.current) return undefined;
+    if (auth?.currentUser?.uid && roomId === auth.currentUser.uid) return undefined; // host apni live
     prefetchLiveRoom(String(roomId)).then((r) => {
       if (!alive || roomRef.current || leftRef.current) return;
       const me = auth?.currentUser?.uid;
+      if (r && r.room && me && r.room.hostId === me) return; // apni live
       if (r && r.exists && r.room && r.room.status !== 'ended' && !(me && r.room.kicked && r.room.kicked[me] && r.room.hostId !== me)) {
         seededAtRef.current = Date.now();
         roomRef.current = r.room;

@@ -357,6 +357,36 @@ module.exports = function profileApi({ app, db, admin, verifyUser, generalLimite
     meterSince = Date.now();
   }, 15 * 60 * 1000).unref();
 
+  // ---------------- LIVE START: purana chat / audience server saaf kare (phone par 10-30 sec lagta tha) ----------------
+  // POST /live/prepare { roomId } -> sirf room ka host. 4 sec me jawab, safai peeche chalti rehti hai.
+  const preparing = new Map();
+  app.post("/live/prepare", generalLimiter, verifyUser, async (req, res) => {
+    const uid = req.user && req.user.uid;
+    const roomId = String((req.body && req.body.roomId) || "");
+    if (!okId(roomId) || !uid) return res.status(400).json({ success: false, error: "Bad room" });
+    try {
+      if (roomId !== uid) {
+        const r = await db.collection("rooms").doc(roomId).get();
+        if (r.exists && (r.data() || {}).hostId !== uid) return res.status(403).json({ success: false, error: "Not host" });
+      }
+      let job = preparing.get(roomId);
+      if (!job) {
+        const ref = db.collection("rooms").doc(roomId);
+        job = Promise.all([
+          db.recursiveDelete(ref.collection("chats")),
+          db.recursiveDelete(ref.collection("audience")),
+        ]).catch((e) => console.error("LIVE PREPARE ERROR:", e && e.message))
+          .finally(() => preparing.delete(roomId));
+        preparing.set(roomId, job);
+      }
+      const done = await Promise.race([job.then(() => true), new Promise((r) => setTimeout(() => r(false), 4000))]);
+      return res.json({ success: true, done });
+    } catch (e) {
+      console.error("LIVE PREPARE ERROR:", e && e.message);
+      return res.status(500).json({ success: false, error: "Prepare failed" });
+    }
+  });
+
   // ---------------- live room (entry turant) ----------------
   app.post("/live/room", generalLimiter, verifyUser, async (req, res) => {
     try {

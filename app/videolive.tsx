@@ -145,6 +145,7 @@ function VideoLive() {
   const warmRoom = React.useMemo(() => {
     const r: any = peekLiveRoom(roomId, 15000);
     const me = auth?.currentUser?.uid;
+    if (isHost || (me && r && r.hostId === me)) return null; // host apni live: listener se hi (live start safe)
     if (!r || r.status === "ended" || (me && r.kicked && r.kicked[me] && r.hostId !== me)) return null;
     return r;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -709,10 +710,11 @@ function VideoLive() {
 
     // server se bhi turant (listener ka pehla jawab kabhi der se) - sirf tab jab abhi kuch nahi dikha
     let alive = true;
-    if (!roomDataRef.current) {
+    if (!roomDataRef.current && !isHost) {
       prefetchLiveRoom(roomId).then((r: any) => {
         if (!alive || roomDataRef.current || !r || !r.exists || !r.room) return;
         const me = auth?.currentUser?.uid;
+        if (me && r.room.hostId === me) return; // apni live
         if (r.room.status === "ended" || (me && r.room.kicked && r.room.kicked[me] && r.room.hostId !== me)) return;
         seededAtRef.current = Date.now();
         roomDataRef.current = r.room;

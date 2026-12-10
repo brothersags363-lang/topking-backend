@@ -202,6 +202,8 @@ const from = params?.from;
   const warmRoom = useMemo(() => {
     const r = peekLiveRoom(roomId, 6000); // sirf taaza (purana data pehle dikha kar log hat-te/aate na dikhen)
     const me = auth?.currentUser?.uid;
+    // HOST apni live par: pehle se data mat lagao (host ka setup/role listener se hi - live start me gadbad na ho)
+    if (me && (roomId === me || (r && r.hostId === me))) return null;
     if (!r || (me && r.kicked && r.kicked[me] && r.hostId !== me) || r.status === 'ended') return null;
     return r;
   }, [roomId]);
@@ -488,10 +490,13 @@ loadingRef.current = loading;
 // sab taaza rakhta hai.
 useEffect(() => {
   if (!roomId) return undefined;
+  // HOST (live start kar raha): server seed nahi - host ka role / setup listener se (warna pehle viewer jaisa dikhta)
+  if (auth?.currentUser?.uid && roomId === auth.currentUser.uid) return undefined;
   let alive = true;
   prefetchLiveRoom(String(roomId)).then((r) => {
     if (!alive || !loadingRef.current || exitingRef.current) return;
     const me = auth?.currentUser?.uid;
+    if (r && r.room && me && r.room.hostId === me) return; // apni live
     if (r && r.exists && r.room && !(me && r.room.kicked && r.room.kicked[me] && r.room.hostId !== me)) {
       seededAtRef.current = Date.now();
       setRoomData(r.room);
