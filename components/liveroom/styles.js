@@ -13,7 +13,7 @@ export const styles = StyleSheet.create({
   welcomeTxt: { color: '#fff', fontSize: 14, lineHeight: 20 },
   monthlyRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, marginTop: 8 },
 
-  mainContainer: { flex: 1, backgroundColor: '#14465f' },
+  mainContainer: { flex: 1, backgroundColor: '#0b0b0f' }, // pehle neela -> khulte hi neela flash
 
   toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 8, marginTop: 6 },
   monthlyChip: {

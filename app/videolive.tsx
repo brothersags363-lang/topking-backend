@@ -26,6 +26,7 @@ import useIsOfficial from './useIsOfficial';
 //  • Mute      → host mic mute, viewer sound mute.
 
 import { withDeferredMount } from '../components/DeferredScreen';
+import LivePlaceholder from '../components/live/LivePlaceholder';
 import TCoin from '../components/TCoin';
 import { withSingleLive, useSingleLiveHost } from '../utils/singleLive';
 // @ts-ignore (JS file)
@@ -4912,4 +4913,4 @@ function VideoLive() {
 }
 
 // SPEED: tap karte hi page khulta dikhe, bhaari hissa 2 frame baad (components/DeferredScreen.tsx)
-export default withSingleLive(withDeferredMount(VideoLive), '/videolive');
+export default withSingleLive(withDeferredMount(VideoLive, LivePlaceholder), '/videolive');

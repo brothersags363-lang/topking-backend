@@ -7,6 +7,7 @@ import { rememberMyGhost, setHideId } from "../utils/ghostMode";
 import HideIdButton from "../components/live/HideIdButton";
 import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import { withDeferredMount } from '../components/DeferredScreen';
+import LivePlaceholder from '../components/live/LivePlaceholder';
 import TCoin from '../components/TCoin';
 import TKCoin from '../components/TKCoin';
 import _LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
@@ -199,7 +200,7 @@ const from = params?.from;
 
   // TURANT ENTRY (TikTok jaisa): card dikha / tap hua tabhi room ka data aa chuka tha -> pehle frame me room
   const warmRoom = useMemo(() => {
-    const r = peekLiveRoom(roomId, 20000);
+    const r = peekLiveRoom(roomId, 6000); // sirf taaza (purana data pehle dikha kar log hat-te/aate na dikhen)
     const me = auth?.currentUser?.uid;
     if (!r || (me && r.kicked && r.kicked[me] && r.hostId !== me) || r.status === 'ended') return null;
     return r;
@@ -217,6 +218,10 @@ const from = params?.from;
   useEffect(() => { currentUserRoleRef.current = currentUserRole; }, [currentUserRole]);
   useSingleLiveHost(currentUserRole === 'host'); // EK ID = EK LIVE: host ki apni live kabhi evict nahi
   const [loading, setLoading] = useState(!warmRoom);
+  // PURANA DATA FIX: server se taaza room dikha diya to phone ke CACHE wala (ghanton purana) snapshot
+  // use mat karo -> pehle seats/users "hat kar wapas aate" dikhte the
+  const seededAtRef = useRef(warmRoom ? Date.now() : 0);
+  const gotServerRoomRef = useRef(false);
   const [controlModalVisible, setControlModalVisible] = useState(false);
 const [raiseHandLoading, setRaiseHandLoading] = useState(false);
 const [requestModalVisible, setRequestModalVisible] = useState(false);
@@ -488,6 +493,7 @@ useEffect(() => {
     if (!alive || !loadingRef.current || exitingRef.current) return;
     const me = auth?.currentUser?.uid;
     if (r && r.exists && r.room && !(me && r.room.kicked && r.room.kicked[me] && r.room.hostId !== me)) {
+      seededAtRef.current = Date.now();
       setRoomData(r.room);
       setLoading(false);
     }
@@ -2241,10 +2247,14 @@ log("Audience Added =", audiencePayload);
     joinRoom();
   
 
-    const unsubscribe = onSnapshot(roomRef, (snapshot) => {
+    // includeMetadataChanges: cache -> server wala badlav bhi aaye (warna data same ho to skip ke baad kuch na aata)
+    const unsubscribe = onSnapshot(roomRef, { includeMetadataChanges: true }, (snapshot) => {
       // EXIT SMOOTH: bahar nikalte waqt (apna seat/audience delete hone par bhi snapshot aata hai)
       // poori screen re-render + startLive() dobara na chale.
       if (exitingRef.current) return;
+      // PURANA DATA FIX: taaza (server) room dikh raha hai -> phone cache ka purana snapshot skip
+      if (!snapshot.metadata?.fromCache) gotServerRoomRef.current = true;
+      else if (seededAtRef.current && !gotServerRoomRef.current && Date.now() - seededAtRef.current < 20000) return;
       if (snapshot.exists()) {
         const data = snapshot.data();
 
@@ -2676,8 +2686,14 @@ useEffect(() => {
   let lastSig = null;
   let lastCoreSig = null;
 
-  const unsubAudience = onSnapshot(audienceQuery, (snap) => {
+  const audSubAt = Date.now();
+  let audGotServer = false;
+  const unsubAudience = onSnapshot(audienceQuery, { includeMetadataChanges: true }, (snap) => {
     if (exitingRef.current) return;   // EXIT SMOOTH
+    // PURANA DATA FIX: phone cache me pichhli baar ke (ja chuke) log hote hain -> pehle dikhte, phir
+    // hat jaate. Server ka pehla jawab aane tak (max 4 sec) cache wali list mat dikhao.
+    if (!snap.metadata?.fromCache) audGotServer = true;
+    else if (!audGotServer && Date.now() - audSubAt < 4000) return;
     const map = {};
     const nowLocal = Date.now();
     const seen = audSeenRef.current;
@@ -5829,4 +5845,4 @@ onPress={sendInvite}
 }
 
 // SPEED: tap karte hi page khulta dikhe, bhaari hissa 2 frame baad (components/DeferredScreen.tsx)
-export default withSingleLive(withDeferredMount(LiveRoom), '/LiveRoom');
+export default withSingleLive(withDeferredMount(LiveRoom, LivePlaceholder), '/LiveRoom');

@@ -708,7 +708,7 @@ function MultiGuestRoom() {
   // ---------- room ----------
   // TURANT ENTRY: room ka data pehle se aa chuka ho (card / tap) to pehle frame me room
   const warmRoom = useMemo(() => {
-    const r = peekLiveRoom(roomId, 10000);
+    const r = peekLiveRoom(roomId, 6000);
     if (!r || r.status === 'ended' || (myUid && r.kicked && r.kicked[myUid] && r.hostId !== myUid)) return null;
     return r;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -717,6 +717,9 @@ function MultiGuestRoom() {
   // FAMILY MULTI-GUEST ab normal room jaisa (seat sabke liye) -> apni family padhne ka extra read hataya
   const roomRef = useRef(warmRoom);
   const [loading, setLoading] = useState(!warmRoom);
+  // PURANA DATA FIX: taaza room dikh raha ho to phone cache ka purana snapshot skip
+  const seededAtRef = useRef(warmRoom ? Date.now() : 0);
+  const gotServerRoomRef = useRef(false);
   const leftRef = useRef(false);
   const lastRoomSigRef = useRef('');
   const giftBaselineSetRef = useRef(false);
@@ -1039,6 +1042,7 @@ function MultiGuestRoom() {
       if (!alive || roomRef.current || leftRef.current) return;
       const me = auth?.currentUser?.uid;
       if (r && r.exists && r.room && r.room.status !== 'ended' && !(me && r.room.kicked && r.room.kicked[me] && r.room.hostId !== me)) {
+        seededAtRef.current = Date.now();
         roomRef.current = r.room;
         setRoom(r.room);
         setLoading(false);
@@ -1051,7 +1055,9 @@ function MultiGuestRoom() {
   // ---------- room doc ----------
   useEffect(() => {
     if (!db || !roomId) { setLoading(false); return undefined; }
-    const unsub = onSnapshot(doc(db, 'rooms', roomId), (snap) => {
+    const unsub = onSnapshot(doc(db, 'rooms', roomId), { includeMetadataChanges: true }, (snap) => {
+      if (!snap.metadata?.fromCache) gotServerRoomRef.current = true;
+      else if (seededAtRef.current && !gotServerRoomRef.current && Date.now() - seededAtRef.current < 20000) return;
       if (!snap.exists()) {
         roomRef.current = null;
         lastRoomSigRef.current = '';
@@ -1176,7 +1182,12 @@ function MultiGuestRoom() {
     let latest = [];
     let timer = null;
     // BUDGET: viewer ko 50 kaafi (har room entry par 200 reads lagte the); host ko poori 200
-    const unsub = onSnapshot(query(collection(db, 'rooms', roomId, 'audience'), orderBy('joinedAt', 'desc'), limit(isHost ? 200 : 50)), (snap) => {
+    const audSubAt = Date.now();
+    let audGotServer = false;
+    const unsub = onSnapshot(query(collection(db, 'rooms', roomId, 'audience'), orderBy('joinedAt', 'desc'), limit(isHost ? 200 : 50)), { includeMetadataChanges: true }, (snap) => {
+      // PURANA DATA FIX: cache ki purani (ja chuke logon wali) list pehle mat dikhao (max 4 sec)
+      if (!snap.metadata?.fromCache) audGotServer = true;
+      else if (!audGotServer && Date.now() - audSubAt < 4000) return;
       const list = [];
       snap.forEach((d) => list.push({ uid: d.id, ...d.data() }));
       latest = list;

@@ -65,7 +65,7 @@ export const TimeBackground = React.memo(function TimeBackground() {
         source={bg.src}
         style={StyleSheet.absoluteFill}
         contentFit="cover"
-        transition={700}
+        transition={0} // SMOOTH: live khulte hi seedha background (pehle 0.7 sec neela dikhta tha)
         cachePolicy="memory-disk"
       />
       {bg.dim > 0 && (

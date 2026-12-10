@@ -8,6 +8,7 @@ import { rememberMyGhost, setHideId } from "../utils/ghostMode";
 import HideIdButton from "../components/live/HideIdButton";
 import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import { withDeferredMount } from '../components/DeferredScreen';
+import LivePlaceholder from '../components/live/LivePlaceholder';
 import TCoin from '../components/TCoin';
 import TKCoin from '../components/TKCoin';
 import LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
@@ -1075,7 +1076,7 @@ const TimeBackground = React.memo(function TimeBackground() {
         source={bg.src}
         style={StyleSheet.absoluteFill}
         contentFit="cover"
-        transition={700}
+        transition={0} // SMOOTH: live khulte hi seedha background (pehle 0.7 sec neela dikhta tha)
         cachePolicy="memory-disk"
       />
       {bg.dim > 0 && (
@@ -7111,4 +7112,4 @@ alignItems:"center"
 });
 
 // SPEED: tap karte hi page khulta dikhe, bhaari hissa 2 frame baad (components/DeferredScreen.tsx)
-export default withSingleLive(withDeferredMount(LiveRoom), '/LivePrivate');
+export default withSingleLive(withDeferredMount(LiveRoom, LivePlaceholder), '/LivePrivate');

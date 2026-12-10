@@ -12,6 +12,8 @@
 // Result: { v, src: 'server' | 'phone' }
 // =====================================================================
 import { callApi } from './api';
+import { Image as ExpoImage } from 'expo-image';
+import { fixCdn } from './videoSource';
 
 export function serverFirst(serverFn, phoneFn, headStartMs = 2500) {
   return new Promise((resolve, reject) => {
@@ -146,11 +148,24 @@ export function prefetchLiveRoom(roomId) {
   const h = roomCache.get(id);
   if (h && h.p && Date.now() - h.at < 8000) return h.p;
   if (h && h.v && Date.now() - h.at < 3000) return Promise.resolve(h.v);
-  const p = apiLiveRoom(id).then((v) => { putRoom(id, v); return v; });
+  const p = apiLiveRoom(id).then((v) => { putRoom(id, v); warmSeatImages(v); return v; });
   p.catch(() => { if (roomCache.get(id)?.p === p) roomCache.delete(id); });
   roomCache.set(id, { at: Date.now(), p, v: h && h.v });
   return p;
 }
+// Seats ki DP pehle se download (room khulte hi kisi seat par grey khaali dabba na dikhe)
+function warmSeatImages(v) {
+  try {
+    const r = v && v.room;
+    if (!r) return;
+    const urls = [];
+    const sd = r.seatsData || {};
+    Object.keys(sd).forEach((k) => { const u = sd[k] && sd[k].userImg; if (u && /^https?:/.test(u)) urls.push(fixCdn(u)); });
+    if (r.hostImg && /^https?:/.test(r.hostImg)) urls.push(fixCdn(r.hostImg));
+    if (urls.length) ExpoImage.prefetch(Array.from(new Set(urls)).slice(0, 16), 'memory-disk');
+  } catch (e) {}
+}
+
 // turant (sync) - null = nahi pata
 export function peekLiveRoom(roomId, maxAge = ROOM_FRESH) {
   const h = roomId ? roomCache.get(String(roomId)) : null;
