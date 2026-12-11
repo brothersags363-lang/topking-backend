@@ -209,14 +209,16 @@ module.exports = function registerLiveList(app, { admin, db }) {
   const hits = new Map();
   setInterval(() => hits.clear(), 60 * 1000).unref();
 
-  // CLOUDFLARE EDGE: same list sabke liye -> Cloudflare India / Saudi ke paas 4 sec yaad rakhta hai.
-  // (Render tak har user ki request nahi aati -> list turant + Render ka bandwidth bhi kam)
+  // CLOUDFLARE EDGE raasta (paas wala, tez TLS). List Cloudflare me cache NAHI hoti - hamesha taaza.
   app.get("/pub/live-list", (req, res) => {
     if (!ready) { res.set("Cache-Control", "no-store"); return res.status(503).json({ success: false, error: "Warming up" }); }
     if (dirty || !payload || Date.now() - builtAt > REBUILD_MS) {
       if (Date.now() - builtAt > REBUILD_MS || !payload) build();
     }
-    res.set("Cache-Control", "public, max-age=0, s-maxage=4");
+    // LIVE LIST HAMESHA TAAZA: Cloudflare ise yaad NAHI rakhta (band hua live turant hatna chahiye).
+    // Raasta phir bhi Cloudflare (paas wala) - bas har baar server se taaza list.
+    res.set("Cache-Control", "no-store");
+    res.set("Cloudflare-CDN-Cache-Control", "no-store");
     return res.type("application/json").send(payload);
   });
 
