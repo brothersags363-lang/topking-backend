@@ -42,7 +42,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Image, Platform, StatusBar, F
 import { runAfterInteractions } from '../utils/afterInteractions';
 import { scopedBackHandler } from '../utils/scopedBack';
 import { peekLivePreview } from "../utils/livePreview";
-import { prefetchLiveRoom, peekLiveRoom } from "../utils/serverFirst";
+import { prefetchLiveRoom, peekLiveRoom, apiLiveTopViewers } from "../utils/serverFirst";
 import { useMiniHeal, healAud, fixJoinLine, getUserMini, mergeLine, isPlaceholder } from "../utils/userMini";
 import { useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
@@ -1019,6 +1019,19 @@ function VideoLive() {
     setJoinBanner({ ...cleanVerified(data), _k: Date.now() + Math.random() });
   };
   const handleJoinDone = useCallback(() => setJoinBanner(null), []);
+
+  // VIEWERS TURANT: server se upar ke viewers (Firestore listener ka pehla jawab aane tak)
+  useEffect(() => {
+    if (!roomId) return undefined;
+    let alive = true;
+    apiLiveTopViewers(roomId).then((r: any) => {
+      if (!alive || !r || !Array.isArray(r.aud) || !r.aud.length) return;
+      const seed: any = {};
+      r.aud.forEach((a: any) => { if (a && a.uid) seed[a.uid] = a; });
+      setAudienceMap((prev: any) => (prev && Object.keys(prev).length ? prev : seed));
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [roomId]);
 
   // ---------- audience listener (presence) ----------
   useEffect(() => {

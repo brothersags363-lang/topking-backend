@@ -388,6 +388,110 @@ module.exports = function profileApi({ app, db, admin, verifyUser, generalLimite
   });
 
   // ---------------- live room (entry turant) ----------------
+  // ---------------- FOR YOU: pehla page (app khulte hi) ----------------
+  // Phone pehle Firestore (America) se page + har video wale user ki jaanch ek ke baad ek karta tha ->
+  // slow net par 10-25 sec kaali screen. Ab server ek jawab me: newest 30 (allowed) + kaun author verified.
+  // Sab users ke liye same -> 30 sec cache (1000 log app kholein to bhi ~31 reads / 30 sec).
+  const feedCache = mk();
+  const faceOk = (u) => !!u && (u.faceVerified === true || u.faceStatus === "submitted" || u.faceStatus === "approved");
+  async function feedFirst() {
+    const hit = get(feedCache, "first", 30000);
+    if (hit) return hit;
+    const snap = await db.collection("all_videos").orderBy("createdAt", "desc").orderBy("__name__", "desc").limit(30).get();
+    const now = Date.now();
+    const videos = [];
+    snap.docs.forEach((d) => {
+      const v = d.data() || {};
+      if (v.status === "blocked" || v.hidden === true || v.forYouRemoved === true) return;
+      if (Number(v.feedAfter) > now) return;
+      videos.push({ id: d.id, ...plain(v) });
+    });
+    const uids = Array.from(new Set(videos.map((v) => v.userId).filter(okId)));
+    const authors = {};
+    if (uids.length) {
+      const us = await db.getAll(...uids.map((u) => db.collection("users").doc(u)));
+      us.forEach((u) => { const d = u.exists ? u.data() : null; authors[u.id] = !!d && (faceOk(d) || d.verified === true); });
+    }
+    const v = { videos, authors, full: snap.docs.length >= 30 };
+    put(feedCache, "first", v);
+    return v;
+  }
+  app.post("/feed/first", generalLimiter, async (req, res) => {
+    try {
+      return res.json({ success: true, ...(await feedFirst()) });
+    } catch (e) {
+      console.error("FEED FIRST ERROR:", e && e.message);
+      return res.status(500).json({ success: false, error: "Feed failed" });
+    }
+  });
+  // CLOUDFLARE EDGE: api.topkingapp.com/pub/* ko Cloudflare India / Saudi ke paas 30 sec yaad rakhta hai
+  // (Cache Rule "topking public"). Sab users ke liye same -> login nahi chahiye.
+  app.get("/pub/feed-first", async (req, res) => {
+    try {
+      const v = await feedFirst();
+      res.set("Cache-Control", "public, max-age=0, s-maxage=30");
+      return res.json({ success: true, ...v });
+    } catch (e) {
+      console.error("PUB FEED ERROR:", e && e.message);
+      res.set("Cache-Control", "no-store");
+      return res.status(500).json({ success: false, error: "Feed failed" });
+    }
+  });
+
+  // ---------------- LIVE JOIN (ek call me sab): room + apni profile + wallet + "pehle aaya tha?" + upar ke viewers
+  // Pehle phone 4 alag Firestore reads ek ke baad ek karta tha (America, slow net par 5-20 sec) ->
+  // entry, viewers ki photos, naam sab late. Ab server (paas, tez) ek jawab me deta hai.
+  // Reads phone wale jitne hi (room 1.5s cache, viewers 6s cache per room).
+  const audCache = mk();
+  app.post("/live/join-info", generalLimiter, verifyUser, async (req, res) => {
+    try {
+      const uid = req.user.uid;
+      const roomId = String((req.body && req.body.roomId) || "");
+      if (!okId(roomId)) return res.status(400).json({ success: false, error: "Bad room" });
+      const roomRef = db.collection("rooms").doc(roomId);
+      const roomP = (async () => {
+        const hit = get(roomCache, roomId, 1500);
+        if (hit) return hit;
+        const s = await roomRef.get();
+        const v = s.exists ? { exists: true, room: plain(s.data()) } : { exists: false, room: null };
+        put(roomCache, roomId, v);
+        return v;
+      })();
+      const audP = (async () => {
+        const hit = get(audCache, roomId, 6000);
+        if (hit) return hit;
+        const q = await roomRef.collection("audience").orderBy("joinedAt", "desc").limit(12).get();
+        const list = q.docs.map((d) => ({ uid: d.id, ...plain(d.data()) }));
+        put(audCache, roomId, list);
+        return list;
+      })().catch(() => []);
+      // lite: sirf room + upar ke viewers (Video Live / Chat Room ko apni profile ki zaroorat nahi)
+      if (req.body && req.body.lite) {
+        const [r0, aud0] = await Promise.all([roomP, audP]);
+        return res.json({ success: true, exists: r0.exists, room: r0.room, aud: aud0 });
+      }
+      const [r, uS, wS, meAud, aud] = await Promise.all([
+        roomP,
+        db.collection("users").doc(uid).get(),
+        db.collection("wallets").doc(uid).get().catch(() => null),
+        roomRef.collection("audience").doc(uid).get().catch(() => null),
+        audP,
+      ]);
+      return res.json({
+        success: true,
+        exists: r.exists,
+        room: r.room,
+        user: uS.exists ? plain(uS.data()) : {},   // sirf APNA doc (khud ka data)
+        wallet: wS && wS.exists ? plain(wS.data()) : {},
+        audExists: !!(meAud && meAud.exists),
+        aud,
+      });
+    } catch (e) {
+      console.error("LIVE JOIN INFO ERROR:", e && e.message);
+      return res.status(500).json({ success: false, error: "Join info failed" });
+    }
+  });
+
   app.post("/live/room", generalLimiter, verifyUser, async (req, res) => {
     try {
       const roomId = String((req.body && req.body.roomId) || "");

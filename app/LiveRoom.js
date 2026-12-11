@@ -107,7 +107,7 @@ import GiftSheet from "../components/live/GiftSheet";
 import { isGifReaction, gifSource } from '../assets/emojiGifs';
 import { Image as ExpoImage } from 'expo-image';
 import { peekLivePreview } from '../utils/livePreview';
-import { prefetchLiveRoom, peekLiveRoom, apiProfileBundle } from '../utils/serverFirst';
+import { prefetchLiveRoom, peekLiveRoom, apiProfileBundle, apiLiveJoinInfo, serverFirst } from '../utils/serverFirst';
 import FamilyRoomCard from '../components/live/FamilyRoomCard';
 import FastImage from '../components/FastImage';
 import LevelFrame from '../components/LevelFrame';
@@ -885,6 +885,8 @@ const stableEmojiPick = useCallback((e) => { if (onPickEmojiRef.current) onPickE
 
 // ===== HOST TOOLS: chat lock / clear chat / invite to seat / kick =====
 const isHost = currentUserRole === 'host';
+// FAST JOIN: screen khulte hi join ki saari jaankari server se (naam-gate / Agora ka wait nahi)
+useEffect(() => { if (roomId) apiLiveJoinInfo(roomId).catch(() => {}); }, [roomId]);
 // ↕ Swipe up/down = dusre live me jao (sirf listener)
 const liveSwipe = useLiveSwipe({ db, roomId, router, blockedRef, mode: 'audio', enabled: currentUserRole === 'listener' });
 // ===== ADMIN: host jise admin banaye use host jaisi (moderation) power =====
@@ -2088,13 +2090,33 @@ if (!auth?.currentUser) return;
       if (isJoinedRef.current) return;
       isJoinedRef.current = true;
       try {
-        // Run all 3 reads in parallel instead of one-after-another —
-        // cuts join latency roughly to a third of what it was.
-        const [roomSnap, userSnap, walletSnap] = await Promise.all([
-          getDoc(roomRef),
-          getDoc(doc(db, "users", currentUid)),
-          getDoc(doc(db, "wallets", currentUid)),
-        ]);
+        // FAST JOIN: room + apni profile + wallet + "pehle aaya tha?" + upar ke viewers -> server se EK call
+        // (pehle 4 Firestore reads America se; slow net par entry / viewers / naam 5-20 sec late).
+        // Server 1.2s me na aaye to phone ke reads bhi saath chalte hain - jo pehle aaye.
+        const snapOf = (exists, d) => ({ exists: () => !!exists, data: () => (exists ? d : undefined) });
+        const { v: J } = await serverFirst(
+          () => apiLiveJoinInfo(roomId),
+          () => Promise.all([
+            getDoc(roomRef),
+            getDoc(doc(db, "users", currentUid)),
+            getDoc(doc(db, "wallets", currentUid)),
+            getDoc(doc(db, 'rooms', roomId, 'audience', currentUid)),
+          ]).then(([a, b, c, d]) => ({
+            exists: a.exists(), room: a.exists() ? a.data() : null,
+            user: b.exists() ? b.data() : {}, wallet: c.exists() ? c.data() : {},
+            audExists: d.exists(), aud: null,
+          })),
+          1200
+        );
+        const roomSnap = snapOf(J.exists, J.room);
+        const userSnap = snapOf(!!J.user && Object.keys(J.user).length > 0, J.user);
+        const walletSnap = snapOf(!!J.wallet && Object.keys(J.wallet).length > 0, J.wallet);
+        // VIEWERS TURANT: Firestore listener ka pehla jawab aane tak server wale upar ke viewers dikhao
+        if (Array.isArray(J.aud) && J.aud.length) {
+          const seed = {};
+          J.aud.forEach((a) => { if (a && a.uid) seed[a.uid] = cleanVerified(a); });
+          setAudienceMap((prev) => (prev && Object.keys(prev).length ? prev : seed));
+        }
 
 if (exitingRef.current) return;   // user join ke beech hi bahar nikal gaya
 
@@ -2230,10 +2252,8 @@ log("Avatar =", jImg);
 // shows up in this room's audience list. Without this check, every
 // screen refocus/reconnect (e.g. app backgrounded then reopened)
 // would spam another "joined" message at the bottom of the chat.
-const existingPresenceSnap = await getDoc(
-  doc(db, 'rooms', roomId, 'audience', currentUid)
-);
-const isFirstJoinThisSession = !existingPresenceSnap.exists();
+// (ye jaankari upar wale ek hi call me aa chuki - alag read nahi)
+const isFirstJoinThisSession = !J.audExists;
 
 // Write seat/host updates (if any) to the room doc and presence to the
 // audience subcollection, in parallel — the join system-message only
@@ -2257,7 +2277,11 @@ if (isFirstJoinThisSession && data?.hostId !== currentUid) {
       createdAt: Date.now(),
     })
   );
-  // ENTRY TURANT sabko: socket se abhi (Firestore line saath me; baad me aaye to dobara nahi dikhti)
+}
+// ENTRY HAR BAAR (TikTok jaisa): ghusne par apni entry turant + sabko socket se.
+// (pehle sirf "pehli baar" par -> dobara aane / app band hone ke baad entry dikhti hi nahi thi.
+//  Chat wali "has joined" line upar pehle jaisi sirf pehli baar - spam nahi.)
+if (data?.hostId !== currentUid) {
   pendingJoinFxRef.current = {
     senderId: currentUid,
     type: "join",
@@ -2779,12 +2803,25 @@ useEffect(() => {
 
   const audSubAt = Date.now();
   let audGotServer = false;
-  const unsubAudience = onSnapshot(audienceQuery, { includeMetadataChanges: true }, (snap) => {
+  let audSkipped = null;     // 4 sec ke andar chhupaya hua cache snapshot
+  let audSkipTimer = null;
+  const onAud = (snap, force) => {
     if (exitingRef.current) return;   // EXIT SMOOTH
     // PURANA DATA FIX: phone cache me pichhli baar ke (ja chuke) log hote hain -> pehle dikhte, phir
     // hat jaate. Server ka pehla jawab aane tak (max 4 sec) cache wali list mat dikhao.
-    if (!snap.metadata?.fromCache) audGotServer = true;
-    else if (!audGotServer && Date.now() - audSubAt < 4000) return;
+    if (!snap.metadata?.fromCache) { audGotServer = true; audSkipped = null; }
+    else if (!force && !audGotServer && Date.now() - audSubAt < 4000) {
+      // KHAALI LIST FIX: server 4 sec me na aaye to jo hai wahi dikhao (pehle agla badlav aane tak khaali rehta tha)
+      audSkipped = snap;
+      if (!audSkipTimer) {
+        audSkipTimer = setTimeout(() => {
+          audSkipTimer = null;
+          // khaali cache server wali (seed) list ko na mitaye
+          if (!audGotServer && audSkipped && !audSkipped.empty) { const sn = audSkipped; audSkipped = null; onAud(sn, true); }
+        }, Math.max(0, 4000 - (Date.now() - audSubAt)));
+      }
+      return;
+    }
     const map = {};
     const nowLocal = Date.now();
     const seen = audSeenRef.current;
@@ -2827,11 +2864,14 @@ useEffect(() => {
         setAudienceMap(latestMap);
       }, 400);
     }
-  }, (e) => log("Audience listener error:", e));
+  };
+  const unsubAudience = onSnapshot(audienceQuery, { includeMetadataChanges: true }, (snap) => onAud(snap, false),
+    (e) => log("Audience listener error:", e));
 
   return () => {
     unsubAudience();
     if (flushTimer) clearTimeout(flushTimer);
+    if (audSkipTimer) clearTimeout(audSkipTimer);
   };
 
 }, [roomId]);

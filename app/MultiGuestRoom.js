@@ -72,7 +72,7 @@ import { confirmBlockFromLive } from '../components/live/LiveBlockReport';
 import { Image as ExpoImage } from 'expo-image';
 import { loadMyLiveIdentity, peekMyLiveIdentity, saveMyLiveIdentity } from '../utils/liveFx';
 import { peekLivePreview } from '../utils/livePreview';
-import { prefetchLiveRoom, peekLiveRoom } from '../utils/serverFirst';
+import { prefetchLiveRoom, peekLiveRoom, apiLiveTopViewers } from '../utils/serverFirst';
 import GiftIcon from '../components/live/GiftIcon'; // gift icon ek baar decode -> hamesha turant
 import LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
 import FamilyRoomCard from '../components/live/FamilyRoomCard';
@@ -1208,6 +1208,17 @@ function MultiGuestRoom() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId, myUid, profileReady, hostId, ghost]);
 
+  // VIEWERS TURANT: server se upar ke viewers (Firestore listener ka pehla jawab aane tak)
+  useEffect(() => {
+    if (!roomId) return undefined;
+    let alive = true;
+    apiLiveTopViewers(roomId).then((r) => {
+      if (!alive || !r || !Array.isArray(r.aud) || !r.aud.length) return;
+      setRawAudience((prev) => (prev && prev.length ? prev : r.aud.filter((a) => a && a.uid)));
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [roomId]);
+
   // ---------- audience list (+ host writes viewerCount) ----------
   useEffect(() => {
     if (!db || !roomId) return undefined;
@@ -1217,17 +1228,30 @@ function MultiGuestRoom() {
     // BUDGET: viewer ko 50 kaafi (har room entry par 200 reads lagte the); host ko poori 200
     const audSubAt = Date.now();
     let audGotServer = false;
-    const unsub = onSnapshot(query(collection(db, 'rooms', roomId, 'audience'), orderBy('joinedAt', 'desc'), limit(isHost ? 200 : 50)), { includeMetadataChanges: true }, (snap) => {
+    let skipped = null;
+    let skipTimer = null;
+    const onAud = (snap, force) => {
       // PURANA DATA FIX: cache ki purani (ja chuke logon wali) list pehle mat dikhao (max 4 sec)
-      if (!snap.metadata?.fromCache) audGotServer = true;
-      else if (!audGotServer && Date.now() - audSubAt < 4000) return;
+      if (!snap.metadata?.fromCache) { audGotServer = true; skipped = null; }
+      else if (!force && !audGotServer && Date.now() - audSubAt < 4000) {
+        // KHAALI LIST FIX: server 4 sec me na aaye to cache wali list dikha do (pehle khaali hi rehti thi)
+        skipped = snap;
+        if (!skipTimer) {
+          skipTimer = setTimeout(() => {
+            skipTimer = null;
+            if (!audGotServer && skipped && !skipped.empty) { const sn = skipped; skipped = null; onAud(sn, true); }
+          }, Math.max(0, 4000 - (Date.now() - audSubAt)));
+        }
+        return;
+      }
       const list = [];
       snap.forEach((d) => list.push({ uid: d.id, ...d.data() }));
       latest = list;
       if (first) { first = false; setRawAudience(list); return; }
       if (!timer) timer = setTimeout(() => { timer = null; setRawAudience(latest); }, 600);
-    }, () => {});
-    return () => { unsub(); if (timer) clearTimeout(timer); };
+    };
+    const unsub = onSnapshot(query(collection(db, 'rooms', roomId, 'audience'), orderBy('joinedAt', 'desc'), limit(isHost ? 200 : 50)), { includeMetadataChanges: true }, (snap) => onAud(snap, false), () => {});
+    return () => { unsub(); if (timer) clearTimeout(timer); if (skipTimer) clearTimeout(skipTimer); };
   }, [roomId, isHost]);
 
   useEffect(() => {

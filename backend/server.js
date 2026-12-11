@@ -106,6 +106,16 @@ app.use((req, res, next) => {
 
 app.set("trust proxy", 1);
 
+// CLOUDFLARE: api.topkingapp.com Cloudflare ke peeche hai -> req.ip Cloudflare ka IP hota (sab users ek IP!)
+// -> rate-limit / OTP limit sab par ek saath lagti. Cloudflare asli user ka IP cf-connecting-ip me bhejta hai.
+app.use((req, res, next) => {
+  const cf = req.headers["cf-connecting-ip"];
+  if (typeof cf === "string" && cf.length <= 45 && /^[0-9a-fA-F:.]+$/.test(cf)) {
+    try { Object.defineProperty(req, "ip", { value: cf, configurable: true, enumerable: true }); } catch (_) {}
+  }
+  next();
+});
+
 
 // =====================================================
 // SECURITY HEADERS

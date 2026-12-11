@@ -168,7 +168,7 @@ export const loadResume = async () => {
 // (spinner / slow net ka wait nahi), aur naya feed peeche se aata rehta hai.
 // Purani dekhi hui video wapas nahi aati (sirf unseen save hoti hain).
 // Inme se kai videos pehle se phone me download ho chuki hoti hain -> net ke bina bhi chalti hain.
-export const NEXTUP_TTL_MS = 12 * 60 * 60 * 1000; // 12 ghante
+export const NEXTUP_TTL_MS = 48 * 60 * 60 * 1000; // 48 ghante (pehle 12) -> agle din bhi app turant khule
 export const NEXTUP_MAX = 8;
 export const nextUpStorageKey = () => `feed_nextup_v1_${keyUid()}`;
 

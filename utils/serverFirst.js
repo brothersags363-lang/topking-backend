@@ -193,3 +193,38 @@ export function prefetchLiveRooms(ids) {
     .catch(() => {})
     .finally(() => { roomsBusy = false; });
 }
+
+// ---------------- LIVE JOIN INFO (ek call: room + apni profile + wallet + pehle aaya tha? + upar ke viewers)
+// Live screen khulte hi shuru (join ka wait nahi); join wahi jawab use karta hai -> dobara request nahi.
+const joinInfo = new Map(); // roomId -> { at, p }
+export function apiLiveJoinInfo(roomId) {
+  if (!roomId) return Promise.reject(new Error('no room'));
+  const id = String(roomId);
+  const h = joinInfo.get(id);
+  if (h && Date.now() - h.at < 8000) return h.p;
+  const p = callApi('/live/join-info', { roomId: id }, { timeoutMs: 9000 })
+    .then(revive)
+    .then((r) => {
+      if (!r || r.success === false) throw new Error((r && r.error) || 'join info failed');
+      if (r.exists && r.room) putRoom(id, { exists: true, room: r.room });
+      return r;
+    });
+  p.catch(() => { if (joinInfo.get(id)?.p === p) joinInfo.delete(id); });
+  joinInfo.set(id, { at: Date.now(), p });
+  if (joinInfo.size > 20) joinInfo.delete(joinInfo.keys().next().value);
+  return p;
+}
+
+// Sirf upar ke viewers (+ room) - Video Live / Chat Room (profile / wallet reads nahi)
+const topViewers = new Map();
+export function apiLiveTopViewers(roomId) {
+  if (!roomId) return Promise.reject(new Error('no room'));
+  const id = String(roomId);
+  const h = topViewers.get(id);
+  if (h && Date.now() - h.at < 8000) return h.p;
+  const p = callApi('/live/join-info', { roomId: id, lite: true }, { timeoutMs: 9000 }).then(revive);
+  p.catch(() => { if (topViewers.get(id)?.p === p) topViewers.delete(id); });
+  topViewers.set(id, { at: Date.now(), p });
+  if (topViewers.size > 20) topViewers.delete(topViewers.keys().next().value);
+  return p;
+}

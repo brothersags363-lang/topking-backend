@@ -380,7 +380,7 @@ if (roomLayout === "multiguest") {
               <Text style={styles.modeTabInactive}>Video</Text>
             </TouchableOpacity>
             <View style={{ alignItems: 'center', marginLeft: 26 }}>
-              <Text style={styles.modeTabActive}>Audio</Text>
+              <Text style={styles.modeTabActive}>Chat</Text>
               <View style={styles.modeTabUnderline} />
             </View>
           </View>

@@ -1337,7 +1337,7 @@ export default function CameraPage() {
       )}
 
 
-      {/* MODE BAR: Video | LIVE | Audio */}
+      {/* MODE BAR: Video | LIVE | Chat */}
       {canGoLive && !busy && !sheetOpen && !inSession && (
         <View style={[styles.modeBar, { bottom: insets.bottom + 10 }]}>
           <View style={{ alignItems: 'center' }}>
@@ -1348,7 +1348,7 @@ export default function CameraPage() {
             <Text style={styles.mTxt}>LIVE</Text>
           </TouchableOpacity>
           <TouchableOpacity activeOpacity={0.8} onPress={() => router.push('/LiveStart')}>
-            <Text style={styles.mTxt}>Audio</Text>
+            <Text style={styles.mTxt}>Chat</Text>
           </TouchableOpacity>
         </View>
       )}

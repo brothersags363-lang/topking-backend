@@ -6,6 +6,9 @@ import * as FileSystem from "expo-file-system/legacy";
 import { getDeviceId, getDeviceIdKind, emitDeviceBanned } from "./deviceId";
 
 export const API_BASE = "https://topking-backend.onrender.com";
+// CLOUDFLARE EDGE: same server, lekin Cloudflare ke peeche (India / Saudi / har desh ke paas).
+// /pub/* (sabke liye same data: For You pehli list, All Live list, banners) Cloudflare wahin se deta hai.
+export const EDGE_BASE = "https://api.topkingapp.com";
 
 // TIMEOUT: Render server so raha ho ya net kamzor ho to fetch hamesha ke liye latak jata tha
 // (login / gift / wallet ka spinner ghoomta rehta tha). Ab ek had ke baad error milta hai.
@@ -173,4 +176,26 @@ export async function uploadDpToR2(fileUri, kind = 'dp') {
 // (Pehle Firebase Storage me poori photo jaati thi -> 1-2 MB, list me der se aati thi)
 export function uploadCoverToR2(fileUri) {
   return uploadDpToR2(fileUri, "cover");
+}
+
+
+// PUBLIC DATA (login nahi chahiye): pehle Cloudflare (paas wala, tez), na mile to seedha Render.
+// Dono me same server -> data same; sirf raasta alag.
+let edgeDownUntil = 0; // Cloudflare raasta fail hua to 5 min seedha Render (har baar wait nahi)
+export async function fetchPub(path, ms = 8000) {
+  const tryOne = async (base, t) => {
+    const r = await fetchT(base + path, { method: "GET", headers: { Accept: "application/json" } }, t);
+    if (!r.ok) { const e = new Error("http-" + r.status); e.status = r.status; throw e; }
+    const j = await r.json();
+    if (!j || j.success === false) throw new Error("bad-response");
+    return j;
+  };
+  if (Date.now() > edgeDownUntil) {
+    try {
+      return await tryOne(EDGE_BASE, Math.min(ms, 6000));
+    } catch (e) {
+      if (!e || !e.status || e.status >= 500 || e.status === 404) edgeDownUntil = Date.now() + 5 * 60 * 1000;
+    }
+  }
+  return tryOne(API_BASE, ms);
 }

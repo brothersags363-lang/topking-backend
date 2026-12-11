@@ -16,7 +16,7 @@
 import { getIdToken as fbIdToken } from '@react-native-firebase/auth';
 import { AppState } from 'react-native';
 import { collection, getDocs, query, where, Timestamp } from '@react-native-firebase/firestore';
-import { API_BASE } from './api';
+import { API_BASE, fetchPub } from './api';
 import { prefetchAgoraToken } from './agoraToken';
 
 const POLL_MS = 15000;          // live list har 15 sec
@@ -50,6 +50,17 @@ const currentDocs = (s) => {
 };
 
 async function fetchList() {
+  // CLOUDFLARE: list sabke liye same -> paas wale Cloudflare se (4s cache). Na mile to purana (login wala) raasta.
+  try {
+    const j = await fetchPub('/pub/live-list', 6000);
+    if (j && Array.isArray(j.rooms)) {
+      const tag = typeof j.etag === 'string' ? j.etag : '';
+      if (tag && tag === lastEtag && lastRooms) return lastRooms;
+      lastEtag = tag;
+      lastRooms = j.rooms;
+      return j.rooms;
+    }
+  } catch (_) {}
   const { auth } = require('../app/firebaseConfig');
   const user = auth && auth.currentUser;
   if (!user) throw new Error('not-logged-in');

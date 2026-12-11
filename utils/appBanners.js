@@ -8,7 +8,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { API_BASE, fetchT } from './api';
+import { API_BASE, fetchT, fetchPub } from './api';
 import { DEFAULT_BANNERS } from '../constants/defaultBanners';
 
 const KEY = 'appBanners:v2';
@@ -36,8 +36,12 @@ async function refresh(force) {
   if (!force && store.at && Date.now() - store.at < REFRESH_MS) return null;
   store.loading = (async () => {
     try {
-      const r = await fetchT(API_BASE + '/banners', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, 12000);
-      const d = await r.json();
+      // Cloudflare (paas wala) pehle; na mile to purana POST raasta
+      let d = null;
+      try { d = await fetchPub('/pub/banners', 8000); } catch (_) {
+        const r = await fetchT(API_BASE + '/banners', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, 12000);
+        d = await r.json();
+      }
       if (d && d.success && Array.isArray(d.list)) {
         store.at = Date.now();
         publish(d.list);

@@ -59,7 +59,11 @@ import { SharePopup } from '../../components/home/SharePopup';
 import { CommentsSheet } from '../../components/home/CommentsSheet';
 import { useShare } from '../../components/home/useShare';
 import useIsOfficial from '../useIsOfficial';
-import { callApi } from '../../utils/api';
+import { callApi, fetchPub } from '../../utils/api';
+import { serverFirst, revive } from '../../utils/serverFirst';
+
+// jo pehle aaye: promise ya timeout (fallback). Slow Firestore pehli video ko na roke.
+const withTimeout = (p, ms, fallback) => Promise.race([p, new Promise((res) => setTimeout(() => res(fallback), ms))]);
 
 // Official ne jo videos For You se hataye (is app session me) -> turant har list se bahar.
 // Server par forYouRemoved: true lag jata hai, isliye agli baar Firestore se bhi nahi aayenge.
@@ -941,6 +945,30 @@ const fetchVideoPage = (cursor) =>
         )
   );
 
+// FAST FIRST PAGE: server (paas, tez, 30s shared cache) ya phone ka Firestore - jo pehle aaye.
+// Server wala jawab "nakli snap" hai (cursor nahi) -> agla page Firestore se normal chalta hai.
+const fetchFirstPageFast = () =>
+  serverFirst(
+    // Cloudflare (India / Saudi ke paas, 30s cache) -> na mile to Render. Login ke bina bhi chalta hai.
+    () => fetchPub('/pub/feed-first', 10000).then(revive).then((r) => {
+      if (!r || !Array.isArray(r.videos)) throw new Error('bad feed');
+      // authors ki verified jaanch bhi server ne kar di -> phone ko users padhne ki zaroorat nahi
+      const t = Date.now();
+      Object.keys(r.authors || {}).forEach((uid) => {
+        const ok = r.authors[uid] === true;
+        authorOkRef.current.set('users:' + uid, { ok, t });
+        authorOkRef.current.set('publicProfiles:' + uid, { ok, t });
+      });
+      const docs = r.videos.map((v) => {
+        const { id, ...rest } = v;
+        return { id, data: () => rest };
+      });
+      return { __server: true, empty: docs.length === 0, docs, forEach: (f) => docs.forEach(f) };
+    }),
+    () => fetchVideoPage(null),
+    1500
+  ).then((x) => x.v);
+
 const resetFeedState = () => {
   sessionRef.current += 1;
   poolRef.current = [];
@@ -973,6 +1001,8 @@ const ingestDocs = async (snap, session) => {
 
 // Ek page ke docs pool me daalo (duplicate / blocked / hidden / unverified skip)
 const ingestSnap = async (snap, session) => {
+  // server ka pehla page: cursor / exhausted ko mat chhuo (agla page Firestore se shuru se, duplicate skip)
+  if (snap && snap.__server) return ingestDocs(snap, session);
   if (!snap || snap.empty) {
     exhaustedRef.current = true;
     return 0;
@@ -1081,7 +1111,7 @@ useEffect(() => {
       // aur blocked users sahi key se load honge.
       // SPEED: feed ka first page login ka wait kiye bina turant shuru.
       // (pehle auth restore hone tak max 4s ruka rehta tha)
-      const firstPagePromise = fetchVideoPage(null);
+      const firstPagePromise = fetchFirstPageFast();
       firstPagePromise.catch(() => {}); // cancel hone par unhandled error na aaye
 
       const user = await waitForAuthUser();
@@ -1126,7 +1156,7 @@ useEffect(() => {
           const list = warmList.filter(
             (v) => v.status !== "blocked" && v.hidden !== true && v.forYouRemoved !== true && !forYouRemovedIds.has(v.id) && !isRecentlySeen(warmSeen, v.id, now)
           );
-          if (list.length >= 3) {
+          if (list.length >= 2) { // INSTANT OPEN: 2 bhi hon to turant (pehle 3 chahiye the)
             warmShown = list;
             seenRef.current = warmSeen;
             initialIndexRef.current = 0;
@@ -1142,9 +1172,7 @@ useEffect(() => {
       } catch (e) {}
 
       // Sab ek saath -> sabse kam wait
-      const [seenMap, blockedIds, lastTop, firstSnap, resume] = await Promise.all([
-        loadSeenMap(),
-        user
+      const blockedP = user
           ? Promise.all([
               getDocs(query(collection(db, "blockedUsers"), where("blockerId", "==", user.uid))),
               getDocs(query(collection(db, "blockedUsers"), where("blockedUserId", "==", user.uid))),
@@ -1154,13 +1182,28 @@ useEffect(() => {
                 ...b.docs.map((d) => d.data().blockerId),
               ].filter(Boolean))
               .catch(() => [])
-          : Promise.resolve([]),
+          : Promise.resolve([]);
+      const [seenMap, blockedFast, lastTop, firstSnap, resume] = await Promise.all([
+        loadSeenMap(),
+        // SPEED: blocked list 1.5s me na aaye to video rokna nahi - baad me aate hi aage wali videos se hata dete hain
+        withTimeout(blockedP, 1500, null),
         loadLastTop(),
         firstPagePromise,
         loadResume(),
       ]);
 
       if (cancelled) return;
+      const blockedIds = blockedFast || [];
+      if (blockedFast === null) {
+        blockedP.then((ids) => {
+          if (cancelled || !ids || !ids.length) return;
+          blockedRef.current = ids;
+          setBlockedUsers(ids);
+          const cur = currentIndexRef.current || 0;
+          setVideos((prev) => prev.filter((v, i) => i <= cur || !ids.includes(v.userId)));
+          poolRef.current = poolRef.current.filter((v) => !ids.includes(v.userId));
+        }).catch(() => {});
+      }
 
       seenRef.current = seenMap;
       lastTopIdRef.current = lastTop;
@@ -1184,7 +1227,8 @@ useEffect(() => {
             !forYouRemovedIds.has(v.id) &&
             !blockedIds.includes(v.userId)
         );
-        const aliveOk = alive.length ? await keepVerifiedAuthors(alive) : [];
+        // pehle dikh chuki videos: verified jaanch 1.5s me na ho to wahi list (rukna nahi)
+        const aliveOk = alive.length ? await withTimeout(keepVerifiedAuthors(alive), 1500, alive) : [];
         if (cancelled) return;
         if (aliveOk.length) {
           const found = aliveOk.findIndex((v) => v.id === curId);
@@ -1247,11 +1291,26 @@ useEffect(() => {
         return;
       }
 
-      // Sab 30 newest dekhe hue hon to aur pages padho jab tak unseen mile
-      await ensurePool(FIRST_SHOW + 2, session);
+      // SPEED: jitni bina-dekhi mili utni TURANT. Bahut kam hon (sab dekhi hui) tabhi max 2.5s aur dhoondo
+      // (pehle 6 round tak ek ke baad ek -> slow net par 20+ sec kaali screen).
+      if (countUnseen() < 3) {
+        await withTimeout(ensurePool(FIRST_SHOW + 2, session), 2500, null);
+      }
       if (cancelled) return;
 
-      const picked = pullFromPool(FIRST_SHOW, []);
+      let picked = pullFromPool(FIRST_SHOW, []);
+      if (!picked.length && poolRef.current.length) {
+        // sab dekhi hui -> khaali screen nahi; wahi dikhao, nayi peeche se judti rahengi
+        picked = rankFeed(poolRef.current, seenRef.current, [], null, true, FIRST_SHOW).slice(0, FIRST_SHOW);
+        const ids = new Set(picked.map((v) => v.id));
+        poolRef.current = poolRef.current.filter((v) => !ids.has(v.id));
+      }
+      if (!picked.length) {
+        // kuch bhi nahi mila -> pehle jaisa poora dhoondo
+        await ensurePool(FIRST_SHOW + 2, session);
+        if (cancelled) return;
+        picked = pullFromPool(FIRST_SHOW, []);
+      }
       setVideos(picked);
       syncHasMore();
 

@@ -52,6 +52,22 @@ module.exports = function appBanners({ app, db, verifyUser, requireAdminDoc }) {
     return cache.pending;
   }
 
+  // CLOUDFLARE EDGE: banners sabke liye same -> 60 sec Cloudflare par
+  app.get("/pub/banners", async (req, res) => {
+    try {
+      const c = await load(false);
+      const now = Date.now();
+      const list = (c.list || [])
+        .filter((b) => b && b.on !== false && (b.url || b.builtin) && toMs(b.to, true) >= now)
+        .map((b) => ({ id: b.id, url: b.url || "", builtin: b.builtin || 0, from: b.from || "", to: b.to || "", where: b.where || WHERE }));
+      res.set("Cache-Control", "public, max-age=0, s-maxage=60");
+      return res.json({ success: true, v: c.v, list });
+    } catch (e) {
+      res.set("Cache-Control", "no-store");
+      return res.status(500).json({ success: false });
+    }
+  });
+
   app.post("/banners", async (req, res) => {
     try {
       const c = await load(false);
