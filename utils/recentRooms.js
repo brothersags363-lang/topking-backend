@@ -52,7 +52,7 @@ const currentDocs = (s) => {
 async function fetchList() {
   // CLOUDFLARE: list sabke liye same -> paas wale Cloudflare se (4s cache). Na mile to purana (login wala) raasta.
   try {
-    const j = await fetchPub('/pub/live-list', 6000);
+    const j = await fetchPub('/pub/live-list', 6000, 4000); // har 4 sec naya address
     if (j && Array.isArray(j.rooms)) {
       const tag = typeof j.etag === 'string' ? j.etag : '';
       if (tag && tag === lastEtag && lastRooms) return lastRooms;

@@ -211,6 +211,13 @@ module.exports = function registerLiveList(app, { admin, db }) {
 
   // CLOUDFLARE EDGE raasta (paas wala, tez TLS). List Cloudflare me cache NAHI hoti - hamesha taaza.
   app.get("/pub/live-list", (req, res) => {
+    // ABHI BAND: naye APK me ye raasta purani list pakad leta tha (sab live gayab / band live dikhte).
+    // 410 -> app apne aap purana (login wala) /live/list raasta leta hai, jo sahi chalta hai.
+    // (Cloudflare wala raasta theek karke agle build me wapas chalu karenge.)
+    res.set("Cache-Control", "no-store");
+    res.set("Cloudflare-CDN-Cache-Control", "no-store");
+    return res.status(410).json({ success: false, error: "Use /live/list" });
+    // eslint-disable-next-line no-unreachable
     if (!ready) { res.set("Cache-Control", "no-store"); return res.status(503).json({ success: false, error: "Warming up" }); }
     if (dirty || !payload || Date.now() - builtAt > REBUILD_MS) {
       if (Date.now() - builtAt > REBUILD_MS || !payload) build();

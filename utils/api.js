@@ -182,9 +182,13 @@ export function uploadCoverToR2(fileUri) {
 // PUBLIC DATA (login nahi chahiye): pehle Cloudflare (paas wala, tez), na mile to seedha Render.
 // Dono me same server -> data same; sirf raasta alag.
 let edgeDownUntil = 0; // Cloudflare raasta fail hua to 5 min seedha Render (har baar wait nahi)
-export async function fetchPub(path, ms = 8000) {
+export async function fetchPub(path, ms = 8000, bucketMs = 30000) {
+  // PURANI COPY FIX: phone (OkHttp) ki apni HTTP cache + Cloudflare purani list de dete the.
+  // Har bucket (jaise 30 sec) ka alag address + "no-cache" -> hamesha taaza (Cloudflare bucket ke andar hi yaad rakhe).
+  const b = Math.floor(Date.now() / Math.max(1000, bucketMs));
+  const url = path + (path.indexOf("?") >= 0 ? "&" : "?") + "b=" + b;
   const tryOne = async (base, t) => {
-    const r = await fetchT(base + path, { method: "GET", headers: { Accept: "application/json" } }, t);
+    const r = await fetchT(base + url, { method: "GET", headers: { Accept: "application/json", "Cache-Control": "no-cache", Pragma: "no-cache" } }, t);
     if (!r.ok) { const e = new Error("http-" + r.status); e.status = r.status; throw e; }
     const j = await r.json();
     if (!j || j.success === false) throw new Error("bad-response");
