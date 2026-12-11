@@ -1,5 +1,5 @@
 // =====================================================================
-// GUEST INVITE (Tiki Chat Room jaisa) - MultiGuest room me host / mod kisi ko seat par bulaye:
+// GUEST INVITE (Tiki Chat Room jaisa) - MultiGuest / Live Room / Video Live me host / mod kisi ko seat par bulaye:
 //   Waiting (requests) | Viewers | Friends (dono ek-doosre ko follow) | Family (apni family ke members)
 //
 // Room me na ho (Friends / Family) to bhi invite pahunchta hai:
@@ -115,11 +115,24 @@ module.exports = function guestInvite({ app, db, admin, verifyUser, generalLimit
       if (!canInvite(room, roomId, me)) return res.status(403).json({ success: false, error: "Not allowed" });
       if (room.kicked && room.kicked[to]) return res.status(409).json({ success: false, error: "User is kicked" });
 
-      const seats = room.seatsData || {};
-      const onSeat = Object.keys(seats).some((k) => seats[k] && seats[k].userId === to);
-      if (onSeat) return res.status(409).json({ success: false, error: "Already on a seat" });
-      const free = Object.keys(seats).some((k) => k !== "seat_1" && seats[k] && !seats[k].userId);
-      if (!free) return res.status(409).json({ success: false, error: "Room full" });
+      // kaunsa live: multiguest (Chat Room) | video (Video Live, max 3 guest) | audio (Live Room)
+      const kind = String(room.type || "").toLowerCase() === "video"
+        ? "video"
+        : String(room.layout || "") === "multiguest" ? "multiguest" : "audio";
+      let freeSeat = null;
+      if (kind === "video") {
+        const guests = room.guests || {};
+        if (guests[to]) return res.status(409).json({ success: false, error: "Already on a seat" });
+        if (Object.keys(guests).length >= 3) return res.status(409).json({ success: false, error: "Room full" });
+      } else {
+        const seats = room.seatsData || {};
+        const onSeat = Object.keys(seats).some((k) => seats[k] && seats[k].userId === to);
+        if (onSeat) return res.status(409).json({ success: false, error: "Already on a seat" });
+        freeSeat = Object.keys(seats)
+          .filter((k) => k !== "seat_1" && seats[k] && !seats[k].userId)
+          .sort((a, b) => Number(a.split("_")[1]) - Number(b.split("_")[1]))[0] || null;
+        if (!freeSeat) return res.status(409).json({ success: false, error: "Room full" });
+      }
 
       let fromName = str(room.hostName, 60) || "Host";
       let fromImg = str(room.hostImg, 400);
@@ -132,15 +145,17 @@ module.exports = function guestInvite({ app, db, admin, verifyUser, generalLimit
         }
       }
       const at = Date.now();
-      const layout = str(room.layout, 20) || "multiguest";
+      const layout = kind; // popup isi se sahi screen kholta hai
 
+      // invite ka dhancha teeno screen samajhti hain (LiveRoom: hostName / invitedAt / seatKey)
+      const inv = { uid: to, from: fromName, hostName: fromName, fromImg, at, invitedAt: at, ttl: INVITE_TTL_MS };
+      if (freeSeat) inv.seatKey = freeSeat;
       await Promise.all([
-        db.collection("rooms").doc(roomId).update({
-          [`seatInvites.${to}`]: { uid: to, from: fromName, fromImg, at, ttl: INVITE_TTL_MS },
-        }),
+        db.collection("rooms").doc(roomId).update({ [`seatInvites.${to}`]: inv }),
         db.collection("liveCalls").doc(to).set({
           roomId, layout, fromUid: me, fromName, fromImg,
           roomName: str(room.roomName || room.title, 60), at, ttl: INVITE_TTL_MS,
+          isPrivate: room.isPrivate === true || String(room.roomType || "") === "private",
         }),
       ]);
 

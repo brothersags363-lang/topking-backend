@@ -85,7 +85,7 @@ function GuestPanel({
   const invited = (uid) => {
     if (sentLocal[uid] && Date.now() - sentLocal[uid] < inviteTtl) return true;
     const inv = invites && invites[uid];
-    return !!inv && Date.now() - (inv.at || 0) < (inv.ttl || inviteTtl);
+    return !!inv && Date.now() - (inv.at || inv.invitedAt || 0) < (inv.ttl || inviteTtl);
   };
 
   const doInvite = (u) => {

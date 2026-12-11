@@ -15,17 +15,19 @@ import { db } from '../../app/firebaseConfig';
 
 const DEFAULT_AVATAR = 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
 
-function ViewerJoinSheet({ visible, onClose, roomId, me, pending, autoAccept, onRequest, onCancel, bottomInset = 0 }) {
-  const [list, setList] = useState([]);
+function ViewerJoinSheet({ visible, onClose, roomId, me, pending, autoAccept, onRequest, onCancel, bottomInset = 0, queue, voiceOnly = false }) {
+  // queue = line pehle se room doc me hai (Video Live / Live Room) -> koi extra read nahi
+  const [fetched, setFetched] = useState([]);
+  const list = Array.isArray(queue) ? queue : fetched;
 
   useEffect(() => {
-    if (!visible || !roomId) return;
+    if (!visible || !roomId || Array.isArray(queue)) return;
     let alive = true;
     getDocs(query(collection(db, 'rooms', roomId, 'seatRequests'), orderBy('at', 'asc'), limit(20)))
-      .then((s) => { if (alive) setList(s.docs.map((d) => ({ uid: d.id, ...d.data() })).filter((x) => x.status !== 'accepted')); })
+      .then((s) => { if (alive) setFetched(s.docs.map((d) => ({ uid: d.id, ...d.data() })).filter((x) => x.status !== 'accepted')); })
       .catch(() => {});
     return () => { alive = false; };
-  }, [visible, roomId, pending]);
+  }, [visible, roomId, pending, Array.isArray(queue)]);
 
   const rows = (() => {
     const out = list.slice();
@@ -75,14 +77,16 @@ function ViewerJoinSheet({ visible, onClose, roomId, me, pending, autoAccept, on
             </TouchableOpacity>
           ) : (
             <View style={s.btns}>
-              <TouchableOpacity activeOpacity={0.85} style={[s.btn, s.voice]} onPress={() => onRequest && onRequest('voice')}>
-                <Ionicons name="mic-outline" size={18} color="#fff" />
-                <Text style={s.voiceTxt}>Voice call</Text>
+              <TouchableOpacity activeOpacity={0.85} style={[s.btn, s.voice, voiceOnly && s.voiceOnly]} onPress={() => onRequest && onRequest('voice')}>
+                <Ionicons name="mic-outline" size={18} color={voiceOnly ? '#111' : '#fff'} />
+                <Text style={voiceOnly ? s.videoTxt : s.voiceTxt}>{voiceOnly ? 'Apply to join' : 'Voice call'}</Text>
               </TouchableOpacity>
+              {voiceOnly ? null : (
               <TouchableOpacity activeOpacity={0.85} style={[s.btn, s.video]} onPress={() => onRequest && onRequest('video')}>
                 <Ionicons name="videocam-outline" size={18} color="#111" />
                 <Text style={s.videoTxt}>Video call</Text>
               </TouchableOpacity>
+              )}
             </View>
           )}
         </TouchableOpacity>
@@ -106,6 +110,7 @@ const s = StyleSheet.create({
   btns: { flexDirection: 'row', marginTop: 12 },
   btn: { flex: 1, height: 46, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   voice: { backgroundColor: '#2E2E36', marginRight: 10 },
+  voiceOnly: { backgroundColor: '#FFD60A', marginRight: 0 },
   video: { backgroundColor: '#FFD60A' },
   cancel: { backgroundColor: '#3F3F46', marginTop: 12, flex: 0 },
   voiceTxt: { color: '#fff', fontWeight: '700', fontSize: 15, marginLeft: 8 },

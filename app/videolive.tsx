@@ -52,6 +52,11 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { gifts } from '../assets/giftsData';
 import { callApi } from '../utils/api';
+// @ts-ignore (JS files)
+import GuestPanel from '../components/live/GuestPanel';         // Tiki jaisa: Waiting | Viewers | Friends | Family
+// @ts-ignore
+import JoinInviteCard from '../components/live/JoinInviteCard';
+import ViewerJoinSheet from '../components/live/ViewerJoinSheet'; // viewer: Voice call / Video call // "Invitation to connect"
 import { chargeLiveGift } from '../utils/liveGiftApi';
 import { useLiveBanGuard } from '../utils/liveBan';
 import { checkUsername } from '../utils/usernameGate';
@@ -82,6 +87,7 @@ import { peekHostInfo } from '../components/videolive/hostStats';
 // @ts-ignore (JS file)
 import _LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
 import stableMemo from "../utils/stableMemo";
+import { exitToAllLive } from '../utils/liveExit'; // live band -> All Live
 // SMOOTH (TikTok jaisa): har chhote badlav (viewer / like / gift / PK score) par ye sab dobara NA bane,
 // sirf tab jab inka apna data badle. Handlers hamesha latest chalte hain (stableMemo dekho).
 const OfficialLiveTools = stableMemo(_OfficialLiveTools);
@@ -438,6 +444,8 @@ function VideoLive() {
   // ---------- guest seats ----------
   const [guestSheetVisible, setGuestSheetVisible] = useState(false); // host: requests / guests sheet
   const [guestMicOn, setGuestMicOn] = useState(true); // guest: my own mic switch
+  const wantVideoRef = useRef(false);               // Video call se join -> camera on
+  const [joinSheet, setJoinSheet] = useState(false); // viewer: Voice / Video call sheet
   const [guestCamOn, setGuestCamOn] = useState(false); // guest seat par pehle sirf awaaz; menu se camera on/off
   const [remoteVideoOn, setRemoteVideoOn] = useState<Record<number, boolean>>({}); // uid → video is really decoding
   const [guestFollowed, setGuestFollowed] = useState<Set<string>>(new Set());
@@ -810,7 +818,7 @@ function VideoLive() {
       if (!isHost && data.status === "ended") {
         const fresh = !snap.metadata.fromCache;
         if (fresh || seenActiveRef.current) {
-          if (!endedExitRef.current) { endedExitRef.current = true; router.back(); }
+          if (!endedExitRef.current) { endedExitRef.current = true; exitToAllLive(router); } // host ne band kiya -> All Live
         }
       }
     });
@@ -3002,7 +3010,8 @@ function VideoLive() {
     updateDoc(doc(db, "rooms", roomId), { [`guestReq.${currentUid}`]: deleteField() }).catch(() => {});
   };
 
-  const sendGuestRequest = async () => {
+  const sendGuestRequest = async (mode: any = "voice") => {
+  const joinMode = mode === "video" ? "video" : "voice"; // Tiki: Voice call / Video call
     if (ghostRef.current) { ghostNotice(); return; } // Hidden ID: ye kaam band
     if (!db || !roomId || !currentUid) {
       showToast("Please log in again to send a request");
@@ -3046,9 +3055,11 @@ function VideoLive() {
           verified: myVerified,
           verifiedColor: normTickColor(myVerifiedColor),
           agoraUid: myAgoraUidRef.current || null,
+          mode: joinMode,
           at: Date.now(),
         },
       });
+      wantVideoRef.current = joinMode === "video"; // seat milte hi camera khud on
       reqCancelledByMeRef.current = false;
       showToast("Request sent, please wait for confirmation");
     } catch (e: any) {
@@ -3201,6 +3212,23 @@ function VideoLive() {
     setGuestCamOn((v) => !v);
   };
 
+  // Tiki jaisa: "Video call" se aaya guest -> seat milte hi camera apne aap on
+  useEffect(() => {
+    if (isHost || !amGuest || !agoraReady || !wantVideoRef.current) return undefined;
+    wantVideoRef.current = false;
+    const t = setTimeout(() => { toggleGuestCam(); }, 900);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [amGuest, agoraReady, isHost]);
+
+  // viewer ka 🔗 = Tiki jaisa join sheet (line + Voice call / Video call)
+  const openJoinSheet = () => {
+    if (ghostRef.current) { ghostNotice(); return; }
+    if (amGuest) { setMenuVisible(true); return; }
+    if (showPk) { showToast("Guest join is off while a PK is running"); return; }
+    setJoinSheet(true);
+  };
+
   const toggleGuestMic = () => {
     if (hostMutedMe) {
       showToast("The host muted your mic");
@@ -3252,6 +3280,7 @@ function VideoLive() {
           at: Date.now(),
         },
         [`guestReq.${req.uid}`]: deleteField(),
+        ...(roomData?.seatInvites?.[req.uid] ? { [`seatInvites.${req.uid}`]: deleteField() } : {}),
       });
     } catch (e: any) {
       __DEV__ && console.log("ACCEPT GUEST ERROR:", e?.code, e?.message || e);
@@ -3263,6 +3292,72 @@ function VideoLive() {
     if (!db || !roomId || !req?.uid) return;
     updateDoc(doc(db, "rooms", roomId), { [`guestReq.${req.uid}`]: deleteField() }).catch(() => {});
   };
+
+  // ===== TIKI JAISA GUEST INVITE =====
+  const [guestPanel, setGuestPanel] = useState<string | null>(null);
+  const INVITE_TTL = 2 * 60 * 1000;
+  const inviteFresh = (inv: any) => !!inv && Date.now() - Number(inv.at || inv.invitedAt || 0) < Number(inv.ttl || INVITE_TTL);
+
+  // host: bulaya hua user request bheje / Automatic on ho -> apne aap accept (ek baar)
+  const autoAcceptedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!isHost || showPk) return;
+    pendingRequests.forEach((r: any) => {
+      if (!r?.uid || autoAcceptedRef.current.has(r.uid)) return;
+      const invited = inviteFresh(roomData?.seatInvites?.[r.uid]);
+      if (!invited && roomData?.autoAccept !== true) return;
+      autoAcceptedRef.current.add(r.uid);
+      setTimeout(() => autoAcceptedRef.current.delete(r.uid), 15000);
+      acceptGuest(r);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHost, roomData?.guestReq, roomData?.autoAccept, roomData?.seatInvites, showPk]);
+
+  // host: invite bhejo (server: room me popup + Friends / Family ko app me kahin bhi + notification)
+  const inviteGuest = async (u: any) => {
+    if (!roomId || !u?.uid) return false;
+    if (showPk) { showToast("End the PK first, then invite guests"); return false; }
+    try {
+      await callApi("/live/guest-invite", { roomId, toUid: u.uid }, { timeoutMs: 10000 });
+      showToast(`Invite sent to ${u.name || u.username || "user"} ✅`);
+      return true;
+    } catch (e: any) {
+      const m = String(e?.message || "");
+      showToast(/full/i.test(m) ? "All guest seats are full" : /seat/i.test(m) ? "Already a guest" : "Could not send invite");
+      return false;
+    }
+  };
+
+  // viewer: mujhe bulaya gaya?
+  const myGuestInvite: any = !isHost && !amGuest && currentUid ? roomData?.seatInvites?.[currentUid] : null;
+  const [guestInviteSeen, setGuestInviteSeen] = useState(0);
+  const guestInviteOpen = inviteFresh(myGuestInvite) && guestInviteSeen !== Number(myGuestInvite?.at || myGuestInvite?.invitedAt || 0) && !myReqPending;
+  const declineGuestInvite = () => {
+    setGuestInviteSeen(Number(myGuestInvite?.at || myGuestInvite?.invitedAt || 0));
+    callApi("/live/guest-call-clear", {}).catch(() => {});
+    if (db && roomId && currentUid) updateDoc(doc(db, "rooms", roomId), { [`seatInvites.${currentUid}`]: deleteField() }).catch(() => {});
+  };
+  const acceptGuestInvite = (mode: any = "video") => {
+    setGuestInviteSeen(Number(myGuestInvite?.at || myGuestInvite?.invitedAt || 0));
+    callApi("/live/guest-call-clear", {}).catch(() => {});
+    sendGuestRequest(mode === "voice" ? "voice" : "video"); // host ka app bulaye hue ko turant accept karta hai
+  };
+  // app me kahin aur "Video join" dabaya tha (params.join) -> video connect hote hi request (dobara popup nahi)
+  const joinParam = Array.isArray((params as any)?.join) ? (params as any).join[0] : (params as any)?.join;
+  const guestJoinDoneRef = useRef(false);
+  useEffect(() => {
+    if (guestJoinDoneRef.current || !joinParam || isHost || amGuest || !inviteFresh(myGuestInvite)) return undefined;
+    guestJoinDoneRef.current = true;
+    let tries = 0;
+    const tick = () => {
+      if (myAgoraUidRef.current || tries > 16) { acceptGuestInvite(); return; }
+      tries += 1;
+      setTimeout(tick, 500);
+    };
+    tick();
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [joinParam, isHost, amGuest, myGuestInvite?.at]);
 
   const removeGuest = (uid: string) => {
     if (!db || !roomId || !uid) return;
@@ -4464,22 +4559,7 @@ function VideoLive() {
           icon: <Ionicons name="musical-notes" size={24} color={music.playing ? "#2ee6a6" : "#fff"} />,
           onPress: () => setMusicSheetVisible(true),
         },
-        {
-          key: "setup",
-          label: "Setup",
-          active: !!pinnedText || chatLocked,
-          icon: <Ionicons name="settings-outline" size={24} color="#fff" />,
-          onPress: openSettings,
-        },
-        { key: "gifters", label: "Top gifters", icon: <Ionicons name="trophy-outline" size={24} color="#fff" />, onPress: () => setRankVisible(true) },
-        { key: "viewers", label: "Viewers", icon: <Ionicons name="people-outline" size={24} color="#fff" />, onPress: () => setViewerListVisible(true) },
-        {
-          key: "guests",
-          label: pendingRequests.length > 0 ? `Guests (${pendingRequests.length})` : "Guests",
-          active: pendingRequests.length > 0,
-          icon: <MaterialCommunityIcons name="link-variant" size={24} color="#fff" />,
-          onPress: () => setGuestSheetVisible(true),
-        },
+        // TIKI JAISA: Setup = upar ⚙️ | Top gifters = coin par tap | Viewers = upar photos | Guests = neeche 🔗
       ]
     : [
         ...(amGuest
@@ -4516,9 +4596,7 @@ function VideoLive() {
           icon: <Ionicons name={soundMuted ? "volume-mute" : "volume-high"} size={24} color="#fff" />,
           onPress: toggleSound,
         },
-        { key: "like", label: "Like", icon: <Text style={{ fontSize: 22 }}>❤️</Text>, onPress: sendLike },
-        { key: "gifters", label: "Top gifters", icon: <Ionicons name="trophy-outline" size={24} color="#fff" />, onPress: () => setRankVisible(true) },
-        { key: "viewers", label: "Viewers", icon: <Ionicons name="people-outline" size={24} color="#fff" />, onPress: () => setViewerListVisible(true) },
+        // Like = screen par tap | Top gifters = coin par tap | Viewers = upar photos
         {
           key: "report",
           label: "Report",
@@ -4712,7 +4790,7 @@ function VideoLive() {
 
       <GuestTiles currentUid={currentUid} followGuest={followGuest} followingIds={followingIds} guestCamOn={guestCamOn} guestFollowed={guestFollowed} guestList={guestList} guestMicOn={guestMicOn} guestPublishingRef={guestPublishingRef} hostId={hostId} hostMutedMe={hostMutedMe} insets={insets} isFollowing={isFollowing} isHost={isHost} myVerified={myVerified} myVerifiedColor={myVerifiedColor} onGuestTilePress={onGuestTilePress} remoteVideoOn={remoteVideoOn} showPk={showPk} />
 
-      <TopHeader currentUid={currentUid} followBusy={followBusy} headerFive={headerFive} hostId={hostId} hostImg={hostImg} hostLevel={hostLevel} hostMicMuted={hostMicMuted} hostName={hostName} hostStars={hostStars} hostVerified={hostVerified} hostVerifiedColor={hostVerifiedColor} isFollowing={isFollowing} isHost={isHost} netQuality={netQuality} openHostCard={openHostCard} roomStartTime={roomStartTime} safeTop={safeTop} setExitModalVisible={setExitModalVisible} setProfileCard={setProfileCard} setViewerListVisible={setViewerListVisible} showPk={showPk} toggleFollowHost={toggleFollowHost} viewerCount={viewerCount} />
+      <TopHeader currentUid={currentUid} followBusy={followBusy} headerFive={headerFive} hostId={hostId} hostImg={hostImg} hostLevel={hostLevel} hostMicMuted={hostMicMuted} hostName={hostName} hostStars={hostStars} hostVerified={hostVerified} hostVerifiedColor={hostVerifiedColor} isFollowing={isFollowing} isHost={isHost} netQuality={netQuality} openHostCard={openHostCard} roomStartTime={roomStartTime} safeTop={safeTop} setExitModalVisible={setExitModalVisible} setProfileCard={setProfileCard} setViewerListVisible={setViewerListVisible} showPk={showPk} toggleFollowHost={toggleFollowHost} viewerCount={viewerCount} openRank={() => setRankVisible(true)} openSettings={openSettings} chatLocked={chatLocked} />
 
       {/* title / pinned message / weak network */}
       {!showPk && (!!roomTitle || !!pinnedText || netQuality >= 4 || (autoLow && !isHost)) && (
@@ -4802,7 +4880,7 @@ function VideoLive() {
         onTap={comboTap}
       />
 
-      <BottomControls sendQuickRose={sendQuickRose} filterId={filterId} setFilterModalVisible={setFilterModalVisible} amGuest={amGuest} chatInputRef={chatInputRef} chatOpen={chatOpen} handleSendChat={handleSendChat} handleShare={handleShare} insets={insets} isHost={isHost} keyboardHeight={keyboardHeight} matchMini={matchMini} matchStartRef={matchStartRef} matching={matching} myReqPending={myReqPending} onPkButton={onPkButton} openChat={openChat} openGiftModal={openGiftModal} pendingRequests={pendingRequests} pkActive={pkActive} sendGuestRequest={sendGuestRequest} setEmojiOpen={setEmojiOpen} setGuestSheetVisible={setGuestSheetVisible} setMatchMini={setMatchMini} setMenuVisible={setMenuVisible} showInvite={showInvite} showPk={showPk} />
+      <BottomControls sendQuickRose={sendQuickRose} filterId={filterId} setFilterModalVisible={setFilterModalVisible} amGuest={amGuest} chatInputRef={chatInputRef} chatOpen={chatOpen} handleSendChat={handleSendChat} handleShare={handleShare} insets={insets} isHost={isHost} keyboardHeight={keyboardHeight} matchMini={matchMini} matchStartRef={matchStartRef} matching={matching} myReqPending={myReqPending} onPkButton={onPkButton} openChat={openChat} openGiftModal={openGiftModal} pendingRequests={pendingRequests} pkActive={pkActive} sendGuestRequest={openJoinSheet} setEmojiOpen={setEmojiOpen} setGuestSheetVisible={setGuestSheetVisible} setMatchMini={setMatchMini} setMenuVisible={setMenuVisible} showInvite={showInvite} showPk={showPk} />
 
 
       {!chatOpen && keyboardHeight === 0 && eventVisible() && (
@@ -4909,7 +4987,50 @@ function VideoLive() {
 
       <SummaryModal doLeaveNow={doLeaveNow} fmtDur={fmtDur} stars={stars} summary={summary} />
 
-      <GuestsMenuModals acceptGuest={acceptGuest} guestList={guestList} guestSheetVisible={guestSheetVisible} menuItems={menuItems} menuVisible={menuVisible} onGuestTilePress={onGuestTilePress} pendingRequests={pendingRequests} rejectGuest={rejectGuest} setGuestSheetVisible={setGuestSheetVisible} setMenuVisible={setMenuVisible} />
+      {isHost ? (
+        <GuestPanel
+          visible={guestSheetVisible || !!guestPanel}
+          initialTab={guestPanel || "waiting"}
+          onClose={() => { setGuestSheetVisible(false); setGuestPanel(null); }}
+          roomId={roomId}
+          height={height}
+          bottomInset={insets.bottom}
+          requests={pendingRequests.map((r: any) => ({ uid: r.uid, name: r.name || r.username, img: r.img, verified: isVerified(r.verified), mode: r.mode === "voice" ? "voice" : "video", _r: r }))}
+          viewers={(audienceSorted || []).filter((u: any) => u && u.uid && u.uid !== hostId).map((u: any) => ({ uid: u.uid, name: u.name || u.username, img: u.img, verified: isVerified(u.verified) }))}
+          onSeatUids={new Set(guestList.map((g: any) => g.uid))}
+          invites={roomData?.seatInvites || {}}
+          inviteTtl={INVITE_TTL}
+          autoAccept={roomData?.autoAccept === true}
+          onToggleAuto={(v: boolean) => { if (db && roomId) updateDoc(doc(db, "rooms", roomId), { autoAccept: !!v }).catch(() => showToast("Could not change")); }}
+          onAccept={(it: any) => acceptGuest(it._r || it)}
+          onReject={(it: any) => rejectGuest(it._r || it)}
+          onInvite={inviteGuest}
+        />
+      ) : null}
+      <JoinInviteCard
+        visible={guestInviteOpen}
+        img={myGuestInvite?.fromImg || hostImg}
+        fromName={myGuestInvite?.from || myGuestInvite?.hostName || hostName || "Host"}
+        onVideo={() => acceptGuestInvite("video")}
+        onVoice={() => acceptGuestInvite("voice")}
+        onRefuse={declineGuestInvite}
+      />
+      {/* ===== viewer: Tiki jaisa join sheet (kaun line me hai + Voice call / Video call) ===== */}
+      {!isHost ? (
+        <ViewerJoinSheet
+          visible={joinSheet && !amGuest}
+          onClose={() => setJoinSheet(false)}
+          roomId={roomId}
+          me={{ uid: currentUid, name: currentRealName || currentName, img: currentAvatar }}
+          pending={myReqPending}
+          autoAccept={roomData?.autoAccept === true}
+          queue={pendingRequests.map((r: any) => ({ uid: r.uid, name: r.name || r.username, img: r.img, mode: r.mode }))}
+          onRequest={(mode: any) => { sendGuestRequest(mode); setTimeout(() => setJoinSheet(false), 600); }}
+          onCancel={() => { reqCancelledByMeRef.current = true; withdrawGuestRequest(); setJoinSheet(false); }}
+          bottomInset={insets.bottom}
+        />
+      ) : null}
+      <GuestsMenuModals acceptGuest={acceptGuest} guestList={guestList} guestSheetVisible={false} menuItems={menuItems} menuVisible={menuVisible} onGuestTilePress={onGuestTilePress} pendingRequests={pendingRequests} rejectGuest={rejectGuest} setGuestSheetVisible={setGuestSheetVisible} setMenuVisible={setMenuVisible} />
 
       {/* ================= MUSIC SHEET (host) ================= */}
       {isHost && (

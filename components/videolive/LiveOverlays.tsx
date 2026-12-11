@@ -300,7 +300,7 @@ export function GuestTiles({ currentUid, followGuest, followingIds, guestCamOn, 
   );
 }
 
-export function TopHeader({ currentUid, followBusy, headerFive, hostId, hostImg, hostLevel, hostMicMuted, hostName, hostStars, hostVerified, hostVerifiedColor, isFollowing, isHost, netQuality, openHostCard, roomStartTime, safeTop, setExitModalVisible, setProfileCard, setViewerListVisible, showPk, toggleFollowHost, viewerCount }: any) {
+export function TopHeader({ currentUid, followBusy, headerFive, hostId, hostImg, hostLevel, hostMicMuted, hostName, hostStars, hostVerified, hostVerifiedColor, isFollowing, isHost, netQuality, openHostCard, roomStartTime, safeTop, setExitModalVisible, setProfileCard, setViewerListVisible, showPk, toggleFollowHost, viewerCount, openRank, openSettings, chatLocked }: any) {
   return (
     <>
       {/* ================= TOP HEADER ================= */}
@@ -321,12 +321,20 @@ export function TopHeader({ currentUid, followBusy, headerFive, hostId, hostImg,
                 </Text>
                 <UserTick uid={hostId} verified={!!hostVerified} verifiedColor={hostVerifiedColor} size={14} />
               </View>
-              <View style={{ flexDirection: "row", alignItems: "center" }}>
+              {/* Tiki jaisa: coin par tap = Top gifters */}
+              <TouchableOpacity activeOpacity={0.7} onPress={openRank} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={{ flexDirection: "row", alignItems: "center" }}>
                 {/* TK COIN: host ke naam ke neeche TopKing ka TK logo (pehle sirf peela gola tha) */}
                 <TKCoin size={15} />
                 <Text style={styles.coinCount}>{hostStars}</Text>
-              </View>
+              </TouchableOpacity>
             </View>
+
+            {/* HOST MANAGE: ⚙️ = title, pinned message, chat on/off (☰ se hata kar yahan) */}
+            {isHost && !!openSettings && (
+              <TouchableOpacity onPress={openSettings} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={HOST_GEAR}>
+                <Ionicons name={chatLocked ? "lock-closed" : "settings-sharp"} size={15} color={chatLocked ? "#f1c40f" : "#fff"} />
+              </TouchableOpacity>
+            )}
 
             {!isHost && !!hostId && hostId !== currentUid && !isFollowing && (
               <TouchableOpacity onPress={toggleFollowHost} disabled={followBusy} style={styles.followPlus}>
@@ -540,3 +548,5 @@ export function BottomControls({ sendQuickRose, filterId, setFilterModalVisible,
     </>
   );
 }
+
+const HOST_GEAR: any = { width: 26, height: 26, borderRadius: 13, marginLeft: 6, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' };

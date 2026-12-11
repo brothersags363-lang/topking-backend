@@ -123,6 +123,9 @@ import { useRoomMusic, MusicFab, MusicSheet as _MusicSheet } from '../components
 
 import { useSafeAreaInsets, SafeAreaProvider } from 'react-native-safe-area-context';
 import { callApi } from '../utils/api';
+import ViewerJoinSheet from '../components/live/ViewerJoinSheet'; // listener: Tiki jaisa join sheet
+import GuestPanel from '../components/live/GuestPanel';         // Tiki jaisa: Waiting | Viewers | Friends | Family
+import JoinInviteCard from '../components/live/JoinInviteCard'; // "Invitation to connect"
 import { chargeLiveGift } from '../utils/liveGiftApi';
 import { getAgoraToken } from '../utils/agoraToken';
 import { useLiveBanGuard } from '../utils/liveBan';
@@ -147,6 +150,7 @@ import { cleanVerified, fmtCount, getLevelTheme, isVerified, normTickColor, runW
 import { styles } from '../components/liveroom/styles';
 import stableMemo from '../utils/stableMemo';
 import { useMiniHeal, healAud, fixJoinLine, getUserMini, mergeLine, isPlaceholder } from '../utils/userMini';
+import { exitToAllLive } from '../utils/liveExit'; // live band -> All Live
 // Sunne wale (audience) ka buffer: LowLatency (1) -> awaaz ruk-ruk ke nahi aati
 const AUDIENCE_SMOOTH = { audienceLatencyLevel: 1 };
 // SMOOTH: room ke har chhote badlav (seat / gift / chat) par ye sheets dobara NA banein,
@@ -227,6 +231,7 @@ const from = params?.from;
   const [controlModalVisible, setControlModalVisible] = useState(false);
 const [raiseHandLoading, setRaiseHandLoading] = useState(false);
 const [requestModalVisible, setRequestModalVisible] = useState(false);
+const [guestPanel, setGuestPanel] = useState(null); // Tiki jaisa guest panel (host / admin)
 
 // Gift sheet khud apna open/close handle karta hai (ref) -> room re-render nahi hota
 const giftSheetRef = useRef(null);
@@ -467,8 +472,8 @@ const releaseAgora = () => {
 };
 
 const navigateAfterEnd = () => {
-  if (cameFromAllLive) router.replace("/all-live");
-  else router.replace("/");
+  // host ne live band kiya -> hamesha All Live (For You nahi)
+  exitToAllLive(router);
 };
 
 // BACK FIX: history na ho (mini-live / notification / deep link / replace se khula) to
@@ -1036,6 +1041,7 @@ const renderReportBlock = (user) => {
 };
 
 const [hiddenReqUids, setHiddenReqUids] = useState({}); // host: approve/reject par row turant hide
+const [joinSheet, setJoinSheet] = useState(false);   // listener: Tiki jaisa join sheet
 const [myReqSent, setMyReqSent] = useState(false);       // listener: request turant "sent" dikhe
 const myReqSentRef = useRef(false);
 const myReqSeenRef = useRef(false);
@@ -1116,9 +1122,22 @@ const confirmKick = useCallback((user) => {
 
 // Host listener ko seat par bulaye (ek user ko ek hi baar, 60s tak dobara nahi)
 const inviteToSeat = useCallback(async (user) => {
-  if (!db || !roomId || !user?.uid || inviteBusy) return;
+  if (!db || !roomId || !user?.uid || inviteBusy) return false;
   const existing = roomData?.seatInvites?.[user.uid];
-  if (existing && Date.now() - (existing.invitedAt || 0) < SEAT_INVITE_TTL_MS) return;
+  if (existing && Date.now() - (existing.invitedAt || 0) < SEAT_INVITE_TTL_MS) return true;
+  // SERVER se: room me popup + room me na ho (Friends / Family) to app me kahin bhi popup + notification
+  try {
+    await callApi('/live/guest-invite', { roomId, toUid: user.uid }, { timeoutMs: 10000 });
+    showToast(`Invite sent to ${user.name || user.username || 'user'} ✅`);
+    return true;
+  } catch (e) {
+    if (e && e.status && e.status !== 404 && e.status !== 405) {
+      const m = String(e.message || '');
+      showToast(/full/i.test(m) ? 'No seat is free' : /seat/i.test(m) ? 'Already on a seat' : 'Could not send invite');
+      return false;
+    }
+  }
+  // purana server -> pehle wala tareeka
 
   let freeSeat = null;
   for (let i = 2; i <= seatCount; i++) {
@@ -1137,8 +1156,9 @@ const inviteToSeat = useCallback(async (user) => {
         invitedAt: Date.now(),
       },
     });
-  } catch (e) { log(e); }
+  } catch (e) { log(e); setInviteBusy(false); return false; }
   setInviteBusy(false);
+  return true;
 }, [roomId, roomData?.seatInvites, roomData?.seatsData, inviteBusy, currentRealName, currentName, seatCount]);
 
 // Host panel ke liye: sirf wahi listeners jo seat par nahi hain
@@ -1167,10 +1187,11 @@ const myInvite = roomData?.seatInvites?.[currentUid];
 const myInviteValid =
   !!myInvite &&
   currentUserRole === 'listener' &&
-  Date.now() - (myInvite.invitedAt || 0) < SEAT_INVITE_TTL_MS;
+  Date.now() - (myInvite.invitedAt || myInvite.at || 0) < (Number(myInvite.ttl) || SEAT_INVITE_TTL_MS);
 
 const declineInvite = useCallback(async () => {
   if (!db || !roomId || !currentUid) return;
+  callApi('/live/guest-call-clear', {}).catch(() => {});
   try { await updateDoc(doc(db, 'rooms', roomId), { ['seatInvites.' + currentUid]: deleteField() }); }
   catch (e) { log(e); }
 }, [roomId, currentUid]);
@@ -1178,6 +1199,7 @@ const declineInvite = useCallback(async () => {
 const acceptInvite = useCallback(async () => {
   if (!db || !roomId || !currentUid || inviteBusy) return;
   setInviteBusy(true);
+  callApi('/live/guest-call-clear', {}).catch(() => {});
   try {
     const seats = roomData?.seatsData || {};
     let target = myInvite?.seatKey;
@@ -1210,6 +1232,44 @@ const acceptInvite = useCallback(async () => {
   } catch (e) { log(e); }
   setInviteBusy(false);
 }, [roomId, currentUid, inviteBusy, roomData?.seatsData, myInvite?.seatKey, currentName, currentRealName, currentAvatar, hostVerified, hostVerifiedColor, hostLevel, declineInvite, seatCount]);
+
+// AUTOMATIC (host ne on kiya): listener request ki jagah seedha pehli khali seat par
+const autoTakeSeat = async () => {
+  if (!db || !roomId || !currentUid) return;
+  try {
+    const roomRef = doc(db, 'rooms', roomId);
+    const res = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) return 'noroom';
+      const seats = snap.data()?.seatsData || {};
+      if (Object.values(seats).some((x) => x?.userId === currentUid)) return 'already';
+      let target = null;
+      for (let i = 2; i <= seatCount; i++) { if (!seats[`seat_${i}`]?.userId) { target = `seat_${i}`; break; } }
+      if (!target) return 'full';
+      tx.update(roomRef, {
+        ['seatsData.' + target]: {
+          userId: currentUid, userName: currentName, realName: currentRealName,
+          userImg: currentAvatar || STABLE_AVATAR, verified: hostVerified === true,
+          verifiedColor: hostVerifiedColor || 'white', level: hostLevel, isMuted: false, roleTag: 'SPEAKER',
+        },
+        ['speakerRequests.' + currentUid]: deleteField(),
+        ['seatInvites.' + currentUid]: deleteField(),
+      });
+      return 'ok';
+    });
+    if (res === 'full') showToast('No seat is free');
+  } catch (e) { log(e); }
+};
+
+// App me kahin aur invite par "Voice join" dabaya tha (params.join) -> room khulte hi seat (dobara popup nahi)
+const joinParam = Array.isArray(params?.join) ? params.join[0] : params?.join;
+const joinDoneRef = useRef(false);
+useEffect(() => {
+  if (joinDoneRef.current || !joinParam || !myInviteValid || inviteBusy) return;
+  joinDoneRef.current = true;
+  acceptInvite();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+}, [joinParam, myInviteValid]);
 
 // ADMIN: seat par seedha baith jao (host ki approval ki zarurat nahi). seatKey null -> pehli khaali seat.
 // Seat likhte hi snapshot logic role ko 'speaker' bana deta hai (acceptInvite jaisa flow).
@@ -2067,7 +2127,7 @@ setCurrentAvatar((p) => (p === jImg ? p : jImg));
 
 
         if (!roomSnap.exists()) {
-          router.replace('/'); // Path updated to root
+          exitToAllLive(router); // live ab hai hi nahi -> All Live
           return;
         }
 
@@ -3299,6 +3359,7 @@ const hasPendingSeatRequest = () => {
 // Double request ka reason: guard sirf network khatam hone ke baad hat'ta tha / alert block karta tha.
 const submitSeatRequest = (seatKey, okText) => {
   if (!db || !roomId || !currentUid) return;
+  if (roomDataRef.current?.autoAccept === true) { autoTakeSeat(); return; } // Automatic: seedha seat
   if (requestSendingRef.current || hasPendingSeatRequest()) {
     showToast("⏳ Request already sent");
     return;
@@ -3376,7 +3437,16 @@ setCurrentUserRole("speaker");
 
 const handleRaiseHand = () => {
   if (isAdmin) { adminTakeSeat(null); return; }   // admin ko host ki approval nahi chahiye
-  submitSeatRequest(null, "Request Sent To Host ✅");
+  setJoinSheet(true); // Tiki jaisa: pehle line dikhe + "Apply to join"
+};
+// viewer ne apni request wapas li
+const cancelMySeatRequest = () => {
+  myReqSentRef.current = false;
+  myReqSeenRef.current = false;
+  setMyReqSent(false);
+  if (db && roomId && currentUid) {
+    updateDoc(doc(db, "rooms", roomId), { [`speakerRequests.${currentUid}`]: deleteField() }).catch(() => {});
+  }
 };
 
 
@@ -4834,15 +4904,28 @@ return (
           <Text allowFontScaling={false} numberOfLines={1} style={styles.roomNameText}>
             {roomData?.seatsData?.seat_1?.userName || "Live Room"}
           </Text>
-          <View style={styles.coinRow}>
+          {/* Tiki jaisa: coin par tap = Top gifters */}
+          <TouchableOpacity style={styles.coinRow} activeOpacity={0.7} onPress={() => setGiftersVisible(true)} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
             <TKCoin size={15} />
             <Text allowFontScaling={false} style={styles.coinTxt}>
               {fmtCount((roomData?.seatsData?.seat_1?.userId && roomData?.seatStars?.[roomData.seatsData.seat_1.userId]) || 0)}
             </Text>
-          </View>
+          </TouchableOpacity>
           {/* Live ka time sirf host ko (user / audience ko nahi) */}
           {isHost && !!roomStartTime && <LiveTimer startTime={roomStartTime} />}
         </View>
+
+        {/* HOST MANAGE: upar ⚙️ = seats, invite, kick, chat lock, clear chat (☰ se hata kar yahan) */}
+        {canManage && (
+          <TouchableOpacity
+            style={HOST_GEAR}
+            activeOpacity={0.8}
+            onPress={() => setHostPanelVisible(true)}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name={chatLocked ? "lock-closed" : "settings-sharp"} size={15} color={chatLocked ? "#f1c40f" : "#fff"} />
+          </TouchableOpacity>
+        )}
 
         {!isHost && (
           <TouchableOpacity
@@ -5082,7 +5165,7 @@ return (
       )}
 
       {canManage && !keyboardOpen && (
-        <TouchableOpacity style={styles.tikiIcon} onPress={() => setRequestModalVisible(true)} activeOpacity={0.7}>
+        <TouchableOpacity style={styles.tikiIcon} onPress={() => setGuestPanel('waiting')} activeOpacity={0.7}>
           <Ionicons name="link" size={24} color="#f5c518" style={{ transform: [{ rotate: '-45deg' }] }} />
           {requestsArray.length > 0 && (
             <View style={styles.requestBadge}>
@@ -5748,36 +5831,65 @@ onPress={sendInvite}
       />
     )}
 
-    {/* Host ne seat par bulaya -> listener ko popup */}
-    <SafeModal
+    {/* ===== listener: Tiki jaisa join sheet (kaun line me hai + Apply to join) ===== */}
+    {currentUserRole === 'listener' && !isAdmin ? (
+      <ViewerJoinSheet
+        visible={joinSheet}
+        onClose={() => setJoinSheet(false)}
+        roomId={roomId}
+        me={{ uid: currentUid, name: currentRealName || currentName, img: currentAvatar }}
+        pending={myReqSent}
+        autoAccept={roomData?.autoAccept === true}
+        voiceOnly
+        queue={requestsArray.filter((r) => r.status !== 'accepted').map((r) => ({ uid: r.uid, name: r.realName || r.name, img: r.img }))}
+        onRequest={() => { submitSeatRequest(null, "Request Sent To Host ✅"); setTimeout(() => setJoinSheet(false), 600); }}
+        onCancel={() => { cancelMySeatRequest(); setJoinSheet(false); }}
+        bottomInset={insets.bottom}
+      />
+    ) : null}
+
+    {/* Host ne seat par bulaya -> "Invitation to connect" (Tiki jaisa, Live Room me sirf aawaz) */}
+    <JoinInviteCard
       visible={myInviteValid}
-      transparent
-      animationType="fade"
-      statusBarTranslucent
-      hardwareAccelerated
-      onRequestClose={declineInvite}
-    >
-      <View style={styles.overlay}>
-        <View style={styles.exitBox}>
-          <Text style={styles.exitTitle}>🎙 Seat Invite</Text>
-          <Text style={styles.exitSub}>
-            {(myInvite?.hostName || 'Host')} invited you to a seat. Join?
-          </Text>
-          <View style={styles.btnRow}>
-            <TouchableOpacity style={styles.noBtn} onPress={declineInvite} disabled={inviteBusy}>
-              <Text style={styles.btnText}>Decline</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.yesBtn, { backgroundColor: '#00c27a', opacity: inviteBusy ? 0.6 : 1 }]}
-              onPress={acceptInvite}
-              disabled={inviteBusy}
-            >
-              <Text style={styles.btnText}>Accept</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </View>
-    </SafeModal>
+      mode="voice"
+      img={myInvite?.fromImg || roomData?.hostImg || roomData?.seatsData?.seat_1?.userImg}
+      fromName={myInvite?.hostName || myInvite?.from || 'Host'}
+      onVoice={acceptInvite}
+      onVideo={acceptInvite}
+      onRefuse={declineInvite}
+    />
+
+    {/* Host / admin: Waiting | Viewers | Friends | Family (Tiki jaisa) */}
+    {canManage && (
+      <GuestPanel
+        visible={!!guestPanel}
+        initialTab={guestPanel || 'waiting'}
+        onClose={() => setGuestPanel(null)}
+        roomId={roomId}
+        height={height}
+        bottomInset={navGap}
+        requests={requestsArray.map((r) => ({ uid: r.uid, name: r.realName || r.name, img: r.img, verified: isVerified(r.verified), _r: r }))}
+        viewers={hostPanelUsers.map((u) => ({ uid: u.uid, name: u.realName || u.name || u.username, img: u.img || u.userImg, verified: isVerified(u.verified) }))}
+        onSeatUids={new Set(Object.values(roomData?.seatsData || {}).map((x) => x?.userId).filter(Boolean))}
+        invites={roomData?.seatInvites || {}}
+        inviteTtl={SEAT_INVITE_TTL_MS}
+        autoAccept={roomData?.autoAccept === true}
+        onToggleAuto={(v) => {
+          if (!db || !roomId) return;
+          updateDoc(doc(db, 'rooms', roomId), { autoAccept: !!v }).catch(() => showToast('Could not change'));
+          if (v) requestsArray.slice(0, 8).forEach((r) => approveRequest(r));
+        }}
+        onAccept={(it) => approveRequest(it._r || it)}
+        onReject={(it) => {
+          const user = it._r || it;
+          if (!db || !roomId || !user?.uid) return;
+          setHiddenReqUids((h) => ({ ...h, [user.uid]: true }));
+          updateDoc(doc(db, 'rooms', roomId), { [`speakerRequests.${user.uid}`]: deleteField() })
+            .catch(() => setHiddenReqUids((h) => { const n = { ...h }; delete n[user.uid]; return n; }));
+        }}
+        onInvite={inviteToSeat}
+      />
+    )}
 
     <ViewersSheet
       visible={viewersVisible}
@@ -5832,18 +5944,7 @@ onPress={sendInvite}
         <View style={[styles.moreSheet, { paddingBottom: navGap + 14 }]}>
           <View style={styles.moreHandle} />
           <View style={styles.moreGrid}>
-            {canManage && (
-              <TouchableOpacity style={styles.moreTile} activeOpacity={0.7} onPress={() => moreGo(() => setHostPanelVisible(true))}>
-                <View style={styles.moreIcon}><Ionicons name={chatLocked ? "lock-closed" : "construct"} size={22} color={chatLocked ? "#f1c40f" : "#fff"} /></View>
-                <Text allowFontScaling={false} style={styles.moreTxt} numberOfLines={1}>{isHost ? 'Host' : 'Admin'}</Text>
-              </TouchableOpacity>
-            )}
-
-            <TouchableOpacity style={styles.moreTile} activeOpacity={0.7} onPress={() => moreGo(() => setGiftersVisible(true))}>
-              <View style={styles.moreIcon}><MaterialCommunityIcons name="trophy" size={22} color={T.gold} /></View>
-              <Text allowFontScaling={false} style={styles.moreTxt} numberOfLines={1}>Top</Text>
-            </TouchableOpacity>
-
+            {/* TIKI JAISA: ☰ me sirf apne kaam. Host tools = upar ⚙️, Top gifters = coin par tap, Viewers = upar photos */}
             {currentUserRole !== 'listener' && (
               <TouchableOpacity style={styles.moreTile} activeOpacity={0.7} onPress={muteSelf}>
                 <View style={styles.moreIcon}><Ionicons name={iAmMuted ? "mic-off" : "mic"} size={22} color={iAmMuted ? T.live : "#fff"} /></View>
@@ -5876,4 +5977,6 @@ onPress={sendInvite}
 }
 
 // SPEED: tap karte hi page khulta dikhe, bhaari hissa 2 frame baad (components/DeferredScreen.tsx)
+const HOST_GEAR = { width: 26, height: 26, borderRadius: 13, marginLeft: 6, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' };
+
 export default withSingleLive(withDeferredMount(LiveRoom, LivePlaceholder), '/LiveRoom');

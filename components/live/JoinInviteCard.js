@@ -13,7 +13,8 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
 const DEFAULT_AVATAR = 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
 
-function JoinInviteCard({ visible, img, fromName, roomName, onVideo, onVoice, onRefuse }) {
+function JoinInviteCard({ visible, img, fromName, roomName, onVideo, onVoice, onRefuse, mode = 'both' }) {
+  // mode: 'both' (Chat Room) | 'voice' (Live Room - sirf aawaz) | 'video' (Video Live - camera ke saath)
   return (
     <Modal transparent visible={!!visible} animationType="fade" onRequestClose={onRefuse} statusBarTranslucent>
       <View style={s.overlay}>
@@ -35,14 +36,18 @@ function JoinInviteCard({ visible, img, fromName, roomName, onVideo, onVoice, on
             {roomName ? `\n${roomName}` : ''}
           </Text>
 
-          <TouchableOpacity activeOpacity={0.85} style={s.videoBtn} onPress={onVideo}>
-            <Ionicons name="videocam-outline" size={19} color="#111" />
-            <Text style={s.videoTxt}>Video join</Text>
-          </TouchableOpacity>
-          <TouchableOpacity activeOpacity={0.85} style={s.voiceBtn} onPress={onVoice}>
-            <Ionicons name="mic-outline" size={19} color="#fff" />
-            <Text style={s.voiceTxt}>Voice join</Text>
-          </TouchableOpacity>
+          {mode !== 'voice' ? (
+            <TouchableOpacity activeOpacity={0.85} style={s.videoBtn} onPress={onVideo}>
+              <Ionicons name="videocam-outline" size={19} color="#111" />
+              <Text style={s.videoTxt}>Video join</Text>
+            </TouchableOpacity>
+          ) : null}
+          {mode !== 'video' ? (
+            <TouchableOpacity activeOpacity={0.85} style={mode === 'voice' ? s.videoBtn : s.voiceBtn} onPress={onVoice}>
+              <Ionicons name="mic-outline" size={19} color={mode === 'voice' ? '#111' : '#fff'} />
+              <Text style={mode === 'voice' ? s.videoTxt : s.voiceTxt}>Voice join</Text>
+            </TouchableOpacity>
+          ) : null}
           <TouchableOpacity onPress={onRefuse} style={s.refuse} hitSlop={{ top: 8, bottom: 8, left: 20, right: 20 }}>
             <Text style={s.refuseTxt}>Refuse</Text>
           </TouchableOpacity>

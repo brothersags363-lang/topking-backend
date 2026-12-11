@@ -42,15 +42,16 @@ export default function OpenLive() {
           router.replace({ pathname: "/MultiGuestRoom", params: { id: roomId, ...(join ? { join: String(join) } : {}) } });
           return;
         }
+        const j = join ? { join: String(join) } : {};
         if (isVideo) {
-          router.replace({ pathname: "/videolive", params: { id: roomId, role: "viewer" } });
+          router.replace({ pathname: "/videolive", params: { id: roomId, role: "viewer", ...j } });
         } else if (isPrivate) {
           router.replace({
             pathname: "/LivePrivate",
-            params: { id: roomId, ...(key ? { key: String(key) } : {}) },
+            params: { id: roomId, ...(key ? { key: String(key) } : {}), ...j },
           });
         } else {
-          router.replace({ pathname: "/LiveRoom", params: { id: roomId } });
+          router.replace({ pathname: "/LiveRoom", params: { id: roomId, ...j } });
         }
       } catch (e) {
         if (!cancelled) router.replace("/");

@@ -130,6 +130,7 @@ import UserTick from '../components/UserTick';
 import ProfileSheet, { SheetChip } from '../components/live/ProfileSheet';
 import CarGiftRide, { isRideGift, rideTopBelowPopup } from '../components/live/CarGiftRide';
 import { useMiniHeal, healAud, fixJoinLine, getUserMini, mergeLine, isPlaceholder } from '../utils/userMini';
+import { exitToAllLive } from '../utils/liveExit'; // live band -> All Live
 // Sunne wale (audience) ka buffer: LowLatency (1) -> awaaz ruk-ruk ke nahi aati
 const AUDIENCE_SMOOTH = { audienceLatencyLevel: 1 };
 
@@ -1355,8 +1356,8 @@ const releaseAgora = () => {
 };
 
 const navigateAfterEnd = () => {
-  if (cameFromAllLive) router.replace("/all-live");
-  else router.replace("/");
+  // host ne live band kiya -> hamesha All Live (For You nahi)
+  exitToAllLive(router);
 };
 
 // Host ended the live (or host's app died). Stop audio + mini-live instantly.

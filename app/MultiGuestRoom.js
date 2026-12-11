@@ -80,6 +80,7 @@ import GuestPanel from '../components/live/GuestPanel';          // Tiki jaisa: 
 import JoinInviteCard from '../components/live/JoinInviteCard';  // "Invitation to connect"
 import ViewerJoinSheet from '../components/live/ViewerJoinSheet'; // viewer: Voice call / Video call
 import { useRoomMusic, MusicSheet } from '../components/live/RoomMusic'; // Live Room jaisa song
+import { exitToAllLive } from '../utils/liveExit'; // live band -> All Live
 
 let db = null;
 let auth = null;
@@ -1075,7 +1076,7 @@ function MultiGuestRoom() {
         setRoom(null);
         leftRef.current = true;
         Alert.alert('Live ended', 'The host has closed the room.');
-        goBack();
+        exitToAllLive(router); // For You nahi, All Live
         return;
       }
       const data = snap.data();
@@ -1105,7 +1106,7 @@ function MultiGuestRoom() {
       if (data.status === 'ended' && !leftRef.current) {
         leftRef.current = true;
         Alert.alert('Live ended', 'The host has closed the room.');
-        goBack();
+        exitToAllLive(router); // For You nahi, All Live
       }
     }, () => setLoading(false));
     return () => unsub();
@@ -2184,25 +2185,12 @@ function MultiGuestRoom() {
       key: 'sound', label: soundMuted ? 'Sound off' : 'Sound', active: soundMuted, onPress: () => setSoundMuted((v) => !v),
       icon: <Ionicons name={soundMuted ? 'volume-mute' : 'volume-high'} size={24} color="#fff" />,
     },
-    ...(isMod ? [{
-      key: 'invite', label: 'Invite', onPress: () => setGuestPanel('viewers'),
-      icon: <Ionicons name="person-add-outline" size={24} color="#fff" />,
-    }] : []),
-    ...(isMod ? [{
-      key: 'requests', label: seatRequests.length ? `Requests (${seatRequests.length})` : 'Requests',
-      active: seatRequests.length > 0, onPress: () => setGuestPanel('waiting'),
-      icon: <Ionicons name="hand-left-outline" size={24} color="#fff" />,
-    }] : []),
-    { key: 'like', label: 'Like', onPress: sendLike, icon: <Text style={{ fontSize: 22 }}>❤️</Text> },
-    { key: 'gifters', label: 'Top gifters', onPress: () => setRankVisible(true), icon: <Ionicons name="trophy-outline" size={24} color="#fff" /> },
-    { key: 'viewers', label: 'Viewers', onPress: () => setViewerListVisible(true), icon: <Ionicons name="people-outline" size={24} color="#fff" /> },
-    ...(isHost ? [{
-      key: 'setup', label: 'Setup', active: !!pinnedText || chatLocked, onPress: openSettings,
-      icon: <Ionicons name="settings-outline" size={24} color="#fff" />,
-    }] : [{
+    // TIKI JAISA: ☰ me sirf apne kaam (mic / camera / beauty / music / sound ...).
+    // Invite + Requests = neeche 🔗 button | Viewers = upar wali photos.
+    ...(!isHost ? [{
       key: 'report', label: 'Report', onPress: () => hostId && setReportTarget({ uid: hostId, name: room?.hostName }),
       icon: <Ionicons name="flag-outline" size={24} color="#fff" />,
-    }]),
+    }] : []),
   ];
 
   return (
@@ -2224,14 +2212,21 @@ function MultiGuestRoom() {
                   <Text style={styles.hostPillName} numberOfLines={1}>{room?.hostName || 'Host'}</Text>
                   <UserTick uid={hostSeat.userId || hostSeat.uid} verified={!!(isVerified(hostSeat.verified))} verifiedColor={hostSeat.verifiedColor} size={13} />
                 </View>
-                <View style={styles.coinRow}>
+                {/* Tiki jaisa: coin par tap = Top gifters */}
+                <TouchableOpacity style={styles.coinRow} activeOpacity={0.7} onPress={() => setRankVisible(true)} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
                   <View style={styles.coinDotSm} />
                   <Text style={styles.coinText}>{fmt(room?.seatStars?.[hostId] || 0)}</Text>
-                </View>
+                </TouchableOpacity>
               </View>
               {!isHost && !!hostId && !isFollowing && (
                 <TouchableOpacity onPress={toggleFollowHost} disabled={followBusy} style={styles.followPlus}>
                   <Ionicons name="add" size={16} color="#fff" />
+                </TouchableOpacity>
+              )}
+              {/* HOST MANAGE: ⚙️ = title, pinned message, chat on/off (☰ se hata kar yahan) */}
+              {isHost && (
+                <TouchableOpacity onPress={openSettings} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} style={HOST_GEAR}>
+                  <Ionicons name={chatLocked ? 'lock-closed' : 'settings-sharp'} size={14} color={chatLocked ? '#f1c40f' : '#fff'} />
                 </TouchableOpacity>
               )}
             </View>
@@ -3205,5 +3200,7 @@ const styles = StyleSheet.create({
   endCentreTitle: { color: '#111', fontSize: 14, fontWeight: '800' },
   endCentreSub: { color: '#333', fontSize: 11, marginTop: 2 },
 });
+
+const HOST_GEAR = { width: 24, height: 24, borderRadius: 12, marginLeft: 6, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' };
 
 export default withSingleLive(MultiGuestRoom, '/MultiGuestRoom');

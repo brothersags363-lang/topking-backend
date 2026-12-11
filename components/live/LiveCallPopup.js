@@ -64,16 +64,20 @@ export default function LiveCallPopup() {
   const join = (mode) => {
     const c = call;
     clear();
-    if (String(c.layout || '') === 'multiguest') {
+    const lay = String(c.layout || '');
+    if (lay === 'multiguest') {
       router.push({ pathname: '/MultiGuestRoom', params: { id: String(c.roomId), join: mode } });
+    } else if (lay === 'video') {
+      router.push({ pathname: '/videolive', params: { id: String(c.roomId), role: 'viewer', join: mode } });
     } else {
-      router.push({ pathname: '/openLive', params: { id: String(c.roomId) } });
+      router.push({ pathname: '/openLive', params: { id: String(c.roomId), join: mode } }); // Live Room / Private
     }
   };
 
   return (
     <JoinInviteCard
       visible
+      mode={String(call.layout || '') === 'audio' ? 'voice' : String(call.layout || '') === 'video' ? 'video' : 'both'}
       img={call.fromImg}
       fromName={call.fromName}
       roomName={call.roomName}
