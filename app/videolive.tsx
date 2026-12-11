@@ -924,6 +924,7 @@ function VideoLive() {
     let chatCacheLocal = new Map<string, any>();
     let chatLastFlush = 0;
     let chatTimer: any = null;
+    const CHAT_BATCH_MS = 250; // SMOOTH: busy chat me 250ms ke messages ek render me (apna turant)
     const flushChats = () => {
       if (chatTimer) clearTimeout(chatTimer);
       chatTimer = null;
@@ -960,8 +961,8 @@ function VideoLive() {
         const sinceFlush = Date.now() - chatLastFlush;
         // SPEED: apna bheja hua / delete kiya hua comment turant dikhe (300ms wait nahi)
         const instant = snap.docChanges().some((ch) => ch.type === "removed" || ch.doc.metadata.hasPendingWrites);
-        if (chatLastFlush === 0 || sinceFlush >= 120 || instant) flushChats();
-        else if (!chatTimer) chatTimer = setTimeout(flushChats, 120 - sinceFlush);
+        if (chatLastFlush === 0 || sinceFlush >= CHAT_BATCH_MS || instant) flushChats();
+        else if (!chatTimer) chatTimer = setTimeout(flushChats, CHAT_BATCH_MS - sinceFlush);
 
         // Skip the banner for the initial history load — only NEW joins.
         if (chatsReadyRef.current) {

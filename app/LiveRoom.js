@@ -2724,7 +2724,7 @@ useEffect(() => {
         chatFlushTimer = setTimeout(() => {
           chatFlushTimer = null;
           setChatMessages(chatLatest);
-        }, 80);
+        }, 250); // SMOOTH: busy chat me 250ms ke messages ek render me (apna turant)
       }
     }
 

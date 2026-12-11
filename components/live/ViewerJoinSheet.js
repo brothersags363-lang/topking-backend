@@ -7,7 +7,7 @@
 // Line ek baar padhi jaati hai (sheet khulne par) - realtime listener nahi (bajat).
 // =====================================================================
 import React, { memo, useEffect, useState } from 'react';
-import { Alert, FlatList, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { collection, getDocs, limit, orderBy, query } from '@react-native-firebase/firestore';
@@ -44,9 +44,11 @@ function ViewerJoinSheet({ visible, onClose, roomId, me, pending, autoAccept, on
   );
 
   return (
-    <Modal transparent visible={!!visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <TouchableOpacity style={s.overlay} activeOpacity={1} onPress={onClose}>
-        <TouchableOpacity activeOpacity={1} style={[s.sheet, { paddingBottom: 14 + bottomInset }]}>
+    <Modal transparent visible={!!visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent hardwareAccelerated>
+      {/* SCROLL FIX: peeche alag Pressable, sheet saada View (list atakti nahi) */}
+      <View style={s.overlay}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View style={[s.sheet, { paddingBottom: 14 + bottomInset }]}>
           <View style={s.head}>
             <View style={{ width: 22 }} />
             <Text style={s.title}>{autoAccept ? 'Join now' : 'Waiting'}</Text>
@@ -57,6 +59,9 @@ function ViewerJoinSheet({ visible, onClose, roomId, me, pending, autoAccept, on
 
           <FlatList
             style={{ maxHeight: 260 }}
+            nestedScrollEnabled
+            initialNumToRender={8}
+            windowSize={5}
             data={rows}
             keyExtractor={(i) => i.uid}
             ListEmptyComponent={<Text style={s.empty}>No one is waiting. Be the first!</Text>}
@@ -89,8 +94,8 @@ function ViewerJoinSheet({ visible, onClose, roomId, me, pending, autoAccept, on
               )}
             </View>
           )}
-        </TouchableOpacity>
-      </TouchableOpacity>
+        </View>
+      </View>
     </Modal>
   );
 }

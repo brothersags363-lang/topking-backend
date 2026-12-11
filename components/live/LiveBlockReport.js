@@ -8,7 +8,7 @@ import { guardNotOfficial } from "../../utils/officialGuard";
 //   - agar wo host hai to room khud band ho jata hai (back)
 //   - all-live list me uski live dikhti hi nahi
 import React, { useState } from "react";
-import { Alert, Modal, Platform, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { Alert, Modal, Platform, ScrollView, Text, TouchableOpacity, View, Pressable } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   addDoc,
@@ -41,15 +41,9 @@ function ReasonSheet({ t, onPick, onClose }) {
   const gap = navBarGap(insets.bottom);
   return (
     <View style={{ flex: 1, paddingBottom: gap }}>
-      <TouchableOpacity
-        style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" }}
-        activeOpacity={1}
-        onPress={onClose}
-      >
-        <TouchableOpacity
-          activeOpacity={1}
-          style={{ backgroundColor: "#111", borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 18, paddingBottom: 18, maxHeight: "85%" }}
-        >
+      <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.5)" }}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+        <View style={{ backgroundColor: "#111", borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 18, paddingBottom: 18, maxHeight: "85%" }}>
           <Text style={{ color: "#fff", fontSize: 17, fontWeight: "bold", textAlign: "center" }}>
             Report {t.name ? "@" + t.name : "user"}
           </Text>
@@ -67,8 +61,8 @@ function ReasonSheet({ t, onPick, onClose }) {
               </TouchableOpacity>
             ))}
           </ScrollView>
-        </TouchableOpacity>
-      </TouchableOpacity>
+        </View>
+      </View>
       <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: gap, backgroundColor: "rgba(0,0,0,0.5)" }} />
     </View>
   );

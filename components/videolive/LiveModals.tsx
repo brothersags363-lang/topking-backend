@@ -5,7 +5,7 @@ import { confirmBlockFromLive } from '../live/LiveBlockReport';
 import { UserLabel } from '../../components/live/UserLabel';
 import { fmtPoints } from '../../utils/familyUtils';
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image, TextInput, Modal, Platform, FlatList, KeyboardAvoidingView, Animated, Share, ScrollView, Switch } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Image, TextInput, Modal, Platform, FlatList, KeyboardAvoidingView, Animated, Share, ScrollView, Switch, Pressable } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { gifts } from '../../assets/giftsData';
 import LevelFrame from '../../components/LevelFrame';
@@ -202,8 +202,9 @@ export function ViewerListModal({ audienceArray, audienceSorted, chatLocked, del
     <>
       {/* ================= VIEWER LIST ================= */}
       <Modal transparent visible={viewerListVisible} animationType="slide" onRequestClose={() => setViewerListVisible(false)}>
-        <TouchableOpacity style={styles.sheetOverlay} activeOpacity={1} onPress={() => setViewerListVisible(false)}>
-          <TouchableOpacity activeOpacity={1} style={vl.sheet}>
+        <View style={styles.sheetOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setViewerListVisible(false)} />
+          <View style={vl.sheet}>
             <Text style={vl.title}>Viewers online{viewerCount ? ` (${viewerCount})` : ""}</Text>
             {isMod && (
               <View style={[styles.modBar, { marginTop: 10 }]}>
@@ -279,8 +280,8 @@ export function ViewerListModal({ audienceArray, audienceSorted, chatLocked, del
                 }}
               />
             )}
-          </TouchableOpacity>
-        </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
     </>
   );
@@ -304,8 +305,9 @@ export function RankModal({ rankVisible, rankedGifters, setProfileCard, setRankV
     <>
       {/* ================= TOP GIFTERS RANKING ================= */}
       <Modal transparent visible={rankVisible} animationType="slide" onRequestClose={() => setRankVisible(false)}>
-        <TouchableOpacity style={styles.sheetOverlay} activeOpacity={1} onPress={() => setRankVisible(false)}>
-          <TouchableOpacity activeOpacity={1} style={[styles.sheet, { height: height * 0.55 }]}>
+        <View style={styles.sheetOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setRankVisible(false)} />
+          <View style={[styles.sheet, { height: height * 0.55 }]}>
             <Text style={styles.sheetTitle}>🏆 Top Gifters</Text>
             <Text style={styles.sheetSub}>Ranked by stars sent in this live.</Text>
             {rankedGifters.length === 0 ? (
@@ -351,8 +353,8 @@ export function RankModal({ rankVisible, rankedGifters, setProfileCard, setRankV
                 )}
               />
             )}
-          </TouchableOpacity>
-        </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
     </>
   );
@@ -820,8 +822,9 @@ export function GuestsMenuModals({ acceptGuest, guestList, guestSheetVisible, me
         animationType="slide"
         onRequestClose={() => setGuestSheetVisible(false)}
       >
-        <TouchableOpacity style={styles.sheetOverlay} activeOpacity={1} onPress={() => setGuestSheetVisible(false)}>
-          <TouchableOpacity activeOpacity={1} style={[styles.sheet, { maxHeight: height * 0.7 }]}>
+        <View style={styles.sheetOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setGuestSheetVisible(false)} />
+          <View style={[styles.sheet, { maxHeight: height * 0.7 }]}>
             <Text style={styles.sheetTitle}>Guest call</Text>
             <Text style={styles.sheetSub}>
               {guestList.length}/{MAX_GUESTS} seats used · viewers can tap the gold link button to ask to join
@@ -877,8 +880,8 @@ export function GuestsMenuModals({ acceptGuest, guestList, guestSheetVisible, me
                 ))
               )}
             </ScrollView>
-          </TouchableOpacity>
-        </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
 
       <Modal transparent visible={menuVisible} animationType="slide" onRequestClose={() => setMenuVisible(false)}>
@@ -919,11 +922,9 @@ export function FilterModal({ applyFilter, filterId, filterModalVisible, insets,
         animationType="slide"
         onRequestClose={() => setFilterModalVisible(false)}
       >
-        <TouchableOpacity style={styles.sheetOverlay} activeOpacity={1} onPress={() => setFilterModalVisible(false)}>
-          <TouchableOpacity
-            activeOpacity={1}
-            style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, Platform.OS === "android" ? 28 : 14) + 20 }]}
-          >
+        <View style={styles.sheetOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setFilterModalVisible(false)} />
+          <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, Platform.OS === "android" ? 28 : 14) + 20 }]}>
             <Text style={styles.sheetTitle}>Beauty & Filters</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 6 }}>
               {FILTERS.map((f) => (
@@ -935,8 +936,8 @@ export function FilterModal({ applyFilter, filterId, filterModalVisible, insets,
                 </TouchableOpacity>
               ))}
             </ScrollView>
-          </TouchableOpacity>
-        </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
     </>
   );

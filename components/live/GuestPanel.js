@@ -8,7 +8,7 @@
 // Friends / Family server se aate hain (/live/guest-candidates) - phone ki Firestore query nahi.
 // =====================================================================
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Modal, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Modal, Pressable, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { callApi } from '../../utils/api';
@@ -21,10 +21,19 @@ const TABS = [
   { key: 'family', label: 'Family' },
 ];
 
+const ROW_H = 64; // fixed row height -> getItemLayout (lambi list bhi makkhan jaisi)
+
+// Row sirf tab dobara bane jab USKA data / status badle (parent ke har render par nahi)
 const Row = memo(function Row({ item, btn, btnOff, onBtn, onReject, sub }) {
   return (
     <View style={s.row}>
-      <ExpoImage source={{ uri: item.img || DEFAULT_AVATAR }} style={s.ava} cachePolicy="memory-disk" transition={0} />
+      <ExpoImage
+        source={{ uri: item.img || DEFAULT_AVATAR }}
+        recyclingKey={item.uid}
+        style={s.ava}
+        cachePolicy="memory-disk"
+        transition={0}
+      />
       <View style={{ flex: 1, marginLeft: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Text style={s.name} numberOfLines={1}>{item.name || item.username || 'User'}</Text>
@@ -35,12 +44,12 @@ const Row = memo(function Row({ item, btn, btnOff, onBtn, onReject, sub }) {
         {sub ? <Text style={s.sub} numberOfLines={1}>{sub}</Text> : null}
       </View>
       {onReject ? (
-        <TouchableOpacity style={s.reject} onPress={onReject} hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}>
+        <TouchableOpacity style={s.reject} onPress={() => onReject(item)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}>
           <Ionicons name="close" size={16} color="#A1A1AA" />
         </TouchableOpacity>
       ) : null}
       {btn ? (
-        <TouchableOpacity activeOpacity={0.85} disabled={btnOff} style={[s.pill, btnOff && s.pillOff]} onPress={onBtn}>
+        <TouchableOpacity activeOpacity={0.85} disabled={btnOff} style={[s.pill, btnOff && s.pillOff]} onPress={() => onBtn(item)}>
           <Text style={[s.pillTxt, btnOff && s.pillTxtOff]}>{btn}</Text>
         </TouchableOpacity>
       ) : null}
@@ -48,16 +57,52 @@ const Row = memo(function Row({ item, btn, btnOff, onBtn, onReject, sub }) {
   );
 });
 
+const keyOf = (i) => i.uid;
+const layoutOf = (_, index) => ({ length: ROW_H, offset: ROW_H * index, index });
+const LIST_PROPS = {
+  keyExtractor: keyOf,
+  getItemLayout: layoutOf,
+  initialNumToRender: 9,
+  maxToRenderPerBatch: 8,
+  updateCellsBatchingPeriod: 40,
+  windowSize: 5,
+  removeClippedSubviews: true,
+  keyboardShouldPersistTaps: 'handled',
+  showsVerticalScrollIndicator: false,
+  nestedScrollEnabled: true,
+};
+
+const sigList = (a) => (Array.isArray(a) ? a.map((x) => `${x.uid}|${x.name || ''}|${x.img || ''}|${x.mode || ''}`).join(',') : '');
+const sigSet = (st) => (st && st.size ? Array.from(st).sort().join(',') : '');
+const sigObj = (o) => { try { return JSON.stringify(o || {}); } catch (_) { return ''; } };
 function GuestPanel({
   visible, onClose, roomId, height = 600, bottomInset = 0,
   requests = [], viewers = [], onSeatUids, invites = {}, inviteTtl = 60000,
   autoAccept = false, onToggleAuto, onAccept, onReject, onInvite, initialTab = 'waiting',
 }) {
+  // parent har render naye arrays deta hai -> andar se sirf asli badlav par naya (rows dobara nahi bante)
+  const reqSig = visible ? sigList(requests) : '';
+  const viewSig = visible ? sigList(viewers) : '';
+  const seatSig = visible ? sigSet(onSeatUids) : '';
+  const invSig = visible ? sigObj(invites) : '';
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  requests = useMemo(() => requests, [reqSig]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  viewers = useMemo(() => viewers, [viewSig]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  onSeatUids = useMemo(() => onSeatUids, [seatSig]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  invites = useMemo(() => invites, [invSig]);
+
   const [tab, setTab] = useState(initialTab);
   const [lists, setLists] = useState({}); // friends / family
   const [loading, setLoading] = useState({});
   const [sentLocal, setSentLocal] = useState({}); // turant "Invited" (server ka wait nahi)
   const loadedRef = useRef({});
+
+  // parent ke functions har render naye hote hain -> ref me rakho, rows stable rahen
+  const fnRef = useRef({});
+  fnRef.current = { onAccept, onReject, onInvite, onToggleAuto, onClose };
 
   useEffect(() => { if (visible) setTab(initialTab); }, [visible, initialTab]);
   useEffect(() => { loadedRef.current = {}; setLists({}); }, [roomId]);
@@ -76,25 +121,38 @@ function GuestPanel({
     setLoading((p) => ({ ...p, [t]: false }));
   }, [roomId]);
 
+  // Panel khulte hi Friends + Family dono pehle se (tab dabane par turant list)
   useEffect(() => {
     if (!visible) return;
-    if (tab === 'friends' || tab === 'family') load(tab);
-  }, [visible, tab, load]);
+    load('friends');
+    load('family');
+  }, [visible, load]);
 
   const viewerUids = useMemo(() => new Set((viewers || []).map((v) => v.uid)), [viewers]);
-  const invited = (uid) => {
-    if (sentLocal[uid] && Date.now() - sentLocal[uid] < inviteTtl) return true;
-    const inv = invites && invites[uid];
-    return !!inv && Date.now() - (inv.at || inv.invitedAt || 0) < (inv.ttl || inviteTtl);
-  };
 
-  const doInvite = (u) => {
+  // invite status ek baar map me (har row me Date.now + lookup nahi)
+  const invitedMap = useMemo(() => {
+    const now = Date.now();
+    const m = {};
+    Object.keys(invites || {}).forEach((uid) => {
+      const inv = invites[uid];
+      if (inv && now - (inv.at || inv.invitedAt || 0) < (inv.ttl || inviteTtl)) m[uid] = true;
+    });
+    Object.keys(sentLocal).forEach((uid) => { if (now - sentLocal[uid] < inviteTtl) m[uid] = true; });
+    return m;
+  }, [invites, sentLocal, inviteTtl]);
+
+  const doInvite = useCallback((u) => {
     if (!u || !u.uid) return;
     setSentLocal((p) => ({ ...p, [u.uid]: Date.now() }));
-    Promise.resolve(onInvite && onInvite(u)).then((ok) => {
+    const fn = fnRef.current.onInvite;
+    Promise.resolve(fn && fn(u)).then((ok) => {
       if (ok === false) setSentLocal((p) => { const n = { ...p }; delete n[u.uid]; return n; });
-    });
-  };
+    }).catch(() => setSentLocal((p) => { const n = { ...p }; delete n[u.uid]; return n; }));
+  }, []);
+  const doAccept = useCallback((it) => { const f = fnRef.current.onAccept; f && f(it); }, []);
+  const doReject = useCallback((it) => { const f = fnRef.current.onReject; f && f(it); }, []);
+  const close = useCallback(() => { const f = fnRef.current.onClose; f && f(); }, []);
 
   const help = () => Alert.alert(
     'Guests',
@@ -103,20 +161,34 @@ function GuestPanel({
     'Invite karne par user ko "Invitation to connect" popup jata hai - live me na ho to bhi (notification ke saath).'
   );
 
-  const renderInviteRow = ({ item }) => {
-    const onSeat = onSeatUids && onSeatUids.has(item.uid);
+  const renderInviteRow = useCallback(({ item }) => {
+    const onSeat = !!(onSeatUids && onSeatUids.has(item.uid));
     const inRoom = viewerUids.has(item.uid);
+    const inv = !!invitedMap[item.uid];
     const sub = onSeat ? 'On seat' : inRoom ? 'In this live' : item.role === 'leader' ? 'Family leader' : '';
     return (
       <Row
         item={item}
         sub={sub}
-        btn={onSeat ? 'On seat' : invited(item.uid) ? 'Invited' : 'Invite'}
-        btnOff={onSeat || invited(item.uid)}
-        onBtn={() => doInvite(item)}
+        btn={onSeat ? 'On seat' : inv ? 'Invited' : 'Invite'}
+        btnOff={onSeat || inv}
+        onBtn={doInvite}
       />
     );
-  };
+  }, [onSeatUids, viewerUids, invitedMap, doInvite]);
+
+  const renderReqRow = useCallback(({ item }) => (
+    <Row item={item} btn="Accept" onBtn={doAccept} onReject={doReject} />
+  ), [doAccept, doReject]);
+
+  // FlatList ko sirf tab naya data do jab rows sach me badlein
+  const extra = useMemo(() => [invitedMap, onSeatUids, viewerUids], [invitedMap, onSeatUids, viewerUids]);
+  const viewerRows = useMemo(
+    () => (viewers || []).filter((v) => !(onSeatUids && onSeatUids.has(v.uid))),
+    [viewers, onSeatUids]
+  );
+
+  if (!visible) return null; // band ho to kuch render nahi (live screen halki)
 
   const empty = (txt) => <Text style={s.empty}>{txt}</Text>;
 
@@ -131,28 +203,19 @@ function GuestPanel({
           </View>
           <Switch
             value={!!autoAccept}
-            onValueChange={(v) => onToggleAuto && onToggleAuto(v)}
+            onValueChange={(v) => { const f = fnRef.current.onToggleAuto; f && f(v); }}
             trackColor={{ false: '#3F3F46', true: '#FFD60A' }}
             thumbColor="#fff"
           />
         </View>
         {requests.length === 0 ? empty(autoAccept ? 'Automatic is on - users join directly.' : 'No requests yet.') : (
-          <FlatList
-            data={requests}
-            keyExtractor={(i) => i.uid}
-            initialNumToRender={10}
-            windowSize={7}
-            renderItem={({ item }) => (
-              <Row item={item} btn="Accept" onBtn={() => onAccept && onAccept(item)} onReject={() => onReject && onReject(item)} />
-            )}
-          />
+          <FlatList {...LIST_PROPS} style={s.list} data={requests} renderItem={renderReqRow} />
         )}
       </>
     );
   } else if (tab === 'viewers') {
-    const vs = (viewers || []).filter((v) => !(onSeatUids && onSeatUids.has(v.uid)));
-    body = vs.length === 0 ? empty('No viewers yet. Share the live!') : (
-      <FlatList data={vs} keyExtractor={(i) => i.uid} initialNumToRender={10} windowSize={7} renderItem={renderInviteRow} />
+    body = viewerRows.length === 0 ? empty('No viewers yet. Share the live!') : (
+      <FlatList {...LIST_PROPS} style={s.list} data={viewerRows} extraData={extra} renderItem={renderInviteRow} />
     );
   } else {
     const list = lists[tab];
@@ -162,21 +225,25 @@ function GuestPanel({
       empty(tab === 'friends' ? 'No friends yet. Friends = you follow each other.' : 'You are not in a family yet (or it has no other members).')
     ) : (
       <FlatList
+        {...LIST_PROPS}
+        key={tab}
+        style={s.list}
         data={list}
-        keyExtractor={(i) => i.uid}
-        initialNumToRender={10}
-        windowSize={7}
+        extraData={extra}
         renderItem={renderInviteRow}
         onRefresh={() => load(tab, true)}
-        refreshing={!!loading[tab]}
+        refreshing={false}
       />
     );
   }
 
+  // SCROLL FIX: pehle list ek TouchableOpacity ke andar thi -> touch wahi pakad leta tha, list atakti thi.
+  // Ab: peeche alag Pressable (bahar tap = band), sheet ek saada View.
   return (
-    <Modal transparent visible={!!visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <TouchableOpacity style={s.overlay} activeOpacity={1} onPress={onClose}>
-        <TouchableOpacity activeOpacity={1} style={[s.sheet, { height: Math.round(height * 0.58), paddingBottom: 10 + bottomInset }]}>
+    <Modal transparent visible animationType="slide" onRequestClose={close} statusBarTranslucent hardwareAccelerated>
+      <View style={s.overlay}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={close} />
+        <View style={[s.sheet, { height: Math.round(height * 0.58), paddingBottom: 10 + bottomInset }]}>
           <View style={s.tabs}>
             {TABS.map((t) => {
               const on = tab === t.key;
@@ -198,13 +265,20 @@ function GuestPanel({
             </TouchableOpacity>
           </View>
           <View style={{ flex: 1 }}>{body}</View>
-        </TouchableOpacity>
-      </TouchableOpacity>
+        </View>
+      </View>
     </Modal>
   );
 }
 
-export default memo(GuestPanel);
+// Parent (live screen) har second re-render hota hai (likes / heartbeat / timer).
+// Band panel ke liye kuch nahi; khula ho to sirf asli data badalne par re-render.
+// Band panel: parent ke re-render par kuch nahi. Khula: functions hamesha taaze (data andar stable).
+function same(a, b) {
+  return !a.visible && !b.visible;
+}
+
+export default memo(GuestPanel, same);
 
 const s = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
@@ -222,7 +296,8 @@ const s = StyleSheet.create({
   autoRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12 },
   autoTitle: { color: '#fff', fontSize: 15, fontWeight: '700' },
   autoSub: { color: '#71717A', fontSize: 12, marginTop: 3, marginRight: 12 },
-  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 9 },
+  list: { flex: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, height: ROW_H },
   ava: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#222' },
   name: { color: '#fff', fontSize: 15, fontWeight: '700', maxWidth: '80%' },
   sub: { color: '#71717A', fontSize: 12, marginTop: 2 },

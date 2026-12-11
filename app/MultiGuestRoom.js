@@ -29,7 +29,7 @@ import React, {
 import {
   ActivityIndicator, Alert, Animated, AppState, BackHandler, Dimensions, Easing, FlatList,
   Keyboard, KeyboardAvoidingView, Modal, PermissionsAndroid, Platform,  ScrollView,
-  Share, StatusBar, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View,
+  Share, StatusBar, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View, Pressable,
 } from 'react-native';
 import Image from '../components/FastImage'; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import SafeAreaView from '../components/SafeView';
@@ -228,7 +228,6 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
   const [status, setStatus] = useState('Connecting...');
   const [retryKey, setRetryKey] = useState(0);
   const [remoteVideoOn, setRemoteVideoOn] = useState({});
-  const [speaking, setSpeaking] = useState(() => new Set());
   const [netQuality, setNetQuality] = useState(0);
   const remoteUsersRef = useRef([]);
   const publishingRef = useRef(false);
@@ -344,7 +343,7 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
             const sig = ids.join(',');
             if (sig === speakSigRef.current) return;
             speakSigRef.current = sig;
-            setSpeaking(new Set(ids));
+            speakStore.set(ids); // sirf bolne wali seat re-render (poori screen nahi)
           },
           onConnectionStateChanged: (_c, _state, reason) => {
             if (!mounted) return;
@@ -365,7 +364,7 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
           onNetworkQuality: (_c, remoteUid, tx, rx) => {
             if (!mounted || remoteUid !== 0) return;
             const q = Math.max(Number(tx) || 0, Number(rx) || 0);
-            if (q > 0) setNetQuality(q);
+            if (q > 0) setNetQuality(q >= 4 ? 4 : q === 3 ? 3 : 1); // SMOOTH: 1<->2 jhoolne par poori screen re-render nahi
           },
         });
 
@@ -522,7 +521,7 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
     return engine;
   };
 
-  return { ready, status, retry, remoteVideoOn, speaking, netQuality, myAgoraUid, flip, applyBeauty, remoteUsersRef, detach, engineRef };
+  return { ready, status, retry, remoteVideoOn, netQuality, myAgoraUid, flip, applyBeauty, remoteUsersRef, detach, engineRef };
 };
 
 // ------------------------------------------------------------------
@@ -614,12 +613,36 @@ const ChatItem = memo(({ chat, onUser, onMenu }) => {
 const chatKeyExtractor = (item, index) => item.id || String(index);
 
 // ------------------------------------------------------------------
+// SPEAKING STORE (SMOOTH): kaun bol raha hai - React state nahi, chhota store.
+// Pehle har 400ms poori screen (3000+ lines) dobara banti thi; ab sirf wahi Tile jiska glow badla.
+// ------------------------------------------------------------------
+const speakStore = {
+  ids: new Set(),
+  subs: new Set(),
+  set(list) { this.ids = new Set(list || []); this.subs.forEach((f) => f()); },
+  has(aid) { return this.ids.has(aid); },
+  sub(f) { this.subs.add(f); return () => this.subs.delete(f); },
+};
+function useSpeaking(aid) {
+  const [on, setOn] = useState(() => !!aid && speakStore.has(aid));
+  useEffect(() => {
+    if (!aid) { setOn(false); return undefined; }
+    const check = () => setOn((p) => { const n = speakStore.has(aid); return p === n ? p : n; });
+    check();
+    return speakStore.sub(check);
+  }, [aid]);
+  return on;
+}
+
+// ------------------------------------------------------------------
 // TILE
 // ------------------------------------------------------------------
-const Tile = memo(function Tile({ index, seatKey, seat, score, extraGifters, mine, speaking, showVideo, canvasUid, onPressKey, size }) {
+const Tile = memo(function Tile({ index, seatKey, seat, score, extraGifters, mine, speakAid, showVideo, canvasUid, onPressKey, size }) {
   const taken = !!seat?.userId;
+  const speakingRaw = useSpeaking(speakAid);
   const isHostTile = index === 0;
   const micOff = !!(seat?.isMuted || seat?.hostMuted);
+  const speaking = speakingRaw && !micOff;
   const gifters = index === 0 ? (extraGifters || []) : topGifterImgs(seat?.gifters);
 
   return (
@@ -1229,6 +1252,7 @@ function MultiGuestRoom() {
     let chatPending = null;
     let chatTimer = null;
     let chatLastFlush = 0;
+    const CHAT_BATCH_MS = 250; // SMOOTH: busy chat me 250ms ke messages ek render me (apna turant)
     const flushChats = () => {
       if (chatTimer) clearTimeout(chatTimer);
       chatTimer = null;
@@ -1248,8 +1272,8 @@ function MultiGuestRoom() {
       chatCache = nextCache;
       const since = Date.now() - chatLastFlush;
       const instant = snap.docChanges().some((ch) => ch.type === 'removed' || ch.doc.metadata.hasPendingWrites);
-      if (chatLastFlush === 0 || since >= 120 || instant) flushChats();
-      else if (!chatTimer) chatTimer = setTimeout(flushChats, 120 - since);
+      if (chatLastFlush === 0 || since >= CHAT_BATCH_MS || instant) flushChats();
+      else if (!chatTimer) chatTimer = setTimeout(flushChats, CHAT_BATCH_MS - since);
       if (chatsReadyRef.current) {
         snap.docChanges().forEach((ch) => {
           if (ch.type !== 'added') return;
@@ -2307,7 +2331,7 @@ function MultiGuestRoom() {
                   score={Number(room?.seatStars?.[s.userId] || 0)}
                   extraGifters={i === 0 ? hostGifterImgs : undefined}
                   mine={mine}
-                  speaking={!!aid && agora.speaking.has(aid) && !(s.isMuted || s.hostMuted)}
+                  speakAid={aid}
                   showVideo={showVideo}
                   canvasUid={mine ? 0 : aid}
                   onPressKey={onTilePressKey}
@@ -2555,8 +2579,9 @@ function MultiGuestRoom() {
 
       {/* ===== seat requests (host / mod) ===== */}
       <Modal transparent visible={requestsVisible} animationType="slide" onRequestClose={() => setRequestsVisible(false)}>
-        <TouchableOpacity style={styles.sheetOverlay} activeOpacity={1} onPress={() => setRequestsVisible(false)}>
-          <TouchableOpacity activeOpacity={1} style={[styles.sheet, { height: height * 0.5 }]}>
+        <View style={styles.sheetOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setRequestsVisible(false)} />
+          <View style={[styles.sheet, { height: height * 0.5 }]}>
             <Text style={styles.sheetTitle}>🙋 Seat Requests ({seatRequests.length})</Text>
             <Text style={styles.sheetSub}>If you accept, the user will join the video.</Text>
             {seatRequests.length === 0 ? (
@@ -2586,8 +2611,8 @@ function MultiGuestRoom() {
                 }}
               />
             )}
-          </TouchableOpacity>
-        </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
 
       {/* ===== gift sheet ===== */}
@@ -2681,8 +2706,9 @@ function MultiGuestRoom() {
 
       {/* ===== viewers ===== */}
       <Modal transparent visible={viewerListVisible} animationType="slide" onRequestClose={() => { setViewerListVisible(false); setInviteMode(false); }}>
-        <TouchableOpacity style={styles.sheetOverlay} activeOpacity={1} onPress={() => { setViewerListVisible(false); setInviteMode(false); }}>
-          <TouchableOpacity activeOpacity={1} style={[styles.sheet, { height: height * 0.6 }]}>
+        <View style={styles.sheetOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => { setViewerListVisible(false); setInviteMode(false); }} />
+          <View style={[styles.sheet, { height: height * 0.6 }]}>
             <Text style={styles.sheetTitle}>{inviteMode ? '➕ Invite to seat' : `👥 Viewers (${viewerCount})`}</Text>
             <Text style={styles.sheetSub}>{inviteMode ? 'Tap "Invite" — the user gets a request to join the seat.' : 'Tap a person to see their profile.'}</Text>
             {isMod && (
@@ -2748,14 +2774,15 @@ function MultiGuestRoom() {
                 }}
               />
             )}
-          </TouchableOpacity>
-        </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
 
       {/* ===== top gifters ===== */}
       <Modal transparent visible={rankVisible} animationType="slide" onRequestClose={() => setRankVisible(false)}>
-        <TouchableOpacity style={styles.sheetOverlay} activeOpacity={1} onPress={() => setRankVisible(false)}>
-          <TouchableOpacity activeOpacity={1} style={[styles.sheet, { height: height * 0.55 }]}>
+        <View style={styles.sheetOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setRankVisible(false)} />
+          <View style={[styles.sheet, { height: height * 0.55 }]}>
             <Text style={styles.sheetTitle}>🏆 Top Gifters</Text>
             <Text style={styles.sheetSub}>Ranked by stars sent in this live.</Text>
             {rankedGifters.length === 0 ? (
@@ -2783,8 +2810,8 @@ function MultiGuestRoom() {
                 )}
               />
             )}
-          </TouchableOpacity>
-        </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
 
       {/* ===== profile card (same popup as every live room) ===== */}
@@ -2898,8 +2925,9 @@ function MultiGuestRoom() {
 
       {/* ===== beauty filters ===== */}
       <Modal transparent visible={filterVisible} animationType="slide" onRequestClose={() => setFilterVisible(false)}>
-        <TouchableOpacity style={styles.sheetOverlay} activeOpacity={1} onPress={() => setFilterVisible(false)}>
-          <TouchableOpacity activeOpacity={1} style={styles.sheet}>
+        <View style={styles.sheetOverlay}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setFilterVisible(false)} />
+          <View style={styles.sheet}>
             <Text style={styles.sheetTitle}>Beauty & Filters</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 6 }}>
               {FILTERS.map((f) => (
@@ -2911,8 +2939,8 @@ function MultiGuestRoom() {
                 </TouchableOpacity>
               ))}
             </ScrollView>
-          </TouchableOpacity>
-        </TouchableOpacity>
+          </View>
+        </View>
       </Modal>
 
       {/* ===== host: live ended summary ===== */}
