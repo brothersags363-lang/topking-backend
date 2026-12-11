@@ -8,7 +8,7 @@ import { db } from "./firebaseConfig";
 
 export default function OpenLive() {
   const router = useRouter();
-  const { id, key } = useLocalSearchParams();
+  const { id, key, join } = useLocalSearchParams();
 
   useEffect(() => {
     let cancelled = false;
@@ -37,6 +37,11 @@ export default function OpenLive() {
         const isVideo = String(data.type || "audio").toLowerCase() === "video";
         const isPrivate = data.isPrivate === true || data.roomType === "private";
 
+        // MultiGuest (Chat Room) apni screen me (pehle LiveRoom me chala jaata tha)
+        if (String(data.layout || "") === "multiguest") {
+          router.replace({ pathname: "/MultiGuestRoom", params: { id: roomId, ...(join ? { join: String(join) } : {}) } });
+          return;
+        }
         if (isVideo) {
           router.replace({ pathname: "/videolive", params: { id: roomId, role: "viewer" } });
         } else if (isPrivate) {
@@ -55,7 +60,7 @@ export default function OpenLive() {
     return () => {
       cancelled = true;
     };
-  }, [id, key]);
+  }, [id, key, join]);
 
   return (
     <View style={{ flex: 1, backgroundColor: "#000", justifyContent: "center", alignItems: "center" }}>

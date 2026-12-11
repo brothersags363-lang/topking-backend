@@ -3,6 +3,8 @@ import DpMagicPlayer from '../components/live/DpMagicPlayer';
 // @ts-ignore (JS file)
 import { GiftWarmup } from '../components/live/GiftIcon';
 // @ts-ignore (JS file)
+import LiveCallPopup from '../components/live/LiveCallPopup';
+// @ts-ignore (JS file)
 import { setMeterRoute } from '../utils/fsMeter';
 import '../utils/silenceLogs';
 import { Stack, usePathname, useGlobalSearchParams, router as expoRouter } from 'expo-router';
@@ -466,6 +468,8 @@ export default function RootLayout() {
 
       {/* Gift icons ek baar decode (chhupe) -> live me har gift turant dikhe */}
       <GiftWarmup />
+      {/* Friends / Family ne live seat par bulaya -> app me kahin bhi popup */}
+      <LiveCallPopup />
 
     </LiveProvider>
 

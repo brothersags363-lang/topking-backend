@@ -349,9 +349,10 @@ if (roomLayout === "multiguest") {
   // Tiki jaisa label
   const familyOn = familyMode && !!myFamily && !isPrivate;
   const multiOn = roomLayout === 'multiguest';
+  // Tiki jaisa: Chat Room (multi-guest) = "GO CHAT"
   const startLabel = familyOn
-    ? multiOn ? 'START (Family Multi-Guest)' : 'START (Family Room)'
-    : multiOn ? 'START (Multi-Guest Room)'
+    ? multiOn ? 'GO CHAT (Family)' : 'START (Family Room)'
+    : multiOn ? 'GO CHAT'
     : isPrivate ? 'START (Private Room)' : 'START';
 
   return (

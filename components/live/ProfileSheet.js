@@ -53,6 +53,7 @@ const fmtShort = (n) => {
 export default function ProfileSheet({
   db, visible, onClose, user, levelTheme, avatar, tags, stats, isMe, following, followBack,
   followBusy, onFollow, onProfile, bottomInset = 0, ModalComponent = Modal, children,
+  seatControls, // Tiki jaisa (host): { micOff, onMic, camOff, onCam, onHangup } -> mic | camera | laal phone
 }) {
   // DESIGN: video live (components/videolive/LiveModals.tsx ProfileCardModal) jaisa hi popup:
   // upar user ki photo blur, neeche dark card, gol-kona photo aadhi bahar, naam + tick, bio,
@@ -224,6 +225,21 @@ export default function ProfileSheet({
             )}
           </View>
 
+          {/* Tiki jaisa: seat wale guest ke liye host ke 3 button - mic | camera | seat se hatao */}
+          {seatControls ? (
+            <View style={s.ctlRow}>
+              <TouchableOpacity style={[s.ctlBtn, seatControls.micOff && s.ctlOff]} activeOpacity={0.8} onPress={seatControls.onMic}>
+                <Ionicons name={seatControls.micOff ? "mic-off" : "mic"} size={20} color={seatControls.micOff ? "#ff4d6d" : "#fff"} />
+              </TouchableOpacity>
+              <TouchableOpacity style={[s.ctlBtn, seatControls.camOff && s.ctlOff]} activeOpacity={0.8} onPress={seatControls.onCam}>
+                <Ionicons name={seatControls.camOff ? "videocam-off" : "videocam"} size={20} color={seatControls.camOff ? "#ff4d6d" : "#fff"} />
+              </TouchableOpacity>
+              <TouchableOpacity style={s.ctlBtn} activeOpacity={0.8} onPress={seatControls.onHangup}>
+                <Ionicons name="call" size={20} color="#ff4d6d" style={{ transform: [{ rotate: "135deg" }] }} />
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
           {/* Extra actions (Mute / Remove / Admin / Like / Report / Block ...) */}
 
         </View>
@@ -293,6 +309,9 @@ const s = StyleSheet.create({
   famName: { color: "#fff", fontSize: 15, fontWeight: "800" },
   famSub: { color: "#ddd", fontSize: 12, fontWeight: "700" },
   btns: { flexDirection: "row", gap: 22, marginTop: 28 },
+  ctlRow: { flexDirection: "row", gap: 14, marginTop: 14, alignSelf: "stretch", paddingHorizontal: 18 },
+  ctlBtn: { flex: 1, height: 42, borderRadius: 12, backgroundColor: "#26262C", alignItems: "center", justifyContent: "center" },
+  ctlOff: { backgroundColor: "#2A1A20" },
   profileBtn: { flex: 1, height: 54, borderRadius: 8, backgroundColor: "#3a3a3a", alignItems: "center", justifyContent: "center" },
   profileTxt: { color: "#fff", fontSize: 18, fontWeight: "800" },
   followBtn: { flex: 2, height: 54, borderRadius: 8, backgroundColor: "#FFE600", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },

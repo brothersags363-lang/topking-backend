@@ -3855,6 +3855,12 @@ require("./phoneToEmail")({ app, db, admin, verifyUser, requireAdminDoc, general
 // Explore Accounts search ab server se (phone ki Firestore query fail / atak jaati thi) - backend/userSearch.js
 require("./userSearch")({ app, db, verifyUser, generalLimiter });
 // Profile / User Profile / Live room ka pehla data server se (phone ki Firestore query atakti thi) - backend/profileApi.js
+// Guest invite (Tiki jaisa): MultiGuest me Friends / Family / Viewers ko seat par bulana - backend/guestInvite.js
+try {
+  require("./guestInvite")({ app, db, admin, verifyUser, generalLimiter });
+} catch (e) {
+  console.error("GUEST INVITE LOAD ERROR (backend/guestInvite.js push hui?):", e && e.message);
+}
 // (try: file push na hui ho to bhi poora server band na ho -> login "Update the app" na aaye)
 try {
   require("./profileApi")({ app, db, admin, verifyUser, generalLimiter });

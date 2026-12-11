@@ -76,6 +76,9 @@ import { prefetchLiveRoom, peekLiveRoom } from '../utils/serverFirst';
 import GiftIcon from '../components/live/GiftIcon'; // gift icon ek baar decode -> hamesha turant
 import LiveSharePopup from '../components/live/LiveSharePopup'; // feed jaisa "Share to" popup + dosto ko invite
 import FamilyRoomCard from '../components/live/FamilyRoomCard';
+import GuestPanel from '../components/live/GuestPanel';          // Tiki jaisa: Waiting | Viewers | Friends | Family
+import JoinInviteCard from '../components/live/JoinInviteCard';  // "Invitation to connect"
+import ViewerJoinSheet from '../components/live/ViewerJoinSheet'; // viewer: Voice call / Video call
 import { useRoomMusic, MusicSheet } from '../components/live/RoomMusic'; // Live Room jaisa song
 
 let db = null;
@@ -812,6 +815,9 @@ function MultiGuestRoom() {
   const [seatRequests, setSeatRequests] = useState([]);
   const [requestsVisible, setRequestsVisible] = useState(false);
   const [myReqPending, setMyReqPending] = useState(false);
+  const [guestPanel, setGuestPanel] = useState(null);   // null | 'waiting' | 'viewers' | ...
+  const [joinSheet, setJoinSheet] = useState(false);    // viewer ka Voice / Video sheet
+  const myReqModeRef = useRef('voice');
   const myReqPendingRef = useRef(false);
   const reqSendingRef = useRef(false);
   const takeSeatRef = useRef(null);
@@ -1393,7 +1399,7 @@ function MultiGuestRoom() {
         setMyReqPending(false);
         deleteDoc(ref).catch(() => {});
         showToast('Request accepted 🎉');
-        takeSeatRef.current && takeSeatRef.current(d.seatKey);
+        takeSeatRef.current && takeSeatRef.current(d.seatKey, { anyFree: true, video: (d.mode || myReqModeRef.current) === 'video' });
         return;
       }
       myReqPendingRef.current = true;
@@ -1407,10 +1413,20 @@ function MultiGuestRoom() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId, myUid, isHost]);
 
-  const requestSeat = async () => {
+  const requestSeat = async (mode = 'voice') => {
     if (ghostRef.current) { ghostNotice(); return; } // Hidden ID: ye kaam band
     if (!db || !myUid || isHost || !profileReady) return;
     if (mySeatKey) return;
+    myReqModeRef.current = mode === 'video' ? 'video' : 'voice';
+    // AUTOMATIC (host ne on kiya): request nahi, seedha pehli khali seat
+    if (roomRef.current?.autoAccept === true) {
+      const sd = roomRef.current?.seatsData || {};
+      const free = SEAT_KEYS.find((k, i) => i > 0 && !sd[k]?.userId);
+      if (!free) { Alert.alert('Room full', 'All seats are full.'); return; }
+      setJoinSheet(false);
+      await takeSeat(free, { anyFree: true, video: mode === 'video' });
+      return;
+    }
     if (myReqPending || reqSendingRef.current) { showToast('Request already sent ⏳'); return; }
     if (!SEAT_KEYS.some((k, i) => i > 0 && !seats[k]?.userId)) {
       Alert.alert('Room full', 'All seats are full.');
@@ -1421,7 +1437,7 @@ function MultiGuestRoom() {
       await setDoc(doc(db, 'rooms', roomId, 'seatRequests', myUid), {
         uid: myUid, name: currentRealName, username: currentName, img: currentAvatar || DEFAULT_AVATAR,
         level: myLevel, verified: myVerified, verifiedColor: normTickColor(myVerifiedColor),
-        status: 'pending', at: Date.now(),
+        mode: myReqModeRef.current, status: 'pending', at: Date.now(),
       });
       myReqPendingRef.current = true;
       setMyReqPending(true);
@@ -1479,7 +1495,7 @@ function MultiGuestRoom() {
         updates[`seatsData.${key}`] = {
           ...(data[key] || {}), ...EMPTY_SEAT,
           userId: myUid, userName: currentRealName, userImg: currentAvatar, roleTag: 'GUEST',
-          isCamOff: true, // seat par aate hi sirf awaaz; camera 3-line menu se
+          isCamOff: !(opts && opts.video), // Voice join = sirf awaaz | Video join = camera bhi on
           agoraUid: agora.myAgoraUid, verified: myVerified, verifiedColor: normTickColor(myVerifiedColor),
           level: myLevel, at: Date.now(),
         };
@@ -1513,7 +1529,20 @@ function MultiGuestRoom() {
 
   // ===== HOST INVITE: host / mod kisi viewer ko seat par bulaye (viewer Accept / Decline kare) =====
   const inviteToSeat = useCallback(async (user) => {
-    if (!db || !roomId || !isMod || !user?.uid) return;
+    if (!db || !roomId || !isMod || !user?.uid) return false;
+    // SERVER se: room ke andar popup + room me na ho (Friends / Family) to app me popup + notification
+    try {
+      await callApi('/live/guest-invite', { roomId, toUid: user.uid }, { timeoutMs: 10000 });
+      showToast(`Invite sent to ${user.name || user.username || 'user'} ✅`);
+      return true;
+    } catch (e) {
+      const msg = String((e && e.message) || '');
+      if (e && e.status && e.status !== 404 && e.status !== 405) {
+        showToast(/full/i.test(msg) ? 'All seats are full' : /seat/i.test(msg) ? 'Already on a seat' : 'Could not send invite');
+        return false;
+      }
+    }
+    // purana server -> pehle wala tareeka (sirf room me baithe logon ke liye)
     const sd = roomRef.current?.seatsData || {};
     if (SEAT_KEYS.some((k) => sd[k]?.userId === user.uid)) { showToast('Already on a seat'); return; }
     const free = SEAT_KEYS.find((k, i) => i > 0 && !sd[k]?.userId);
@@ -1525,17 +1554,19 @@ function MultiGuestRoom() {
         [`seatInvites.${user.uid}`]: { uid: user.uid, seatKey: free, from: currentRealName || currentName || 'Host', at: Date.now() },
       });
       showToast(`Invite sent to ${user.name || user.username || 'user'} ✅`);
-    } catch (e) { showToast('Could not send invite'); }
+      return true;
+    } catch (e) { showToast('Could not send invite'); return false; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId, isMod, currentRealName, currentName]);
 
   const myInvite = !isHost && !mySeatKey ? room?.seatInvites?.[myUid] : null;
   const [inviteSeenAt, setInviteSeenAt] = useState(0);
-  const inviteOpen = !!myInvite && Date.now() - (myInvite.at || 0) < SEAT_INVITE_TTL_MS && inviteSeenAt !== myInvite.at;
+  const inviteTtl = Number(myInvite?.ttl) || SEAT_INVITE_TTL_MS;
+  const inviteOpen = !!myInvite && Date.now() - (myInvite.at || 0) < inviteTtl && inviteSeenAt !== myInvite.at;
   // 60 sec baad apne aap band
   useEffect(() => {
     if (!inviteOpen) return undefined;
-    const left = SEAT_INVITE_TTL_MS - (Date.now() - (myInvite.at || 0));
+    const left = inviteTtl - (Date.now() - (myInvite.at || 0));
     const t = setTimeout(() => setInviteSeenAt(myInvite.at), Math.max(0, left));
     return () => clearTimeout(t);
   }, [inviteOpen, myInvite?.at]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1543,13 +1574,37 @@ function MultiGuestRoom() {
     if (!db || !roomId || !myUid) return;
     updateDoc(doc(db, 'rooms', roomId), { [`seatInvites.${myUid}`]: deleteField() }).catch(() => {});
   };
-  const declineInvite = () => { if (myInvite) setInviteSeenAt(myInvite.at); clearMyInvite(); };
-  const acceptInvite = async () => {
+  const clearMyCall = () => { callApi('/live/guest-call-clear', {}).catch(() => {}); };
+  const declineInvite = () => { if (myInvite) setInviteSeenAt(myInvite.at); clearMyInvite(); clearMyCall(); };
+  const acceptInvite = async (mode = 'voice') => {
     if (!myInvite) return;
     setInviteSeenAt(myInvite.at);
     clearMyInvite();
+    clearMyCall();
     if (myReqPendingRef.current) cancelSeatRequest();
-    await takeSeat(myInvite.seatKey || 'seat_2', { invited: true, anyFree: true });
+    await takeSeat(myInvite.seatKey || 'seat_2', { invited: true, anyFree: true, video: mode === 'video' });
+  };
+
+  // App me kahin aur "Video join / Voice join" dabaya tha (params.join) -> room khulte hi seat (dobara popup nahi)
+  const joinParam = Array.isArray(params?.join) ? params.join[0] : params?.join;
+  const joinDoneRef = useRef(false);
+  useEffect(() => {
+    if (joinDoneRef.current || !joinParam || isHost || mySeatKey || !room || !profileReady || !agora.myAgoraUid) return;
+    const inv = room?.seatInvites?.[myUid];
+    const fresh = inv && Date.now() - (inv.at || 0) < (Number(inv.ttl) || SEAT_INVITE_TTL_MS);
+    if (!fresh && room?.autoAccept !== true) return;
+    joinDoneRef.current = true;
+    const mode = String(joinParam) === 'video' ? 'video' : 'voice';
+    if (fresh) acceptInvite(mode);
+    else requestSeat(mode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [joinParam, isHost, mySeatKey, !!room, profileReady, agora.myAgoraUid, room?.seatInvites?.[myUid]?.at, room?.autoAccept]);
+
+  // host: Automatic on / off (on karte hi line me khade sab ko seat)
+  const toggleAutoAccept = (v) => {
+    if (!db || !roomId || !isMod) return;
+    updateDoc(doc(db, 'rooms', roomId), { autoAccept: !!v }).catch(() => showToast('Could not change'));
+    if (v) seatRequests.slice(0, 8).forEach((r) => acceptRequest(r));
   };
 
   // ab seedha seat nahi milti -> request jaati hai
@@ -2044,15 +2099,16 @@ function MultiGuestRoom() {
     const s = seats[key];
     if (!s?.userId) {
       // host / mod khali seat dabaye -> viewers list khule, wahan se "Invite"
-      if (isMod && (isHost || !mySeatKey)) { setInviteMode(true); setViewerListVisible(true); return; }
+      if (isMod && (isHost || !mySeatKey)) { setGuestPanel('viewers'); return; }
       if (mySeatKey === 'seat_1' || isHost || mySeatKey) return;
-      requestSeat();
+      setJoinSheet(true);
       return;
     }
     if (s.userId === myUid) { setMenuOpen(true); return; }
-    if (canManageSeat(key)) { setSeatMenuKey(key); return; }
+    // Tiki jaisa: seat par tap = profile card (host ke liye neeche mic | camera | seat se hatao)
     setProfileCard({
       uid: s.userId, name: s.userName, img: s.userImg, level: s.level, verified: s.verified, verifiedColor: s.verifiedColor,
+      seatKey: canManageSeat(key) ? key : null,
     });
   };
 
@@ -2129,12 +2185,12 @@ function MultiGuestRoom() {
       icon: <Ionicons name={soundMuted ? 'volume-mute' : 'volume-high'} size={24} color="#fff" />,
     },
     ...(isMod ? [{
-      key: 'invite', label: 'Invite', onPress: () => { setInviteMode(true); setViewerListVisible(true); },
+      key: 'invite', label: 'Invite', onPress: () => setGuestPanel('viewers'),
       icon: <Ionicons name="person-add-outline" size={24} color="#fff" />,
     }] : []),
     ...(isMod ? [{
       key: 'requests', label: seatRequests.length ? `Requests (${seatRequests.length})` : 'Requests',
-      active: seatRequests.length > 0, onPress: () => setRequestsVisible(true),
+      active: seatRequests.length > 0, onPress: () => setGuestPanel('waiting'),
       icon: <Ionicons name="hand-left-outline" size={24} color="#fff" />,
     }] : []),
     { key: 'like', label: 'Like', onPress: sendLike, icon: <Text style={{ fontSize: 22 }}>❤️</Text> },
@@ -2267,6 +2323,10 @@ function MultiGuestRoom() {
           </View>
 
           {/* ===== chat ===== */}
+          {/* Tiki jaisa: chat ke peeche halki sunehri trophy */}
+          <View pointerEvents="none" style={styles.trophyMark}>
+            <Ionicons name="trophy" size={118} color="rgba(255,190,60,0.13)" />
+          </View>
           <FlatList
             style={styles.chatList}
             data={chats}
@@ -2329,16 +2389,19 @@ function MultiGuestRoom() {
                 <Text style={styles.chatPillText}>Chat</Text>
               </TouchableOpacity>
 
-              {/* Tiki order: Chat -> Share -> Accept request / Link -> 3 line -> (khali jagah) -> Gift */}
+              {/* Tiki order: Chat -> Share -> 3 line -> Link (seat / requests) -> (khali jagah) -> Gift */}
               <TouchableOpacity style={styles.tikiIcon} onPress={shareRoom} activeOpacity={0.7}>
                 <Ionicons name="arrow-redo-outline" size={22} color="#fff" />
               </TouchableOpacity>
 
+              <TouchableOpacity style={styles.tikiIcon} onPress={() => setMenuOpen(true)} activeOpacity={0.7}>
+                <Ionicons name="menu" size={24} color="#fff" />
+              </TouchableOpacity>
               {/* host/mod: seat requests (badge) | guest: seat lo / mic on-off */}
               <TouchableOpacity
                 style={styles.tikiIcon}
                 activeOpacity={0.7}
-                onPress={() => (isMod ? setRequestsVisible(true) : (mySeatKey ? toggleMyMic() : joinFirstFree()))}
+                onPress={() => (isMod ? setGuestPanel('waiting') : (mySeatKey ? toggleMyMic() : setJoinSheet(true)))}
               >
                 {!isMod && mySeatKey ? (
                   <Ionicons name={myMicOn ? 'mic' : 'mic-off'} size={20} color="#f5c518" />
@@ -2352,9 +2415,6 @@ function MultiGuestRoom() {
                 )}
               </TouchableOpacity>
 
-              <TouchableOpacity style={styles.tikiIcon} onPress={() => setMenuOpen(true)} activeOpacity={0.7}>
-                <Ionicons name="menu" size={24} color="#fff" />
-              </TouchableOpacity>
 
               <View style={{ flex: 1 }} />
 
@@ -2554,24 +2614,52 @@ function MultiGuestRoom() {
         walletLevel={myWalletLevel}
       />
 
-      {/* ===== host ka seat invite (viewer ko) ===== */}
-      <Modal transparent visible={inviteOpen} animationType="fade" onRequestClose={declineInvite}>
-        <View style={styles.inviteOverlay}>
-          <View style={styles.inviteCard}>
-            <ExpoImage source={{ uri: room?.hostImg || DEFAULT_AVATAR }} style={styles.inviteAva} cachePolicy="memory-disk" transition={0} />
-            <Text style={styles.inviteTitle}>{myInvite?.from || room?.hostName || 'Host'} invited you</Text>
-            <Text style={styles.inviteSub}>Join the seat? Only your voice will be on — turn on the camera from the ☰ menu.</Text>
-            <View style={{ flexDirection: 'row', marginTop: 16 }}>
-              <TouchableOpacity style={[styles.inviteBtn, { backgroundColor: '#374151', marginRight: 10 }]} onPress={declineInvite}>
-                <Text style={styles.inviteBtnTxt}>Decline</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.inviteBtn, { backgroundColor: '#22C55E' }]} onPress={acceptInvite}>
-                <Text style={styles.inviteBtnTxt}>Join ✅</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {/* ===== host ka seat invite: "Invitation to connect" (Tiki jaisa) ===== */}
+      <JoinInviteCard
+        visible={inviteOpen}
+        img={myInvite?.fromImg || room?.hostImg}
+        fromName={myInvite?.from || room?.hostName || 'Host'}
+        onVideo={() => acceptInvite('video')}
+        onVoice={() => acceptInvite('voice')}
+        onRefuse={declineInvite}
+      />
+
+      {/* ===== host / mod: Waiting | Viewers | Friends | Family ===== */}
+      {isMod ? (
+        <GuestPanel
+          visible={!!guestPanel}
+          initialTab={guestPanel || 'waiting'}
+          onClose={() => setGuestPanel(null)}
+          roomId={roomId}
+          height={height}
+          bottomInset={insets.bottom}
+          requests={seatRequests}
+          viewers={sortedViewers.filter((u) => u.uid !== hostId)}
+          onSeatUids={onSeatUids}
+          invites={room?.seatInvites || {}}
+          inviteTtl={SEAT_INVITE_TTL_MS}
+          autoAccept={room?.autoAccept === true}
+          onToggleAuto={toggleAutoAccept}
+          onAccept={acceptRequest}
+          onReject={rejectRequest}
+          onInvite={inviteToSeat}
+        />
+      ) : null}
+
+      {/* ===== viewer: Voice call / Video call ===== */}
+      {!isHost ? (
+        <ViewerJoinSheet
+          visible={joinSheet && !mySeatKey}
+          onClose={() => setJoinSheet(false)}
+          roomId={roomId}
+          me={{ uid: myUid, name: currentRealName || currentName, img: currentAvatar }}
+          pending={myReqPending}
+          autoAccept={room?.autoAccept === true}
+          onRequest={(mode) => { requestSeat(mode); if (room?.autoAccept !== true) setTimeout(() => setJoinSheet(false), 600); }}
+          onCancel={() => { cancelSeatRequest(); setJoinSheet(false); }}
+          bottomInset={insets.bottom}
+        />
+      ) : null}
 
       {/* ===== chat: Reply / Delete ===== */}
       <ChatMenuSheet
@@ -2719,6 +2807,17 @@ function MultiGuestRoom() {
           verifiedColor: profileCard.verifiedColor,
         } : null}
         levelTheme={getLevelTheme(Number(profileCard?.level) || 1)}
+        seatControls={profileCard?.seatKey && seats[profileCard.seatKey]?.userId === profileCard.uid ? {
+          micOff: !!(seats[profileCard.seatKey]?.hostMuted || seats[profileCard.seatKey]?.isMuted),
+          onMic: () => hostMuteSeat(profileCard.seatKey),
+          camOff: !!seats[profileCard.seatKey]?.isCamOff,
+          onCam: () => {
+            const k = profileCard.seatKey;
+            if (seats[k]?.isCamOff) { showToast('Camera guest khud on karta hai'); return; }
+            updateDoc(doc(db, 'rooms', roomId), { [`seatsData.${k}.isCamOff`]: true }).catch(() => {});
+          },
+          onHangup: () => { const k = profileCard.seatKey; setProfileCard(null); removeFromSeat(k); },
+        } : null}
         isMe={!profileCard || profileCard.uid === myUid}
         following={profileFollowing}
         onFollow={toggleProfileFollow}
@@ -2901,6 +3000,7 @@ function MultiGuestRoom() {
 const CHAT_FRAME_ANIM = false;
 
 const styles = StyleSheet.create({
+  trophyMark: { position: 'absolute', right: 18, bottom: 120, zIndex: 0 },
   container: { flex: 1, backgroundColor: '#1a0b2e' },
 
   // top
