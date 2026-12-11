@@ -429,7 +429,10 @@ module.exports = function profileApi({ app, db, admin, verifyUser, generalLimite
   app.get("/pub/feed-first", async (req, res) => {
     try {
       const v = await feedFirst();
-      res.set("Cache-Control", "public, max-age=0, s-maxage=30");
+      // Cloudflare ne 4-30 sec ki jagah bahut der tak purani copy di (live list me pakda gaya) ->
+      // abhi Cloudflare me cache NAHI. Raasta Cloudflare (paas wala) hi; server khud 30 sec yaad rakhta hai.
+      res.set("Cache-Control", "no-store");
+      res.set("Cloudflare-CDN-Cache-Control", "no-store");
       return res.json({ success: true, ...v });
     } catch (e) {
       console.error("PUB FEED ERROR:", e && e.message);
