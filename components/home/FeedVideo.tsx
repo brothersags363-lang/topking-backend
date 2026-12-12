@@ -113,6 +113,9 @@ function FeedVideo({ uri, fallbackUri, active, thumbnail, near, videoId, isCurre
     if (!active) return;
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active' && feedFocused) {
+        // AWAAZ FIX: background me jaate waqt mute kiya tha -> wapas aate hi awaaz bhi wapas
+        // (YouTube / Instagram / TikTok jaisa: wahin se, awaaz ke saath)
+        try { player.muted = false; } catch (e) {}
         try { player.play(); } catch (e) {}
       }
     });
