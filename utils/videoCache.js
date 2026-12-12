@@ -16,7 +16,7 @@ import NET from './netQuality';
 const DIR = (FileSystem.cacheDirectory || '') + 'feedvid/';
 const MAX_BYTES = 25 * 1024 * 1024; // WiFi: HD (1080p) videos bhi pehle se phone me
 const MAX_BYTES_CELL = 12 * 1024 * 1024; // mobile data: HD (1080p) reel bhi pehle se phone me (smooth)
-const MAX_FILES = 20;
+const MAX_FILES = 30; // INSTAGRAM JAISA: aage ki 4-6 + pichli dekhi hui kuch videos phone me
 
 const done = new Map(); // id -> file:// uri (poori download)
 let pending = [];       // [{ id, uri }]
@@ -24,6 +24,7 @@ let pending = [];       // [{ id, uri }]
 let activeDl = null;    // DownloadResumable
 let activeCancel = null; // () => void   (race ko turant khatam karta hai)
 let activeRatio = 0;    // 0..1 kitni utar chuki
+let activeId = null;    // abhi kis video ki download chal rahi hai
 let running = false;
 let dirReady = false;
 let sinceClean = 0;
@@ -114,13 +115,14 @@ async function downloadOne({ id, uri }) {
     activeCancel = () => resolve(null);
   });
   activeDl = dl;
+  activeId = id;
   const t0 = Date.now();
   let r = null;
   try {
     // race: cancel hote hi pump() aage badh jaye (promise atak kar pump ko na roke)
     r = await Promise.race([dl.downloadAsync().catch(() => null), cancelP]);
   } finally {
-    if (activeDl === dl) { activeDl = null; activeCancel = null; }
+    if (activeDl === dl) { activeDl = null; activeCancel = null; activeId = null; }
   }
   if (!r || r.status !== 200) {
     await FileSystem.deleteAsync(part, { idempotent: true });
@@ -163,7 +165,29 @@ export function downloadAhead(jobs) {
   } catch (e) {}
 }
 
-// Swipe / screen change par: pending list saaf + chalti download ROKO (agar 70% se kam utri ho).
+// INSTAGRAM JAISA QUEUE: swipe par sab cancel NAHI. Nayi list (aage ki videos) aati hai:
+//   - jo download chal rahi hai wo agar abhi bhi aage ki list me hai -> chalti rahe
+//   - list se bahar ho gayi (user aage nikal gaya) aur 70% se kam utri -> roko
+// Pehle har swipe par sab cancel -> 1-2 sec me scroll karne wale ke liye kuch bhi pehle se nahi utarta tha.
+export function setAheadQueue(jobs) {
+  try {
+    const list = (jobs || []).filter((j) => j && j.id && j.uri && !done.has(j.id));
+    const ids = new Set(list.map((j) => j.id));
+    if (activeDl && activeId && !ids.has(activeId) && activeRatio < 0.7) {
+      const dl = activeDl;
+      const cancel = activeCancel;
+      activeDl = null;
+      activeCancel = null;
+      activeId = null;
+      try { dl.pauseAsync().catch(() => {}); } catch (e) {}
+      if (cancel) cancel();
+    }
+    pending = list.filter((j) => j.id !== activeId);
+    if (pending.length) pump();
+  } catch (e) {}
+}
+
+// Screen change (For You se bahar) par: pending list saaf + chalti download ROKO (agar 70% se kam utri ho).
 // 70%+ utar chuki ho to poori hone do (thodi si bachi hai, wo bekar na jaye).
 export const stopDownloadAhead = () => {
   pending = [];

@@ -16,12 +16,14 @@
 import { Image as ExpoImage } from 'expo-image';
 import PERF from './devicePerf';
 import { pickVideoUri, isHlsUri, fixCdn } from './videoSource';
-import { downloadAhead, stopDownloadAhead } from './videoCache';
+import { setAheadQueue, stopDownloadAhead, getLocalVideo } from './videoCache';
 import NET from './netQuality';
 
 // Active + agle (mounted) video ko pehle net milna chahiye -> background kaam 2.5 sec baad shuru.
 // (Pehle 1.5 sec tha: bada download active video ke buffer se ladta tha = atakna.)
-const START_DELAY_MS = 2500;
+// INSTAGRAM JAISA: 0.8 sec (active video ka pehla data aa chuka hota hai) -> pehle 2.5 sec tha,
+// aur har swipe par cancel -> jaldi scroll karne wale ke liye kuch bhi pehle se nahi utarta tha.
+const START_DELAY_MS = 800;
 const THUMBS_AHEAD = 10;
 const MAX_REMEMBER = 200;
 
@@ -40,9 +42,18 @@ function cancelAll() {
   runId++;
   if (timer) { clearTimeout(timer); timer = null; }
   if (ctrl) { try { ctrl.abort(); } catch (e) {} ctrl = null; }
-  // SWIPE par chalti background download bhi roko -> naye active video ko poora net mile.
-  // (Pehle ye chalti rehti thi aur naye video ke saath bandwidth ke liye ladti thi.)
-  try { stopDownloadAhead(); } catch (e) {}
+  // SWIPE par downloads NAHI rukti (queue khud tay karti hai kaunsi rakhni hai - setAheadQueue).
+}
+
+// HLS video ka bhi MP4 roop (poori file phone me utarne ke liye; HLS disk par cache nahi hota).
+// Mobile data par 480p (jaldi utarti hai, data bachta hai), WiFi par chuni hui quality.
+function mp4For(item, q, cellular) {
+  if (!item) return undefined;
+  let u;
+  if (q <= 360 && item.videoUrl360) u = item.videoUrl360;
+  else if ((q <= 480 || cellular) && item.videoUrl480) u = item.videoUrl480;
+  else u = item.videoUrl || item.video || item.videoUrl480;
+  return typeof u === 'string' && u ? fixCdn(u) : undefined;
 }
 
 async function warmOne(uri, bytes, signal) {
@@ -89,7 +100,9 @@ export default function warmAhead(videos, index) {
       const list = [];
       const warmBytes = net === 'bad' ? 96 * 1024 : bytes;
       const wi = index + lead + 1;
-      if (wi < videos.length) {
+      // net theek/achha ho to poori downloads hi speed naap leti hain -> ye chhota test chhodo
+      // (pehle ye pehle chalta tha aur scroll hote hi queue tak pahunchte hi nahi the)
+      if (wi < videos.length && (net === 'poor' || net === 'bad')) {
         const uri = pickVideoUri(videos[wi], low, true);
         if (uri && !isHlsUri(uri) && !uri.startsWith('file:') && !warmed.has(uri)) list.push(uri);
       }
@@ -108,28 +121,24 @@ export default function warmAhead(videos, index) {
 
       // Speed naapne ke BAAD faisla (net abhi kaisa hai)
       const net2 = NET.level();
-      // (b) POORI video phone me utaro (mount hote hi file se turant chale, net ruke tab bhi).
-      //   - WiFi + achha net: lead ke aage ki 3 videos
-      //   - Mobile data + bahut achha net: sirf 1
-      //   - Kamzor net (poor/bad) ya data + normal net: BILKUL nahi -> saara net active video ko
-      //     (pehle mobile data pehchaan hi nahi hota tha, isliye data par bhi 3 poori videos
-      //      background me utarti thin aur chalti video atakti thi)
-      // SMOOTH (HD): agli videos pehle se phone me -> swipe karte hi file se turant chale.
+      // INSTAGRAM JAISA: aage ki kai videos POORI phone me (file se turant chalti hain, net ruke tab bhi).
+      //   achha net: WiFi 6, data 4 | theek net: WiFi 4, data 3 | kamzor: 1 | bahut kamzor: 0
+      // HLS videos ka MP4 roop utarta hai (pehle HLS skip hoti thi = nayi videos kabhi pehle se nahi).
       const fullCount =
-        net2 === 'good' ? (cellular ? 2 : 3) : net2 === 'ok' ? (cellular ? 1 : 2) : 0;
-      // HEAT: kamzor phone (kam RAM) par ek saath sirf 1 poori download -> phone garam nahi hota
-      const fullCountSafe = PERF.tier() === 'low' ? Math.min(fullCount, 1) : fullCount;
+        net2 === 'good' ? (cellular ? 4 : 6) : net2 === 'ok' ? (cellular ? 3 : 4) : net2 === 'poor' ? 1 : 0;
+      // HEAT: kamzor phone par 2 se zyada nahi
+      const fullCountSafe = PERF.tier() === 'low' ? Math.min(fullCount, 2) : fullCount;
       const jobs = [];
       const from = index + lead + 1;
       for (let i = from; i < from + fullCountSafe && i < videos.length; i++) {
-        const uri = pickVideoUri(videos[i], low, true);
-        if (videos[i] && videos[i].id && uri && !isHlsUri(uri) && !uri.startsWith('file:')) {
-          jobs.push({ id: videos[i].id, uri });
-        }
+        const v = videos[i];
+        if (!v || !v.id || getLocalVideo(v.id)) continue;
+        const uri = mp4For(v, low, cellular);
+        if (uri && !isHlsUri(uri) && !uri.startsWith('file:')) jobs.push({ id: v.id, uri });
       }
 
-      // Range warm ke BAAD poori downloads (ek saath do request net ko baant deti thin)
-      downloadAhead(jobs);
+      // Queue: chalti download aage ki list me ho to rukti nahi
+      setAheadQueue(jobs);
     }, START_DELAY_MS);
   } catch (e) {}
 }

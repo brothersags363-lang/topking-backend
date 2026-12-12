@@ -7,7 +7,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { useEvent } from 'expo';
 import { videoPositions } from './feedStorage';
 import { seekTarget, setSeekTarget, setFeedLoading } from './seekRegistry';
-import { feedPlayers, feedFocused } from './playerRegistry';
+import { feedPlayers, feedFocused, isAppActive } from './playerRegistry';
 import { styles } from './feedStyles';
 
 export const FeedVideo = memo(
@@ -93,7 +93,8 @@ function FeedVideo({ uri, fallbackUri, active, thumbnail, near, videoId, isCurre
     // Tap se pause hone par `active` false hota hai, isliye wo yahan nahi chhedta.
     const nudge = () => {
       try {
-        if (!feedFocused) return;
+        // BACKGROUND FIX: app saamne khula ho tabhi (pehle screen band hone par bhi play kar deta tha)
+        if (!feedFocused || !isAppActive()) return;
         if (player.status === 'readyToPlay' && !player.playing) player.play();
       } catch (e) {}
     };
@@ -130,7 +131,7 @@ function FeedVideo({ uri, fallbackUri, active, thumbnail, near, videoId, isCurre
   // Sirf play / pause. (Pehle yahan pause hote hi video 0 par chala jata tha -
   // isi wajah se screen badalne / tap-pause ke baad video shuru se start hota tha.)
   useEffect(() => {
-    if (active && feedFocused) {
+    if (active && feedFocused && isAppActive()) { // background me feed badle to bhi awaaz nahi
       try { player.muted = false; } catch (e) {}
       player.play();
     } else {
@@ -205,7 +206,7 @@ function FeedVideo({ uri, fallbackUri, active, thumbnail, near, videoId, isCurre
           ? player.replaceAsync(next)
           : player.replace(next);
         Promise.resolve(r)
-          .then(() => { if (feedFocused) { try { player.muted = false; player.play(); } catch (e) {} } })
+          .then(() => { if (feedFocused && isAppActive()) { try { player.muted = false; player.play(); } catch (e) {} } })
           .catch(() => {});
       } catch (e) {}
     }, delay);
