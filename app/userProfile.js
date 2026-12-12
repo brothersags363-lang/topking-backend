@@ -35,6 +35,7 @@ import { scopedBackHandler } from "../utils/scopedBack";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 
 import { Image as ExpoImage } from "expo-image";
+import { fixCdn } from "../utils/videoSource";
 
 import { useLocalSearchParams, useFocusEffect } from "expo-router";
 import { useRouter } from "../utils/safeRouter";
@@ -244,8 +245,9 @@ const FastImage = memo(function FastImage({
       style={style}
       contentFit={contentFit}
       cachePolicy="memory-disk"
+      priority="high"
       transition={transition}
-      recyclingKey={src}
+      recyclingKey={typeof src === "string" ? src : undefined}
     />
   );
 });
@@ -260,9 +262,9 @@ const VideoItem = memo(function VideoItem({ item, onPress }) {
       onPress={() => onPress(item)}
     >
       <FastImage
-        uri={item.thumbnail}
+        uri={fixCdn(item.thumbnail)}
         fallback={THUMB_FALLBACK}
-        style={styles.video}
+        style={[styles.video, { backgroundColor: "#1d1d1d" }]}
         transition={0}
       />
 

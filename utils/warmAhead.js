@@ -133,7 +133,8 @@ export default function warmAhead(videos, index) {
       // HEAT: kamzor phone par 3 se zyada nahi
       const fullCountSafe = PERF.tier() === 'low' ? Math.min(fullCount, 3) : fullCount;
       const jobs = [];
-      const from = index + lead + 1;
+      // agli video (index+1) se hi: pehle sirf lead ke baad se tha -> agli 1-2 video HLS (net) se, 1.5-2.6 sec
+      const from = index + 1;
       for (let i = from; i < from + fullCountSafe && i < videos.length; i++) {
         const v = videos[i];
         if (!v || !v.id || getLocalVideo(v.id)) continue;

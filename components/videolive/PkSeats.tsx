@@ -1,5 +1,5 @@
 // @ts-nocheck
-import React, { useEffect, useRef, memo } from 'react';
+import React, { useEffect, useRef, useState, memo } from 'react';
 import { View, Text, StyleSheet, Platform, Animated, Easing, ActivityIndicator } from 'react-native';
 import Image from '../FastImage'; // SPEED: cached image
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -46,6 +46,16 @@ export const PkSeats = memo(({ gifters, mirror }: any) => {
   );
 });
 
+// TIKTOK JAISA: "Connecting..." likha nahi. Sirf DP; 2.5 sec ke baad bhi video na aaye tab chhota sa spinner.
+export const DelayedSpinner = memo(({ after = 2500, style }: any) => {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setShow(true), after);
+    return () => clearTimeout(t);
+  }, [after]);
+  return show ? <ActivityIndicator size="small" color="rgba(255,255,255,0.8)" style={style} /> : null;
+});
+
 // Panel shown while a video is not there yet: blurred avatar (no flat black) + spinner.
 export const PkWaiting = memo(({ img, loading }: any) => (
   <View style={styles.pkWaiting}>
@@ -58,12 +68,7 @@ export const PkWaiting = memo(({ img, loading }: any) => (
     />
     <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(28,20,70,0.55)" }]} />
     <ExpoImage source={{ uri: img || STABLE_AVATAR }} style={styles.pkWaitAvatar} cachePolicy="memory-disk" transition={0} />
-    {!!loading && (
-      <>
-        <ActivityIndicator size="small" color="#fff" style={{ marginTop: 10 }} />
-        <Text style={styles.pkWaitTxt}>Connecting...</Text>
-      </>
-    )}
+    {!!loading && <DelayedSpinner style={{ marginTop: 10 }} />}
   </View>
 ));
 

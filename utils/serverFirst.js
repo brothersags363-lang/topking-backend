@@ -118,6 +118,13 @@ export function prefetchFirstVideos(uid, size = 24) {
   if (h && Date.now() - h.at < 90000) return h.p;
   const p = apiProfileVideos(uid, null, size);
   firstVids.set(uid, { at: Date.now(), p });
+  // PROFILE GRID TURANT: list aate hi pehli 12 thumbnails phone me (grid khulte hi kaale dabbe nahi)
+  p.then((r) => {
+    try {
+      const urls = [...((r && r.pins) || []), ...((r && r.videos) || [])].slice(0, 12).map((v) => fixCdn(v && v.thumbnail)).filter(Boolean);
+      if (urls.length) ExpoImage.prefetch(urls, 'memory-disk');
+    } catch (e) {}
+  }).catch(() => {});
   p.catch(() => { if (firstVids.get(uid)?.p === p) firstVids.delete(uid); });
   if (firstVids.size > 40) firstVids.delete(firstVids.keys().next().value);
   return p;

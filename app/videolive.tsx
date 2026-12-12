@@ -6,6 +6,7 @@ import { getMyGhost, ghostNotice, peekGhost, setHideId } from '../utils/ghostMod
 import HideIdButton from '../components/live/HideIdButton';
 import { guardNotOfficial } from '../utils/officialGuard';
 import useIsOfficial from './useIsOfficial';
+import { DelayedSpinner } from "../components/videolive/PkSeats";
 // @ts-nocheck
 // @ts-nocheck
 // VideoLive.tsx
@@ -134,8 +135,9 @@ function VideoLive() {
   // ---------- Screenshot / screen-recording block (host ke alawa sab) ----------
   // Android: FLAG_SECURE (screenshot fail, recording me black screen).
   // iOS: screenshot / recording me content black.
+  const capOfficial = useIsOfficial() === true; // OFFICIAL: screen recording chalu (testing / report ke liye)
   useEffect(() => {
-    if (isHost) return;
+    if (isHost || capOfficial) return;
     const TAG = "videolive-secure";
     ScreenCapture.preventScreenCaptureAsync(TAG)
       .then(() => __DEV__ && console.log("SECURE: screen capture BLOCKED for viewer"))
@@ -143,7 +145,7 @@ function VideoLive() {
     return () => {
       ScreenCapture.allowScreenCaptureAsync(TAG).catch(() => {});
     };
-  }, [isHost]);
+  }, [isHost, capOfficial]);
 
   // ---------- room doc ----------
   // TURANT PK (TikTok jaisa): room ka taaza data tap ke waqt aa chuka ho to PEHLE frame se wahi
@@ -4723,12 +4725,8 @@ function VideoLive() {
             cachePolicy="memory-disk"
             transition={0}
           />
-          <View style={{ flexDirection: "row", alignItems: "center", marginTop: 14 }}>
-            <ActivityIndicator size="small" color="#fff" />
-            <Text style={[styles.loadingText, { marginTop: 0, marginLeft: 8 }]}>
-              {agoraStatus === "Live" ? "Waiting for host's camera..." : "Connecting..."}
-            </Text>
-          </View>
+          {/* TIKTOK JAISA: "Connecting..." likha nahi; der lage tab hi chhota spinner */}
+          <DelayedSpinner style={{ marginTop: 14 }} />
         </View>
       );
     }
@@ -4737,7 +4735,8 @@ function VideoLive() {
         {isHost || agoraStatus !== "Live" ? (
           <>
             {!agoraFailed && <ActivityIndicator size="large" color="#F71084" />}
-            <Text style={styles.loadingText}>{agoraStatus}</Text>
+            {/* viewer ko "Connecting to live..." nahi likha; sirf fail hone par wajah + Retry */}
+            {(isHost || agoraFailed) && <Text style={styles.loadingText}>{agoraStatus}</Text>}
             {agoraFailed && (
               <TouchableOpacity style={styles.retryBtn} onPress={retryAgora}>
                 <Text style={styles.retryBtnTxt}>Retry</Text>

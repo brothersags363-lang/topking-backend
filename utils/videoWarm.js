@@ -11,6 +11,7 @@
 // =====================================================================
 import { createVideoPlayer } from 'expo-video';
 import { isFeedBusy } from './videoCache';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const SECS = 3;          // kitne second pehle se
 const MAX_WAIT_MS = 6000; // ek video par zyada se zyada
@@ -20,6 +21,33 @@ let running = false;
 let cur = null; // { id, uri, player, stop }
 
 export const getWarmedUri = (id) => (id ? warmedById.get(id) : undefined);
+
+// APP DOBARA KHULNE PAR BHI YAAD: player ki cache phone me rehti hai (app band hone par bhi),
+// lekin ye list memory me thi -> app kholte hi pehli video HLS (net) se, 3-9 sec atakti thi.
+// Ab list phone me save -> pehli video bhi cache wale mp4 se TURANT.
+const STORE_KEY = 'video_warm_v1';
+let saveTimer = null;
+function saveSoon() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    try {
+      const rows = Array.from(warmedById.entries()).slice(-120);
+      AsyncStorage.setItem(STORE_KEY, JSON.stringify(rows)).catch(() => {});
+    } catch (e) {}
+  }, 1500);
+}
+export const warmRestored = (async () => {
+  try {
+    const raw = await AsyncStorage.getItem(STORE_KEY);
+    const rows = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(rows)) {
+      for (const r of rows) {
+        if (Array.isArray(r) && r[0] && r[1] && !warmedById.has(r[0])) warmedById.set(r[0], r[1]);
+      }
+    }
+  } catch (e) {}
+})();
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -68,6 +96,7 @@ async function warmOne(job) {
   if (ok) {
     warmedById.set(job.id, job.uri);
     if (warmedById.size > 200) warmedById.delete(warmedById.keys().next().value);
+    saveSoon();
   }
   return ok;
 }

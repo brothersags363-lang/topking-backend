@@ -3497,6 +3497,10 @@ const cancelMySeatRequest = () => {
 // baad bhi dusre user ki awaz nahi sunti thi. updateChannelMediaOptions se publish ON hota hai.
 const startSpeaking = async (e, muted = false) => {
   if (!e) return;
+  // listener ab bina mic permission ke ghusta hai -> seat milte hi yahan poochho (pehle se di ho to popup nahi aata)
+  if (Platform.OS === "android") {
+    try { await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO); } catch (_) {}
+  }
   await e.setClientRole(ClientRoleType.ClientRoleBroadcaster);
   await e.enableLocalAudio(true);
   try { await e.setAINSMode(true, AudioAinsMode?.AinsModeBalanced ?? 0); } catch (_) {}
@@ -3548,7 +3552,9 @@ const initAgora = async (userRole) => {
     let engine = null;
     voiceDiagnosticRef.current = { ...voiceDiagnosticRef.current, agora: "Getting token..." };
     try {
-      if (Platform.OS === "android") {
+      // MIC SIRF SEAT WALE SE: pehle sunne wale (listener) se bhi ghuste hi "record audio?" poochha jaata tha,
+      // aur mana karne par live sunayi bhi nahi deta tha. Ab sirf host / seat par baithne wale se.
+      if (Platform.OS === "android" && (userRole === "host" || userRole === "speaker")) {
         const permissions = await PermissionsAndroid.requestMultiple([
           PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
         ]);

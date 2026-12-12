@@ -53,6 +53,7 @@ import { UploadStatusBadge } from '../../components/home/UploadStatusBadge';
 import { VideoItem } from '../../components/home/VideoItem';
 import { COMMENT_PAGE_SIZE, CommentRow } from '../../components/home/CommentRow';
 import { BottomBar } from '../../components/home/BottomBar';
+import { warmRestored } from '../../utils/videoWarm';
 import { setFeedDebug } from '../../components/home/playerRegistry';
 import { styles } from '../../components/home/feedStyles';
 import { StarPopup } from '../../components/home/StarPopup';
@@ -1129,6 +1130,7 @@ useEffect(() => {
           loadSeenMap(),
           loadNextUp(),
           loadResume(),
+          warmRestored, // pichhli baar jin videos ka shuru cache me hai (pehli video turant)
         ]);
         if (cancelled) return;
         if (memResume && memResume.videos && memResume.videos.length) {

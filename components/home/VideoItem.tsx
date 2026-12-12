@@ -1,6 +1,6 @@
 import PERF from '../../utils/devicePerf';
 import { pickVideoUri, fixCdn } from '../../utils/videoSource';
-import React, { memo, useCallback, useMemo } from 'react';
+import React, { memo, useCallback, useMemo, useRef } from 'react';
 import { View, Text, TouchableOpacity, FlatList, Image, Animated } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -73,6 +73,17 @@ export const VideoItem = memo(function VideoItem({
     [rotateAnim]
   );
 
+  // SOURCE: jab tak video SAAMNE nahi aayi, har render par dobara chuno (beech me shuru ke 3 sec tayyar
+  // ho gaye to saamne aate hi wahi tayyar mp4 = turant). Saamne aate hi link PAKKA (chalti video ka
+  // link kabhi nahi badalta -> beech me dobara load / atakna nahi).
+  const srcRef = useRef<{ id: string; uri: any; lock: boolean } | null>(null);
+  if (!shouldRenderVideo) srcRef.current = null;
+  else if (!srcRef.current || srcRef.current.id !== item.id || !srcRef.current.lock) {
+    srcRef.current = { id: item.id, uri: pickVideoUri(item, PERF.quality()), lock: false };
+  }
+  if (srcRef.current) srcRef.current.lock = !!isCurrent;
+  const videoUri = srcRef.current ? srcRef.current.uri : undefined;
+
   return (
     <TouchableOpacity
       activeOpacity={1}
@@ -82,7 +93,7 @@ export const VideoItem = memo(function VideoItem({
 
       {shouldRenderVideo ? (
         <FeedVideo
-          uri={pickVideoUri(item, PERF.quality())}
+          uri={videoUri}
           // HLS / cache wala source fail ho to seedha mp4 (backup)
           fallbackUri={fixCdn(item.videoUrl480 || item.videoUrl || item.video)}
           active={isVideoActive}
