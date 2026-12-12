@@ -32,6 +32,15 @@ let shared = null; // { subs:Set, rooms:Map(id -> {sig,data}), loaded, timer, fa
 
 const makeDoc = (id, data) => ({ id, data: () => data, exists: () => true });
 
+// LIVE PREVIEW ka sahara: list me ye room ho to uska data (host naam / DP / cover) -> live kholte hi
+// kaali "Entering Live Room..." ki jagah dhundhli photo. Koi network nahi (phone me padi list).
+export function peekListedRoom(id) {
+  if (!id) return null;
+  try { const e = shared && shared.rooms && shared.rooms.get(id); if (e && e.data) return e.data; } catch (_) {}
+  try { if (Array.isArray(lastRooms)) return lastRooms.find((r) => r && r.id === id) || null; } catch (_) {}
+  return null;
+}
+
 const makeSnap = (list, changes) => ({
   docs: list,
   size: list.length,

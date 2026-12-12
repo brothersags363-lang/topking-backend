@@ -243,7 +243,7 @@ export const VideoItem = memo(function VideoItem({
             ]}
           >
             <View style={styles.vinylDisc}>
-              <ExpoImage source={item.profile || AVATAR_FALLBACK} style={styles.musicCenterImage} contentFit="cover" cachePolicy="memory-disk" />
+              <ExpoImage source={fixCdn(item.profile) || AVATAR_FALLBACK} style={[styles.musicCenterImage, { backgroundColor: "#2a2a2a" }]} contentFit="cover" cachePolicy="memory-disk" priority="high" transition={0} recyclingKey={item.id + "_m"} />
               <View style={styles.musicDot} />
             </View>
           </Animated.View>
@@ -274,7 +274,7 @@ export const VideoItem = memo(function VideoItem({
           <TouchableOpacity
             onPress={() => (hostLive && onOpenLive ? onOpenLive(hostLive) : onOpenProfile(item.userId))}
           >
-            <ExpoImage source={item.profile || AVATAR_FALLBACK} style={[styles.profileImage, hostLive && styles.profileImageLive]} contentFit="cover" cachePolicy="memory-disk" />
+            <ExpoImage source={fixCdn(item.profile) || AVATAR_FALLBACK} style={[styles.profileImage, { backgroundColor: "#2a2a2a" }, hostLive && styles.profileImageLive]} contentFit="cover" cachePolicy="memory-disk" priority="high" transition={0} recyclingKey={item.id + "_p"} />
             {/* FRAME: video banane wale ka frame (level / agency / admin / user ki choice) */}
             <AvatarFrame uid={item.userId} size={50} animated={false} />
             {hostLive && (

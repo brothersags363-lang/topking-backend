@@ -1,0 +1,107 @@
+// =====================================================================
+// videoWarm.js — YOUTUBE / INSTAGRAM JAISA: aage ki videos ke SIRF SHURU KE ~3 SECOND pehle se
+//
+// Kaise: chhota chhupa player (screen par nahi) video ka shuru buffer karta hai -> player ki apni
+// disk cache (useCaching) me chala jata hai -> player band. Baad me asli player usi link se
+// chalta hai to shuru cache se TURANT (net ka wait nahi), baaki hissa net se chalta rehta hai.
+//   - Poori video NAHI utarti (net + data bachta, chalti video se ladai nahi)
+//   - Ek baar me sirf EK chhupa player (phone garam nahi)
+//   - Samne wali video shuru na hui ho to ruko (poora net usko) - videoCache.isFeedBusy
+//   - Kuch bhi fail ho to chup-chap aage (feed par asar nahi)
+// =====================================================================
+import { createVideoPlayer } from 'expo-video';
+import { isFeedBusy } from './videoCache';
+
+const SECS = 3;          // kitne second pehle se
+const MAX_WAIT_MS = 6000; // ek video par zyada se zyada
+const warmedById = new Map(); // videoId -> mp4 uri (jiska shuru cache me hai)
+let queue = [];
+let running = false;
+let cur = null; // { id, uri, player, stop }
+
+export const getWarmedUri = (id) => (id ? warmedById.get(id) : undefined);
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function releaseCur() {
+  const c = cur;
+  cur = null;
+  if (!c) return;
+  c.stop = true;
+  try { c.player.pause(); } catch (e) {}
+  try { c.player.release(); } catch (e) {}
+}
+
+async function warmOne(job) {
+  let p = null;
+  try {
+    p = createVideoPlayer({ uri: job.uri, useCaching: true });
+  } catch (e) {
+    return false;
+  }
+  const me = { id: job.id, uri: job.uri, player: p, stop: false };
+  cur = me;
+  try {
+    p.muted = true;
+    p.loop = false;
+    p.bufferOptions = {
+      preferredForwardBufferDuration: SECS,
+      maxBufferBytes: 2 * 1024 * 1024,
+      minBufferForPlayback: 0.5,
+      prioritizeTimeOverSizeThreshold: true,
+      waitsToMinimizeStalling: false,
+    };
+  } catch (e) {}
+  const until = Date.now() + MAX_WAIT_MS;
+  let ok = false;
+  while (!me.stop && Date.now() < until) {
+    await sleep(200);
+    let st = '';
+    let buf = 0;
+    try { st = p.status; } catch (e) {}
+    try { buf = Number(p.bufferedPosition) || 0; } catch (e) {}
+    if (st === 'error') break;
+    if (buf >= SECS - 0.3) { ok = true; break; }
+  }
+  if (cur === me) releaseCur();
+  else if (!me.stop) { try { p.release(); } catch (e) {} } // stop wale ko releaseCur pehle hi band kar chuka
+  if (ok) {
+    warmedById.set(job.id, job.uri);
+    if (warmedById.size > 200) warmedById.delete(warmedById.keys().next().value);
+  }
+  return ok;
+}
+
+async function pump() {
+  if (running) return;
+  running = true;
+  try {
+    while (queue.length) {
+      // samne wali video abhi shuru nahi hui -> ruko (max 4 sec)
+      const until = Date.now() + 4000;
+      while (isFeedBusy() && Date.now() < until) await sleep(250);
+      const job = queue.shift();
+      if (!job || warmedById.has(job.id)) continue;
+      await warmOne(job);
+    }
+  } finally {
+    running = false;
+  }
+}
+
+// jobs = [{ id, uri(mp4) }] aage ki videos (paas wali pehle). Purani list badal jaati hai.
+// Chal raha kaam agar nayi list me nahi (user aage nikal gaya) to turant band.
+export function warmFirstSeconds(jobs) {
+  try {
+    const list = (jobs || []).filter((j) => j && j.id && j.uri && !warmedById.has(j.id));
+    if (cur && !list.some((j) => j.id === cur.id)) releaseCur();
+    queue = list.filter((j) => !cur || j.id !== cur.id);
+    if (queue.length) pump();
+  } catch (e) {}
+}
+
+// For You se bahar gaye -> sab band
+export function stopWarm() {
+  queue = [];
+  releaseCur();
+}

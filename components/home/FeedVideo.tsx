@@ -1,14 +1,18 @@
 import PERF from '../../utils/devicePerf';
 import { isHlsUri, fixCdn } from '../../utils/videoSource';
+import { setFeedBusy } from '../../utils/videoCache';
+import { getWarmedUri } from '../../utils/videoWarm';
 import { memo, useRef, useState, useEffect, useMemo } from 'react';
-import { StyleSheet, AppState } from 'react-native';
+import { StyleSheet, AppState, Text } from 'react-native';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { Image as ExpoImage } from 'expo-image';
 import { useEvent } from 'expo';
 import { videoPositions } from './feedStorage';
 import { seekTarget, setSeekTarget, setFeedLoading } from './seekRegistry';
-import { feedPlayers, feedFocused, isAppActive } from './playerRegistry';
+import { feedPlayers, feedFocused, isAppActive, feedDebug } from './playerRegistry';
 import { styles } from './feedStyles';
+
+const DBG: any = { position: 'absolute', top: 120, left: 8, color: '#0f0', backgroundColor: 'rgba(0,0,0,0.6)', fontSize: 11, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, zIndex: 50 };
 
 export const FeedVideo = memo(
 function FeedVideo({ uri, fallbackUri, active, thumbnail, near, videoId, isCurrent }) {
@@ -170,14 +174,23 @@ function FeedVideo({ uri, fallbackUri, active, thumbnail, near, videoId, isCurre
     if (active && !readyRef.current) activeAtRef.current = Date.now();
     else if (!active) activeAtRef.current = 0;
   }, [active]);
+  const firstMsRef = useRef(0);
   const onFirstFrame = () => {
     readyRef.current = true;
+    if (activeAtRef.current) firstMsRef.current = Date.now() - activeAtRef.current;
     if (activeAtRef.current) {
       try { PERF.reportStartup(Date.now() - activeAtRef.current); } catch (e) {}
       activeAtRef.current = 0;
     }
     setReady(true);
   };
+
+  // Samne wali video abhi shuru nahi hui -> background downloads ruko (poora net isko)
+  useEffect(() => {
+    if (!active) return undefined;
+    setFeedBusy(!ready);
+    return () => setFeedBusy(false);
+  }, [active, ready]);
 
   // Buffering ho rahi ho to chhota spinner dikhao (frozen frame nahi lagega)
   const { status } = useEvent(player, 'statusChange', { status: player.status });
@@ -216,6 +229,37 @@ function FeedVideo({ uri, fallbackUri, active, thumbnail, near, videoId, isCurre
     return () => clearTimeout(t);
   }, [status, active, player, source, uri, fallbackUri]);
 
+  // ATKI VIDEO KA ILAAJ (Instagram jaisa): pehle sirf "error" par retry hota tha. Lekin video kabhi
+  // bina error ke atak jaati thi (thumbnail dikhta raha, 9+ sec) -> koi kuch nahi karta tha.
+  // Ab: chalti (active) video ka samay ~3 sec tak na badhe to
+  //   1) backup mp4 (doosra raasta), 2) phir bhi na chale to naye sire se (bina cache). Bas 2 baar.
+  const stuckRef = useRef({ last: -1, same: 0, stage: 0 });
+  useEffect(() => {
+    stuckRef.current = { last: -1, same: 0, stage: 0 };
+    if (!active) return undefined;
+    const t = setInterval(() => {
+      if (!feedFocused || !isAppActive()) return;
+      let ct = -1;
+      try { ct = Number(player.currentTime) || 0; } catch (e) {}
+      const st = stuckRef.current;
+      if (Math.abs(ct - st.last) > 0.05) { st.last = ct; st.same = 0; return; } // chal rahi hai (loop bhi)
+      st.same += 1;
+      if (st.same < 2 || st.stage >= 2) return; // ~3 sec bina progress
+      st.same = 0;
+      st.stage += 1;
+      const next = st.stage === 1 && fallbackUri && fallbackUri !== uri
+        ? { uri: fallbackUri, useCaching: false }
+        : { uri, useCaching: false };
+      try {
+        const r = typeof player.replaceAsync === 'function' ? player.replaceAsync(next) : player.replace(next);
+        Promise.resolve(r)
+          .then(() => { if (feedFocused && isAppActive()) { try { player.muted = false; player.play(); } catch (e) {} } })
+          .catch(() => {});
+      } catch (e) {}
+    }, 1000);
+    return () => clearInterval(t);
+  }, [active, player, uri, fallbackUri]);
+
   // LOADING (TikTok jaisa): beech me gol spinner NAHI. Niche seek line par
   // chamakti line chalti hai (VideoSeekBar). 350ms ruk ke -> jaldi load ho jaye to flash nahi.
   const wantSpin = isCurrent && active && (status === 'loading' || status === 'error');
@@ -241,6 +285,13 @@ function FeedVideo({ uri, fallbackUri, active, thumbnail, near, videoId, isCurre
         useExoShutter={false}
         onFirstFrameRender={onFirstFrame}
       />
+      {feedDebug && isCurrent ? (
+        <Text pointerEvents="none" style={DBG}>
+          {(String(uri || '').startsWith('file:') ? 'PHONE' : isHlsUri(uri) ? 'HLS' : getWarmedUri(videoId) === uri ? 'MP4+3s' : 'MP4') +
+            ' | ' + status + (ready ? ' | start ' + firstMsRef.current + 'ms' : ' | wait') +
+            (stuckRef.current.stage ? ' | fix' + stuckRef.current.stage : '')}
+        </Text>
+      ) : null}
       {!ready && thumbnail ? (
         <ExpoImage source={fixCdn(thumbnail)} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" priority="high" transition={0} pointerEvents="none" />
       ) : null}

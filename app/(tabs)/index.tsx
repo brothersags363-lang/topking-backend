@@ -53,6 +53,7 @@ import { UploadStatusBadge } from '../../components/home/UploadStatusBadge';
 import { VideoItem } from '../../components/home/VideoItem';
 import { COMMENT_PAGE_SIZE, CommentRow } from '../../components/home/CommentRow';
 import { BottomBar } from '../../components/home/BottomBar';
+import { setFeedDebug } from '../../components/home/playerRegistry';
 import { styles } from '../../components/home/feedStyles';
 import { StarPopup } from '../../components/home/StarPopup';
 import { SharePopup } from '../../components/home/SharePopup';
@@ -75,6 +76,7 @@ export default function BottomNav() {
   const [videos, setVideos] = useState([]);
   const { showSharePopup, setShowSharePopup, selectedShareVideo, setSelectedShareVideo, SHARE_APPS, onSharePick, copyVideoLink } = useShare({ setVideos, router });
   const isOfficial = useIsOfficial() === true; // sirf official ko "Remove from For You" dikhta hai
+  useEffect(() => { try { setFeedDebug(isOfficial); } catch (e) {} }, [isOfficial]); // debug label sirf official ko
   // TOP BAR tab: 'foryou' (default) | 'follow' | 'discover' (discover alag screen kholta hai)
   const [feedTab, setFeedTab] = useState('foryou');
   const feedTabRef = useRef('foryou');

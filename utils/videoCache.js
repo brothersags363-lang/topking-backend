@@ -138,6 +138,16 @@ async function downloadOne({ id, uri }) {
   done.set(id, final);
 }
 
+// CHALTI VIDEO PEHLE: jab tak samne wali video shuru nahi hui, nayi download shuru mat karo
+// (dono net ke liye ladte the -> nayi video atakti thi). Max 4 sec wait, phir chalu.
+let feedBusy = false;
+export const setFeedBusy = (v) => { feedBusy = !!v; };
+export const isFeedBusy = () => feedBusy;
+const waitNotBusy = async () => {
+  const until = Date.now() + 4000;
+  while (feedBusy && Date.now() < until) await new Promise((r) => setTimeout(r, 250));
+};
+
 async function pump() {
   if (running) return;
   running = true;
@@ -145,7 +155,9 @@ async function pump() {
     await ensureDir();
     if (!dirReady) return;
     while (pending.length) {
+      await waitNotBusy();
       const job = pending.shift();
+      if (!job) break;
       if (done.has(job.id)) continue;
       try {
         await downloadOne(job);

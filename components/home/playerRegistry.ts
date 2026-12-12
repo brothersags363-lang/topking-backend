@@ -61,3 +61,7 @@ export const setActiveMuted = (activeId: string | null | undefined, muted: boole
   try { p.muted = muted; } catch (e) {}
 };
 
+
+// DEBUG LABEL (sirf official account): har video par chhota likha - kahan se chali, kitne ms me shuru
+export let feedDebug = false;
+export const setFeedDebug = (v: boolean) => { feedDebug = !!v; };

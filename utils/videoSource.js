@@ -1,4 +1,5 @@
 import { getLocalVideo } from './videoCache';
+import { getWarmedUri } from './videoWarm';
 // Feed ke liye video ka sahi URL chunta hai.
 //  - Cloudflare Stream ne multi-quality (HLS) bana di ho (hlsReady === true) -> .m3u8
 //    (net / phone ke hisaab se quality khud badalti hai)
@@ -29,8 +30,11 @@ export const pickVideoUri = (item, low, peek) => {
   const q = typeof low === 'number' ? low : low ? 480 : 720;
   let uri;
   const local = getLocalVideo(item.id); // phone me poori utri ho to wahi (turant chalegi)
+  const warm = getWarmedUri(item.id);    // shuru ke 3 sec player-cache me (videoWarm) -> wahi mp4
   if (local) {
     uri = local;
+  } else if (warm) {
+    uri = warm;
   } else if (item.hlsReady === true && typeof item.hlsUrl === 'string' && item.hlsUrl) {
     uri = fixCdn(item.hlsUrl); // r2.dev (test link) -> cdn
   } else if (q <= 360 && typeof item.videoUrl360 === 'string' && item.videoUrl360) {

@@ -206,6 +206,7 @@ const homeCache = {
   trendingTags: [] as any[], // [{ name, uses, videos: [3 top video] }]
   profileImg: '',
   kingStar: [] as any[],
+  kingTried: false, // ek baar load ho chuka (khaali ho to tabhi 'No one yet')
   kingAgencies: [] as any[],
   kingFamilies: [] as any[],
   kingMonth: '',
@@ -1066,7 +1067,17 @@ const RankCard = memo(function RankCard({
         </TouchableOpacity>
       </View>
 
-      {rows.length === 0 ? (
+      {rows.length === 0 && !homeCache.kingTried ? (
+        // LOAD HO RAHA HAI: "No one yet" galat tha -> grey dhancha (YouTube jaisa)
+        <View style={{ paddingVertical: 6 }}>
+          {[0, 1, 2].map((i) => (
+            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 6 }}>
+              <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: '#2a2a2a' }} />
+              <View style={{ marginLeft: 10, width: '55%', height: 10, borderRadius: 5, backgroundColor: '#2a2a2a' }} />
+            </View>
+          ))}
+        </View>
+      ) : rows.length === 0 ? (
         <Text style={styles.kingEmpty}>No one yet this month</Text>
       ) : (
         rows.map((r, i) => (
@@ -1450,18 +1461,21 @@ export default function ExplorePage() {
         .then((rows) => {
           homeCache.kingStar = rows;
           homeCache.kingMonth = monthKey;
+          homeCache.kingTried = true;
           setKingStar(rows);
         })
-        .catch(() => {}),
+        .catch(() => { homeCache.kingTried = true; setKingStar((p) => p.slice()); }),
       loadTopAgencies()
         .then((rows) => {
           homeCache.kingAgencies = rows;
+          homeCache.kingTried = true;
           setKingAgencies(rows);
         })
         .catch(() => {}),
       loadTopFamilies()
         .then((rows) => {
           homeCache.kingFamilies = rows;
+          homeCache.kingTried = true;
           setKingFamilies(rows);
         })
         .catch(() => {}),

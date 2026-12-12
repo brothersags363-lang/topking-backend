@@ -38,6 +38,7 @@ import AppBottomNav from "../components/AppBottomNav";
 // SMOOTH SCROLL: expo-image = disk+memory cache + photo ko card ke size me hi decode karta hai.
 // Pehle RN <Image> har card ki badi cover photo poori size me decode karta tha (scroll par atak).
 import FastImage from "../components/FastImage";
+const coverPrefetched = new Set(); // All Live: jin card photo ko pehle se le chuke
 
 let db;
 
@@ -906,6 +907,21 @@ export default function AllLive() {
           ExpoImage.prefetch(Array.from(new Set(urls)).slice(0, 16), 'memory-disk');
         }
       }
+      // TAB BADALTE HI PHOTO: Video Live / Multi Guest ke pehle 6-6 card ki cover bhi pehle se
+      // (pehle sirf pehle 8 card = zyadatar Audio -> doosre tab par 2-4 sec kaale card).
+      // Sirf NAYI photo (pehle li hui dobara nahi) -> halka.
+      const per = { audio: 0, video: 0, multi: 0 };
+      const more = [];
+      for (const st of arr) {
+        const k = st.layout === 'multiguest' ? 'multi' : st.type === 'video' ? 'video' : 'audio';
+        if (per[k] >= 6) continue;
+        per[k] += 1;
+        const c = st.roomCover || profileStore.get(st.hostId)?.data?.img || st.hostImg;
+        const u = c ? fixCdn(c) : null;
+        if (u && !coverPrefetched.has(u)) { coverPrefetched.add(u); more.push(u); }
+      }
+      if (coverPrefetched.size > 300) coverPrefetched.clear();
+      if (more.length) ExpoImage.prefetch(more, 'memory-disk');
     } catch (e) {}
     setLiveStreams((prev) => (sameList(prev, arr) ? prev : arr));
     try { writeScreenCache(LIVE_CACHE_KEY, arr.slice(0, 40)); } catch (e) {}
@@ -1418,7 +1434,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
   },
-  cardImage: { width: '100%', height: '100%' },
+  cardImage: { width: '100%', height: '100%', backgroundColor: '#1d1d1d' }, // photo aane tak grey (kaala khaali nahi)
   topShade: { position: 'absolute', top: 0, left: 0, right: 0, height: 70 },
   bottomShade: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 95 },
 

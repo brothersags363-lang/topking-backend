@@ -16,7 +16,8 @@
 import { Image as ExpoImage } from 'expo-image';
 import PERF from './devicePerf';
 import { pickVideoUri, isHlsUri, fixCdn } from './videoSource';
-import { setAheadQueue, stopDownloadAhead, getLocalVideo } from './videoCache';
+import { stopDownloadAhead, getLocalVideo } from './videoCache';
+import { warmFirstSeconds, stopWarm } from './videoWarm';
 import NET from './netQuality';
 
 // Active + agle (mounted) video ko pehle net milna chahiye -> background kaam 2.5 sec baad shuru.
@@ -80,6 +81,9 @@ export default function warmAhead(videos, index) {
     for (let i = index + 1; i <= index + THUMBS_AHEAD && i < videos.length; i++) {
       const t = videos[i] && fixCdn(videos[i].thumbnail);
       if (t && !thumbDone.has(t)) { thumbs.push(t); remember(thumbDone, t); }
+      // DP bhi pehle se (pehle sirf thumbnail -> creator ki photo video ke aakhir me aati thi)
+      const dp = videos[i] && fixCdn(videos[i].profile);
+      if (dp && typeof dp === 'string' && !thumbDone.has(dp)) { thumbs.push(dp); remember(thumbDone, dp); }
     }
     if (thumbs.length) { try { ExpoImage.prefetch(thumbs, 'memory-disk'); } catch (e) {} }
 
@@ -121,13 +125,13 @@ export default function warmAhead(videos, index) {
 
       // Speed naapne ke BAAD faisla (net abhi kaisa hai)
       const net2 = NET.level();
-      // INSTAGRAM JAISA: aage ki kai videos POORI phone me (file se turant chalti hain, net ruke tab bhi).
-      //   achha net: WiFi 6, data 4 | theek net: WiFi 4, data 3 | kamzor: 1 | bahut kamzor: 0
-      // HLS videos ka MP4 roop utarta hai (pehle HLS skip hoti thi = nayi videos kabhi pehle se nahi).
+      // YOUTUBE JAISA: aage ki videos ka SIRF SHURU (~3 sec) player-cache me (poori video nahi).
+      //   achha net: WiFi 6, data 5 | theek: 4 | kamzor: 2 | bahut kamzor: 1
+      // HLS videos ka MP4 roop (HLS cache nahi hota); chalte waqt bhi wahi mp4 chalega (pickVideoUri).
       const fullCount =
-        net2 === 'good' ? (cellular ? 4 : 6) : net2 === 'ok' ? (cellular ? 3 : 4) : net2 === 'poor' ? 1 : 0;
-      // HEAT: kamzor phone par 2 se zyada nahi
-      const fullCountSafe = PERF.tier() === 'low' ? Math.min(fullCount, 2) : fullCount;
+        net2 === 'good' ? (cellular ? 5 : 6) : net2 === 'ok' ? 4 : net2 === 'poor' ? 2 : 1;
+      // HEAT: kamzor phone par 3 se zyada nahi
+      const fullCountSafe = PERF.tier() === 'low' ? Math.min(fullCount, 3) : fullCount;
       const jobs = [];
       const from = index + lead + 1;
       for (let i = from; i < from + fullCountSafe && i < videos.length; i++) {
@@ -137,10 +141,10 @@ export default function warmAhead(videos, index) {
         if (uri && !isHlsUri(uri) && !uri.startsWith('file:')) jobs.push({ id: v.id, uri });
       }
 
-      // Queue: chalti download aage ki list me ho to rukti nahi
-      setAheadQueue(jobs);
+      // Queue: chal raha kaam aage ki list me ho to rukta nahi
+      warmFirstSeconds(jobs);
     }, START_DELAY_MS);
   } catch (e) {}
 }
 
-export const stopWarmAhead = () => { cancelAll(); stopDownloadAhead(); };
+export const stopWarmAhead = () => { cancelAll(); stopDownloadAhead(); stopWarm(); };
