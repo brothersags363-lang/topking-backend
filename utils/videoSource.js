@@ -18,11 +18,28 @@ export const fixCdn = (u) =>
 // low = true (slow phone / mobile data / atakna) -> 480p, warna 720p.
 const _picked = new Map();
 // peek = true: sirf dekho kaunsa URL banta hai, faisla pakka (freeze) mat karo (prefetch ke liye)
-export const pickVideoUri = (item, low, peek) => {
+// FEED (For You) ka MP4: warmAhead bhi BILKUL yahi link garam karta hai -> dono ek hi file = cache hit.
+export function feedMp4(item, q, cellular) {
+  if (!item) return undefined;
+  let u;
+  // TIKTOK JAISA: quality SIRF net ki asli speed se (PERF.quality): achha net (WiFi ho ya mobile data) = HD.
+  // Pehle mobile data par hamesha 480p tha -> 4G par bhi quality giri hui dikhti thi. Ab nahi.
+  //   q 720 = HD | 480 = net kamzor (<1.6 Mbps) | 360 = bahut kamzor (<0.7 Mbps)
+  if (q <= 360 && item.videoUrl360) u = item.videoUrl360;
+  else if (q <= 480 && item.videoUrl480) u = item.videoUrl480;
+  else u = item.videoUrl || item.video || item.videoUrl480;
+  return typeof u === 'string' && u ? fixCdn(u) : undefined;
+}
+
+// feed = {}: For You. TIKTOK JAISA: HLS (360/540/720/1080, net ke hisaab se khud badalti - quality
+// zabardasti kam nahi, net achha to HD, beech me net gire to agla tukda halka -> rukti nahi).
+// Android par HLS bhi player-cache me jaata hai -> aage ki videos ka shuru pehle se (videoWarm) = turant.
+export const pickVideoUri = (item, low, peek, feed) => {
   if (!item) return undefined;
   const id = item.id || item.videoUrl || item.video;
-  if (!peek && id && _picked.has(id)) {
-    const c = _picked.get(id);
+  const cacheKey = feed ? 'f:' + id : id;
+  if (!peek && id && _picked.has(cacheKey)) {
+    const c = _picked.get(cacheKey);
     // file phone se hat gayi (cache saaf) to dobara chuno
     if (!(typeof c === 'string' && c.startsWith('file:') && !getLocalVideo(item.id))) return c;
   }
@@ -37,6 +54,8 @@ export const pickVideoUri = (item, low, peek) => {
     uri = warm;
   } else if (item.hlsReady === true && typeof item.hlsUrl === 'string' && item.hlsUrl) {
     uri = fixCdn(item.hlsUrl); // r2.dev (test link) -> cdn
+  } else if (feed && feedMp4(item, q, false)) {
+    uri = feedMp4(item, q, false); // HLS nahi bana -> mp4 (net ke hisaab se 360/480/HD)
   } else if (q <= 360 && typeof item.videoUrl360 === 'string' && item.videoUrl360) {
     uri = fixCdn(item.videoUrl360);
   } else if (q <= 480 && typeof item.videoUrl480 === 'string' && item.videoUrl480) {
@@ -46,7 +65,7 @@ export const pickVideoUri = (item, low, peek) => {
   }
   if (!peek && id && uri) {
     if (_picked.size > 300) _picked.clear();
-    _picked.set(id, uri);
+    _picked.set(cacheKey, uri);
   }
   return uri;
 };

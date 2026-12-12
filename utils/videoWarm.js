@@ -25,7 +25,7 @@ export const getWarmedUri = (id) => (id ? warmedById.get(id) : undefined);
 // APP DOBARA KHULNE PAR BHI YAAD: player ki cache phone me rehti hai (app band hone par bhi),
 // lekin ye list memory me thi -> app kholte hi pehli video HLS (net) se, 3-9 sec atakti thi.
 // Ab list phone me save -> pehli video bhi cache wale mp4 se TURANT.
-const STORE_KEY = 'video_warm_v1';
+const STORE_KEY = 'video_warm_v2'; // v2: HLS link (v1 me purane mp4 the -> chhod do)
 let saveTimer = null;
 function saveSoon() {
   if (saveTimer) return;
@@ -74,7 +74,7 @@ async function warmOne(job) {
     p.loop = false;
     p.bufferOptions = {
       preferredForwardBufferDuration: SECS,
-      maxBufferBytes: 2 * 1024 * 1024,
+      maxBufferBytes: 5 * 1024 * 1024, // HD ka 3 sec bhi aa sake (2 MB me bhaari video ka 3 sec kabhi poora nahi hota tha)
       minBufferForPlayback: 0.5,
       prioritizeTimeOverSizeThreshold: true,
       waitsToMinimizeStalling: false,
@@ -126,6 +126,16 @@ export function warmFirstSeconds(jobs) {
     if (cur && !list.some((j) => j.id === cur.id)) releaseCur();
     queue = list.filter((j) => !cur || j.id !== cur.id);
     if (queue.length) pump();
+  } catch (e) {}
+}
+
+// Ye videos ab saamne / paas hain (unka asli player load karega) -> unka chhupa player turant band
+export function dropWarm(ids) {
+  try {
+    const set = new Set(ids || []);
+    if (!set.size) return;
+    if (cur && set.has(cur.id)) releaseCur();
+    queue = queue.filter((j) => !set.has(j.id));
   } catch (e) {}
 }
 

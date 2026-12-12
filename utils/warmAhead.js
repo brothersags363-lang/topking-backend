@@ -15,9 +15,9 @@
 // =====================================================================
 import { Image as ExpoImage } from 'expo-image';
 import PERF from './devicePerf';
-import { pickVideoUri, isHlsUri, fixCdn } from './videoSource';
+import { pickVideoUri, isHlsUri, fixCdn, feedMp4 } from './videoSource';
 import { stopDownloadAhead, getLocalVideo } from './videoCache';
-import { warmFirstSeconds, stopWarm } from './videoWarm';
+import { warmFirstSeconds, stopWarm, dropWarm } from './videoWarm';
 import NET from './netQuality';
 
 // Active + agle (mounted) video ko pehle net milna chahiye -> background kaam 2.5 sec baad shuru.
@@ -49,12 +49,7 @@ function cancelAll() {
 // HLS video ka bhi MP4 roop (poori file phone me utarne ke liye; HLS disk par cache nahi hota).
 // Mobile data par 480p (jaldi utarti hai, data bachta hai), WiFi par chuni hui quality.
 function mp4For(item, q, cellular) {
-  if (!item) return undefined;
-  let u;
-  if (q <= 360 && item.videoUrl360) u = item.videoUrl360;
-  else if ((q <= 480 || cellular) && item.videoUrl480) u = item.videoUrl480;
-  else u = item.videoUrl || item.video || item.videoUrl480;
-  return typeof u === 'string' && u ? fixCdn(u) : undefined;
+  return feedMp4(item, q, cellular); // feed player bhi yahi link chunta hai (ek hi cache)
 }
 
 async function warmOne(uri, bytes, signal) {
@@ -71,6 +66,17 @@ async function warmOne(uri, bytes, signal) {
 
 // videos = feed ki poori list, index = abhi dikh rahi video ka number
 export default function warmAhead(videos, index) {
+  try {
+    // Sirf SAAMNE wali video ka chhupa player turant hatao (poora net usko). Aage wali videos ka kaam
+    // chalta rahe -> swipe par adhoora kaam bekaar nahi jaata (pehle har swipe par agli ka kaam kat jaata tha).
+    // saamne + paas wali (jinka asli player ab bana / banega) -> unka chhupa player turant hatao.
+    // Asli player wahi MP4 khud cache me bharega; dono ek saath ek file par nahi.
+    const cfg_ = PERF.cfg();
+    const lead_ = Math.max(cfg_.ahead, cfg_.next ? 1 : 0);
+    const ids = [];
+    for (let k = index; k <= index + lead_; k++) if (videos && videos[k] && videos[k].id) ids.push(videos[k].id);
+    dropWarm(ids);
+  } catch (e) {}
   try {
     cancelAll();
     if (!Array.isArray(videos) || typeof index !== 'number' || PERF.tier() === 'min') return;
@@ -107,7 +113,7 @@ export default function warmAhead(videos, index) {
       // net theek/achha ho to poori downloads hi speed naap leti hain -> ye chhota test chhodo
       // (pehle ye pehle chalta tha aur scroll hote hi queue tak pahunchte hi nahi the)
       if (wi < videos.length && (net === 'poor' || net === 'bad')) {
-        const uri = pickVideoUri(videos[wi], low, true);
+        const uri = pickVideoUri(videos[wi], low, true, { cellular: PERF.cellular() });
         if (uri && !isHlsUri(uri) && !uri.startsWith('file:') && !warmed.has(uri)) list.push(uri);
       }
 
@@ -129,17 +135,23 @@ export default function warmAhead(videos, index) {
       //   achha net: WiFi 6, data 5 | theek: 4 | kamzor: 2 | bahut kamzor: 1
       // HLS videos ka MP4 roop (HLS cache nahi hota); chalte waqt bhi wahi mp4 chalega (pickVideoUri).
       const fullCount =
-        net2 === 'good' ? (cellular ? 5 : 6) : net2 === 'ok' ? 4 : net2 === 'poor' ? 2 : 1;
+        net2 === 'good' ? 6 : net2 === 'ok' ? 4 : net2 === 'poor' ? 2 : 1;
       // HEAT: kamzor phone par 3 se zyada nahi
       const fullCountSafe = PERF.tier() === 'low' ? Math.min(fullCount, 3) : fullCount;
       const jobs = [];
-      // agli video (index+1) se hi: pehle sirf lead ke baad se tha -> agli 1-2 video HLS (net) se, 1.5-2.6 sec
+      // AAPKA TAREEKA: chalti video ke baad ki AGLI 6 videos ka pehla ~3 sec (agli se hi shuru).
+      // Aage badhte hi list bhi aage khisakti hai (4-5 par pahunche to phir agli 6).
+      // (paas wali 1-2 ka player khud hi MP4 ka shuru cache me bharta hai, baaki ka chhupa player)
       const from = index + 1;
       for (let i = from; i < from + fullCountSafe && i < videos.length; i++) {
         const v = videos[i];
         if (!v || !v.id || getLocalVideo(v.id)) continue;
-        const uri = mp4For(v, low, cellular);
-        if (uri && !isHlsUri(uri) && !uri.startsWith('file:')) jobs.push({ id: v.id, uri });
+        // BILKUL wahi link jo feed player chunega (HLS ho to HLS) -> cache hit
+        const uri = pickVideoUri(v, low, true, { cellular });
+        if (!uri || uri.startsWith('file:')) continue;
+        // paas wali (player bana hua) videos ka player khud yahi MP4 cache me bhar raha hai -> chhupa player nahi
+        if (i <= index + lead) continue;
+        jobs.push({ id: v.id, uri });
       }
 
       // Queue: chal raha kaam aage ki list me ho to rukta nahi

@@ -3,7 +3,7 @@ import { isHlsUri, fixCdn } from '../../utils/videoSource';
 import { setFeedBusy } from '../../utils/videoCache';
 import { getWarmedUri } from '../../utils/videoWarm';
 import { memo, useRef, useState, useEffect, useMemo } from 'react';
-import { StyleSheet, AppState, Text } from 'react-native';
+import { StyleSheet, AppState, Text, Platform } from 'react-native';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { Image as ExpoImage } from 'expo-image';
 import { useEvent } from 'expo';
@@ -23,7 +23,8 @@ function FeedVideo({ uri, fallbackUri, active, thumbnail, near, videoId, isCurre
   // useCaching: video phone me cache hota hai -> loop / dubara dekhne par
   // dobara download nahi, loop point par atakna nahi.
   // HLS (.m3u8) par disk-cache nahi lagta (sirf mp4 par); HLS khud segment cache karta hai.
-  const source = useMemo(() => ({ uri, useCaching: !isHlsUri(uri) }), [uri]);
+  // ANDROID: HLS bhi cache me (videoWarm ne jo shuru pehle se bhara wahi se TURANT). iOS HLS cache nahi karta.
+  const source = useMemo(() => ({ uri, useCaching: Platform.OS === 'android' || !isHlsUri(uri) }), [uri]);
 
   // Pichli baar jaha roka tha (seconds) -> wahi se start
   const resumeAtRef = useRef(videoPositions[videoId] || 0);
@@ -287,7 +288,7 @@ function FeedVideo({ uri, fallbackUri, active, thumbnail, near, videoId, isCurre
       />
       {feedDebug && isCurrent ? (
         <Text pointerEvents="none" style={DBG}>
-          {(String(uri || '').startsWith('file:') ? 'PHONE' : isHlsUri(uri) ? 'HLS' : getWarmedUri(videoId) === uri ? 'MP4+3s' : 'MP4') +
+          {(String(uri || '').startsWith('file:') ? 'PHONE' : isHlsUri(uri) ? 'HLS' : 'MP4') + (getWarmedUri(videoId) === uri ? '+3s' : '') +
             ' | ' + status + (ready ? ' | start ' + firstMsRef.current + 'ms' : ' | wait') +
             (stuckRef.current.stage ? ' | fix' + stuckRef.current.stage : '')}
         </Text>

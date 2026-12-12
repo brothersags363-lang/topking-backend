@@ -79,7 +79,7 @@ export const VideoItem = memo(function VideoItem({
   const srcRef = useRef<{ id: string; uri: any; lock: boolean } | null>(null);
   if (!shouldRenderVideo) srcRef.current = null;
   else if (!srcRef.current || srcRef.current.id !== item.id || !srcRef.current.lock) {
-    srcRef.current = { id: item.id, uri: pickVideoUri(item, PERF.quality()), lock: false };
+    srcRef.current = { id: item.id, uri: pickVideoUri(item, PERF.quality(), false, { cellular: PERF.cellular() }), lock: false };
   }
   if (srcRef.current) srcRef.current.lock = !!isCurrent;
   const videoUri = srcRef.current ? srcRef.current.uri : undefined;
