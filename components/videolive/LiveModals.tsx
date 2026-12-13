@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 // @ts-nocheck
 import LevelBadge from '../../components/LevelBadge';
 import TCoin from '../TCoin';
@@ -190,6 +191,7 @@ export function GiftModal({ closeGiftModal, giftModalAnim, giftModalVisible, gif
 
 // Viewers online (Tiki jaisa): jisne is live me sabse zyada star bheje wo sabse upar, "+34 ⭐", Follow button
 export function ViewerListModal({ audienceArray, audienceSorted, chatLocked, deleteAllChats, isMod, setProfileCard, setViewerListVisible, toggleChatLock, viewerCount, viewerListVisible, roomGifters, currentUid, iFollowId, followUser }: any) {
+  const navB = useSafeAreaInsets().bottom; // nav bar (◁ ○ □) ke upar
   const starsOf = (uid: string) => Number(roomGifters?.[uid]?.stars || 0);
   // stable sort: same stars par purana order (SVIP / level) bana rehta hai
   const list = React.useMemo(
@@ -227,7 +229,7 @@ export function ViewerListModal({ audienceArray, audienceSorted, chatLocked, del
                 maxToRenderPerBatch={8}
                 windowSize={5}
                 removeClippedSubviews
-                contentContainerStyle={{ paddingBottom: 24 }}
+                contentContainerStyle={{ paddingBottom: 24 + navB }}
                 keyExtractor={(i: any) => i.uid}
                 renderItem={({ item }: any) => {
                   const st = starsOf(item.uid);
@@ -301,13 +303,14 @@ const vl = StyleSheet.create({
 });
 
 export function RankModal({ rankVisible, rankedGifters, setProfileCard, setRankVisible, stars }: any) {
+  const navB = useSafeAreaInsets().bottom; // nav bar (◁ ○ □) ke upar
   return (
     <>
       {/* ================= TOP GIFTERS RANKING ================= */}
       <Modal transparent visible={rankVisible} animationType="slide" onRequestClose={() => setRankVisible(false)}>
         <View style={styles.sheetOverlay}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setRankVisible(false)} />
-          <View style={[styles.sheet, { height: height * 0.55 }]}>
+          <View style={[styles.sheet, { height: height * 0.55 }, { paddingBottom: 18 + navB }]}>
             <Text style={styles.sheetTitle}>🏆 Top Gifters</Text>
             <Text style={styles.sheetSub}>Ranked by stars sent in this live.</Text>
             {rankedGifters.length === 0 ? (
@@ -379,7 +382,7 @@ export function ProfileCardModal({ canModerate, currentUid, goUserProfile, hostI
           )}
 
           {profileCard && (
-            <View style={[pc.sheet, { paddingBottom: 14 + (Platform.OS === "ios" ? insets.bottom : 0) /* Android: nav bar ke theek upar */ }]}>
+            <View style={[pc.sheet, { paddingBottom: 14 + (insets?.bottom || 0) /* nav bar (◁ ○ □) ke UPAR - edge-to-edge me Android par bhi jagah chahiye */ }]}>
               {/* Gol-kona photo, card ke upar aadhi bahar */}
               <TouchableOpacity activeOpacity={0.85} style={pc.avaWrap} onPress={() => goUserProfile(profileCard)}>
                 <ExpoImage source={{ uri: profileCard.img || STABLE_AVATAR }} style={pc.ava} cachePolicy="memory-disk" transition={0} />
@@ -469,7 +472,7 @@ export function ProfileCardModal({ canModerate, currentUid, goUserProfile, hostI
           {manageOpen && !!profileCard && (
             <View style={styles.mgOverlay}>
               <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPressIn={() => setManageOpen(false)} />
-              <View style={[styles.mgSheet, { paddingBottom: 6 + (Platform.OS === "ios" ? insets.bottom : 0) }]}>
+              <View style={[styles.mgSheet, { paddingBottom: 6 + (insets?.bottom || 0) }]}>
                 {isHost && !!profileCard.isGuestCard && !!roomData?.guests?.[profileCard.uid] && (
                   <>
                     <TouchableOpacity
@@ -647,12 +650,13 @@ export function ChatMenuModal({ canDeleteChat, chatMenu, currentUid, deleteChatM
 }
 
 export function ReportModal({ reportTarget, setReportTarget, submitReport }: any) {
+  const navB = useSafeAreaInsets().bottom; // nav bar (◁ ○ □) ke upar
   return (
     <>
       {/* ================= REPORT REASON ================= */}
       <Modal transparent visible={!!reportTarget} animationType="slide" onRequestClose={() => setReportTarget(null)}>
         <TouchableOpacity style={styles.sheetOverlay} activeOpacity={1} onPress={() => setReportTarget(null)}>
-          <TouchableOpacity activeOpacity={1} style={styles.sheet}>
+          <TouchableOpacity activeOpacity={1} style={[styles.sheet, { paddingBottom: 18 + navB }]}>
             <Text style={styles.sheetTitle}>Report {reportTarget?.name || "user"}</Text>
             <Text style={styles.sheetSub}>Why are you reporting?</Text>
             {REPORT_REASONS.map((r) => (
@@ -669,13 +673,14 @@ export function ReportModal({ reportTarget, setReportTarget, submitReport }: any
 }
 
 export function SettingsModal({ deleteAllChats, lockDraft, pinDraft, saveSettings, setLockDraft, setPinDraft, setSettingsVisible, setTitleDraft, settingsVisible, titleDraft }: any) {
+  const navB = useSafeAreaInsets().bottom; // nav bar (◁ ○ □) ke upar
   return (
     <>
       {/* ================= HOST SETUP (title / pinned / chat) ================= */}
       <Modal transparent visible={settingsVisible} animationType="slide" onRequestClose={() => setSettingsVisible(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
           <TouchableOpacity style={styles.sheetOverlay} activeOpacity={1} onPress={() => setSettingsVisible(false)}>
-            <TouchableOpacity activeOpacity={1} style={styles.sheet}>
+            <TouchableOpacity activeOpacity={1} style={[styles.sheet, { paddingBottom: 18 + navB }]}>
               <Text style={styles.sheetTitle}>Live Setup</Text>
 
               <Text style={styles.fieldLbl}>Live title</Text>
@@ -812,6 +817,7 @@ export function SummaryModal({ doLeaveNow, fmtDur, stars, summary }: any) {
 }
 
 export function GuestsMenuModals({ acceptGuest, guestList, guestSheetVisible, menuItems, menuVisible, onGuestTilePress, pendingRequests, rejectGuest, setGuestSheetVisible, setMenuVisible }: any) {
+  const navB = useSafeAreaInsets().bottom; // nav bar (◁ ○ □) ke upar
   return (
     <>
       {/* ================= TOOLS MENU (hamburger) ================= */}
@@ -824,7 +830,7 @@ export function GuestsMenuModals({ acceptGuest, guestList, guestSheetVisible, me
       >
         <View style={styles.sheetOverlay}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setGuestSheetVisible(false)} />
-          <View style={[styles.sheet, { maxHeight: height * 0.7 }]}>
+          <View style={[styles.sheet, { maxHeight: height * 0.7 }, { paddingBottom: 18 + navB }]}>
             <Text style={styles.sheetTitle}>Guest call</Text>
             <Text style={styles.sheetSub}>
               {guestList.length}/{MAX_GUESTS} seats used · viewers can tap the gold link button to ask to join
@@ -886,7 +892,7 @@ export function GuestsMenuModals({ acceptGuest, guestList, guestSheetVisible, me
 
       <Modal transparent visible={menuVisible} animationType="slide" onRequestClose={() => setMenuVisible(false)}>
         <TouchableOpacity style={styles.sheetOverlay} activeOpacity={1} onPress={() => setMenuVisible(false)}>
-          <TouchableOpacity activeOpacity={1} style={styles.sheet}>
+          <TouchableOpacity activeOpacity={1} style={[styles.sheet, { paddingBottom: 18 + navB }]}>
             <View style={styles.menuGrid}>
               {menuItems.map((it: any) => (
                 <TouchableOpacity

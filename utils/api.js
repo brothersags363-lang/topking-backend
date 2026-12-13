@@ -34,10 +34,8 @@ export async function callApi(path, body = {}, opts = {}) {
   const user = auth.currentUser;
   if (!user) throw new Error("Please login first");
 
-  const token = await fbIdToken(user);
   const deviceId = await getDeviceId();
-
-  const res = await fetchT(API_BASE + path, {
+  const send = (token) => fetchT(API_BASE + path, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -46,6 +44,22 @@ export async function callApi(path, body = {}, opts = {}) {
     },
     body: JSON.stringify(body),
   }, opts && opts.timeoutMs ? opts.timeoutMs : path.indexOf("/face/") === 0 ? 60000 : 30000);
+
+  let res = await send(await fbIdToken(user));
+  // "Authentication failed" (401): login ka token purana pad gaya (aksar phone ki ghadi galat hone se
+  // token apne aap naya nahi hota). Ek baar ZABARDASTI naya token le kar dobara bhejo.
+  if (res.status === 401) {
+    let fresh = null;
+    try { fresh = await fbIdToken(user, true); } catch (e) {
+      throw new Error("Your login has expired. Please log out and log in again.");
+    }
+    res = await send(fresh);
+    if (res.status === 401) {
+      const e2 = new Error("Your login has expired. Please log out and log in again.");
+      e2.status = 401;
+      throw e2;
+    }
+  }
 
   let data = null;
   try {

@@ -678,7 +678,8 @@ async function verifyUser(
 
     console.error(
       "AUTH ERROR:",
-      err.code || "unknown"
+      err.code || "unknown",
+      String((err && err.message) || "").slice(0, 160)
     );
 
     return res.status(401).json({

@@ -22,20 +22,26 @@ export async function uploadImage(uri, kind = "agency") {
 
   let timer;
   let up;
-  try {
-    up = await Promise.race([
+  const doUpload = (tok) => Promise.race([
       FileSystem.uploadAsync(`${API_BASE}/upload-logo?kind=${encodeURIComponent(kind)}`, uri, {
         httpMethod: "POST",
         uploadType: FileSystem.FileSystemUploadType.MULTIPART,
         fieldName: "media",
         mimeType: mime,
         headers: {
-          Authorization: "Bearer " + token,
+          Authorization: "Bearer " + tok,
           ...(deviceId ? { "x-device-id": deviceId } : {}),
         },
       }),
       new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("TIMEOUT")), 60000); }),
     ]);
+  try {
+    up = await doUpload(token);
+    if (up && up.status === 401) {
+      // token purana -> ek baar naya le kar dobara
+      clearTimeout(timer);
+      up = await doUpload(await fbIdToken(user, true));
+    }
   } catch (err) {
     throw new Error(
       err && err.message === "TIMEOUT"
