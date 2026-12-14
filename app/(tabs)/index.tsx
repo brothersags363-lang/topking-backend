@@ -901,7 +901,8 @@ const keepVerifiedAuthors = async (list) => {
             const u = d.data() || {};
             found.add(d.id);
             cache.set(ck(d.id), {
-              ok: isFaceVerified(u) || u.verified === true,
+              // FREEZE: warning zyada -> fyFreezeUntil tak koi video For You me nahi
+              ok: (isFaceVerified(u) || u.verified === true) && !(Number(u.fyFreezeUntil) > t),
               t,
             });
           });
@@ -2465,7 +2466,14 @@ const onRemoveForYou = useCallback((video) => {
 
   if (Platform.OS === 'android') ToastAndroid.show('Removed from For You', ToastAndroid.SHORT);
 
-  callApi('/official/remove-foryou', { videoId: id }).catch((e) => {
+  callApi('/official/remove-foryou', { videoId: id }).then((r) => {
+    // official ko batao: user ki kitni warning hui / freeze laga
+    if (!r || r.already || Platform.OS !== 'android') return;
+    const msg = r.frozenDays
+      ? `Warning ${r.warnings} - user FROZEN ${r.frozenDays} days`
+      : `Yellow warning ${r.warnings} given`;
+    ToastAndroid.show(msg, ToastAndroid.LONG);
+  }).catch((e) => {
     Alert.alert('Remove failed', e?.message || 'Network error. Please try again.');
   });
 }, []);

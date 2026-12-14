@@ -5865,6 +5865,16 @@ async function requireOfficialOrAdmin(req, res, next) {
   return res.status(403).json({ success: false, error: "Official access required" });
 }
 
+// ===== FOR YOU WARNING + FREEZE =====
+// Har "For You se hatao" = video ke owner ko 1 PEELI WARNING (thumbnail par "Rules not followed").
+//  - pehli baar 10 se zyada warning (11vi)            -> 15 din FREEZE (koi bhi video For You me nahi)
+//  - freeze ke baad bhi 3 se zyada (4thi) aur warning -> 30 din FREEZE (aage bhi har 4thi par 30 din)
+// User doc (sirf server likhta hai, rules v7.2):
+//   fyWarnings (kul), fyWarnSinceFreeze (pichhle freeze ke baad), fyFreezeLevel (0/1/2+), fyFreezeUntil (ms)
+const FY_FIRST_LIMIT = 10;
+const FY_NEXT_LIMIT = 3;
+const FY_DAY_MS = 24 * 60 * 60 * 1000;
+
 // body: { videoId } -> video ko FOR YOU se hamesha ke liye hatao.
 // Video delete nahi hota: owner ki profile / follow / link par chalta rahega,
 // bas For You feed me dobara kabhi nahi aayega (forYouRemoved: true).
@@ -5874,17 +5884,62 @@ app.post("/official/remove-foryou", generalLimiter, verifyUser, requireOfficialO
     if (!isValidUid(videoId)) {
       return res.status(400).json({ success: false, error: "Invalid video" });
     }
-    const ref = db.collection("all_videos").doc(videoId);
-    const snap = await ref.get();
-    if (!snap.exists) {
-      return res.status(404).json({ success: false, error: "Video not found" });
+    const vRef = db.collection("all_videos").doc(videoId);
+    const out = await db.runTransaction(async (tx) => {
+      const vSnap = await tx.get(vRef);
+      if (!vSnap.exists) return { notFound: true };
+      const v = vSnap.data() || {};
+      const ownerId = String(v.userId || "");
+      // pehle se hata hua -> dobara warning nahi
+      if (v.forYouRemoved === true) return { already: true, ownerId };
+      const now = Date.now();
+      tx.set(
+        vRef,
+        { forYouRemoved: true, forYouRemovedBy: req.user.uid, forYouRemovedAt: now, fyWarning: true },
+        { merge: true }
+      );
+      if (!isValidUid(ownerId)) return { ownerId: "" };
+      const uRef = db.collection("users").doc(ownerId);
+      const uSnap = await tx.get(uRef);
+      const u = uSnap.exists ? uSnap.data() || {} : {};
+      const warnings = Number(u.fyWarnings || 0) + 1;
+      let since = Number(u.fyWarnSinceFreeze || 0) + 1;
+      let level = Number(u.fyFreezeLevel || 0);
+      let until = Number(u.fyFreezeUntil || 0);
+      let frozeNow = 0;
+      if (level === 0 && since > FY_FIRST_LIMIT) {
+        level = 1; since = 0; frozeNow = 15;
+      } else if (level >= 1 && since > FY_NEXT_LIMIT) {
+        level += 1; since = 0; frozeNow = 30;
+      }
+      if (frozeNow) until = Math.max(until, now) + frozeNow * FY_DAY_MS;
+      tx.set(
+        uRef,
+        { fyWarnings: warnings, fyWarnSinceFreeze: since, fyFreezeLevel: level, fyFreezeUntil: until },
+        { merge: true }
+      );
+      return { ownerId, warnings, since, level, until, frozeNow };
+    });
+    if (out.notFound) return res.status(404).json({ success: false, error: "Video not found" });
+    // guest feed (publicProfiles) me bhi freeze dikhe - sirf agar wo doc pehle se hai
+    if (out.ownerId && out.until !== undefined) {
+      try {
+        const pRef = db.collection("publicProfiles").doc(out.ownerId);
+        const p = await pRef.get();
+        if (p.exists) await pRef.set({ fyFreezeUntil: out.until }, { merge: true });
+      } catch (_) {}
     }
-    await ref.set(
-      { forYouRemoved: true, forYouRemovedBy: req.user.uid, forYouRemovedAt: Date.now() },
-      { merge: true }
+    console.log(
+      `OFFICIAL REMOVE FORYOU: by=${req.user.uid} video=${videoId} owner=${out.ownerId}` +
+      (out.already ? " (already)" : ` warn=${out.warnings} freeze=${out.frozeNow || 0}d`)
     );
-    console.log(`OFFICIAL REMOVE FORYOU: by=${req.user.uid} video=${videoId}`);
-    return res.json({ success: true });
+    return res.json({
+      success: true,
+      already: !!out.already,
+      warnings: out.warnings || 0,
+      frozenDays: out.frozeNow || 0,
+      frozenUntil: out.until || 0,
+    });
   } catch (e) {
     console.error("OFFICIAL REMOVE FORYOU ERROR:", e);
     return res.status(500).json({ success: false, error: "Server error" });

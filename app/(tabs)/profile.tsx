@@ -182,6 +182,15 @@ const VideoItem = memo(function VideoItem({ item, onPress }) {
   return (
     <TouchableOpacity style={styles.videoCard} activeOpacity={0.85} onPress={() => onPress(item)}>
       <FastImage uri={item.thumbnail} fallback={AVATAR_FALLBACK} style={styles.video} transition={0} />
+      {/* PEELI WARNING: ye video For You se hataya gaya (niyam todne par) */}
+      {(item.forYouRemoved === true || item.fyWarning === true) && (
+        <View style={styles.fyWarn} pointerEvents="none">
+          <View style={styles.fyWarnBar}>
+            <Ionicons name="warning" size={11} color="#000" />
+            <Text style={styles.fyWarnTxt} numberOfLines={1}>Rules not followed</Text>
+          </View>
+        </View>
+      )}
 
       {!!item.pinned && (
         <View style={styles.pinnedBadge}>
@@ -326,6 +335,9 @@ export default function ProfileScreen() {
           profileImg: data.profileImg || AVATAR_FALLBACK,
           verified: data.verified || false,
           faceVerified: data.faceStatus === 'submitted' || data.faceStatus === 'approved',
+          // FOR YOU warning / freeze (sirf server likhta hai)
+          fyWarnings: Number(data.fyWarnings || 0),
+          fyFreezeUntil: Number(data.fyFreezeUntil || 0),
           level: userLevel,
           verifiedColor: data.verifiedColor || 'white',
           // ID card ke liye: account kab bana (days count) + public ID
@@ -1001,6 +1013,24 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        {/* FOR YOU FREEZE / WARNING (sirf apni profile) */}
+        {Number(profileData.fyFreezeUntil) > Date.now() ? (
+          <View style={styles.fyFreezeBox}>
+            <Ionicons name="snow" size={16} color="#000" />
+            <Text style={styles.fyFreezeTxt}>
+              Your videos won't show in For You until{' '}
+              {new Date(Number(profileData.fyFreezeUntil)).toLocaleDateString()} (too many rule warnings)
+            </Text>
+          </View>
+        ) : Number(profileData.fyWarnings) > 0 ? (
+          <View style={styles.fyFreezeBox}>
+            <Ionicons name="warning" size={16} color="#000" />
+            <Text style={styles.fyFreezeTxt}>
+              {profileData.fyWarnings} rule warning{Number(profileData.fyWarnings) > 1 ? 's' : ''}. Too many warnings will stop your videos in For You.
+            </Text>
+          </View>
+        ) : null}
+
         {/* Tabs */}
         <View style={styles.tabContainer}>
           <TouchableOpacity style={styles.tab} activeOpacity={0.8} onPress={() => onTabChange('Videos')}>
@@ -1182,6 +1212,36 @@ const styles = StyleSheet.create({
   tabText: { color: '#8a8a8a', fontWeight: 'bold', fontSize: s(15) },
 
   videoList: { flex: 1, marginTop: s(4) },
+  fyFreezeBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFD400",
+    marginHorizontal: 14,
+    marginTop: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+  },
+  fyFreezeTxt: { color: "#000", fontSize: 12, fontWeight: "700", marginLeft: 8, flex: 1 },
+  fyWarn: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    top: 0,
+    borderWidth: 2,
+    borderColor: "#FFD400",
+    justifyContent: "flex-start",
+  },
+  fyWarnBar: {
+    backgroundColor: "#FFD400",
+    paddingVertical: 3,
+    paddingHorizontal: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  fyWarnTxt: { color: "#000", fontSize: 10, fontWeight: "800", marginLeft: 3 },
   videoCard: { width: ITEM_SIZE - 2, height: (ITEM_SIZE - 2) * 1.42, margin: 1, backgroundColor: '#111', overflow: 'hidden' },
   video: { width: '100%', height: '100%' },
   videoOverlayViews: { position: 'absolute', bottom: 6, left: 6, flexDirection: 'row', alignItems: 'center' },

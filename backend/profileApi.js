@@ -410,7 +410,8 @@ module.exports = function profileApi({ app, db, admin, verifyUser, generalLimite
     const authors = {};
     if (uids.length) {
       const us = await db.getAll(...uids.map((u) => db.collection("users").doc(u)));
-      us.forEach((u) => { const d = u.exists ? u.data() : null; authors[u.id] = !!d && (faceOk(d) || d.verified === true); });
+      // FREEZE (bahut warning): fyFreezeUntil tak is user ki koi video For You me nahi
+      us.forEach((u) => { const d = u.exists ? u.data() : null; authors[u.id] = !!d && (faceOk(d) || d.verified === true) && !(Number(d.fyFreezeUntil) > now); });
     }
     const v = { videos, authors, full: snap.docs.length >= 30 };
     put(feedCache, "first", v);

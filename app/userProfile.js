@@ -39,6 +39,7 @@ import { fixCdn } from "../utils/videoSource";
 
 import { useLocalSearchParams, useFocusEffect } from "expo-router";
 import { useRouter } from "../utils/safeRouter";
+import useIsOfficial from "./useIsOfficial";
 
 import { db, auth } from "./firebaseConfig";
 import { profileLink } from "../utils/shareLinks";
@@ -254,7 +255,7 @@ const FastImage = memo(function FastImage({
 
 // One video thumbnail. memo => scrolling / tab changes don't re-render
 // every card, only the ones whose data actually changed.
-const VideoItem = memo(function VideoItem({ item, onPress }) {
+const VideoItem = memo(function VideoItem({ item, onPress, showWarn }) {
   return (
     <TouchableOpacity
       style={styles.videoCard}
@@ -267,6 +268,15 @@ const VideoItem = memo(function VideoItem({ item, onPress }) {
         style={[styles.video, { backgroundColor: "#1d1d1d" }]}
         transition={0}
       />
+      {/* PEELI WARNING: ye video For You se hataya gaya (niyam todne par) */}
+      {showWarn && (item.forYouRemoved === true || item.fyWarning === true) && (
+        <View style={styles.fyWarn} pointerEvents="none">
+          <View style={styles.fyWarnBar}>
+            <Ionicons name="warning" size={11} color="#000" />
+            <Text style={styles.fyWarnTxt} numberOfLines={1}>Rules not followed</Text>
+          </View>
+        </View>
+      )}
 
       {isPinnedVideo(item) && (
         <View style={styles.pinnedBadge}>
@@ -327,6 +337,135 @@ const LiveTile = memo(function LiveTile({ live, fallbackImg, onPress }) {
 // request jati hai (backend: /agency/request-join, wahi jo AgencyTop me hai).
 // Jis user ke paas agency nahi hai, uski profile par ye kuch bhi render
 // nahi karta (purani profile jaisi hi rehti hai).
+// ================= OFFICIAL: ye user kis agency me hai =================
+// Sirf official account ko dikhta hai. Tap -> agency owner ki DP + naam + @username (tap -> owner profile).
+// Kharcha: sirf official ke liye 1 agency read; owner ka user doc sirf tap karne par.
+const OfficialAgencyInfo = memo(function OfficialAgencyInfo({ agencyId, onOpenUser }) {
+  const [agency, setAgency] = useState(null); // null = loading, false = nahi mili
+  const [open, setOpen] = useState(false);
+  const [owner, setOwner] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setAgency(null);
+    setOwner(null);
+    setOpen(false);
+    (async () => {
+      try {
+        const snap = await getDoc(doc(db, "agencies", String(agencyId)));
+        if (cancelled) return;
+        if (!snap.exists()) { setAgency(false); return; }
+        const d = snap.data() || {};
+        setAgency({
+          id: snap.id,
+          name: d.agencyName || "Agency",
+          logo: d.logo || d.agencyLogo || "",
+          ownerId: d.ownerUserId || "",
+          ownerName: d.ownerName || "",
+          status: d.status || "",
+        });
+      } catch (e) {
+        if (!cancelled) setAgency(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [agencyId]);
+
+  const toggle = useCallback(async () => {
+    const next = !open;
+    setOpen(next);
+    if (!next || owner || !agency || !agency.ownerId) return;
+    try {
+      const us = await getDoc(doc(db, "users", agency.ownerId));
+      const u = us.exists() ? us.data() || {} : {};
+      setOwner({
+        uid: agency.ownerId,
+        name: u.name || u.displayName || agency.ownerName || "",
+        username: u.username || "",
+        dp: u.profileImg || u.profile || "",
+      });
+    } catch (e) {
+      setOwner({ uid: agency.ownerId, name: agency.ownerName || "", username: "", dp: "" });
+    }
+  }, [open, owner, agency]);
+
+  if (agency === null) {
+    return (
+      <View style={oa.box}>
+        <Text style={oa.muted}>Agency loading...</Text>
+      </View>
+    );
+  }
+  if (agency === false) {
+    return (
+      <View style={oa.box}>
+        <Text style={oa.muted}>Agency: not found ({String(agencyId).slice(0, 12)})</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={oa.box}>
+      <TouchableOpacity activeOpacity={0.8} onPress={toggle} style={oa.row}>
+        {agency.logo ? (
+          <ExpoImage source={{ uri: agency.logo }} style={oa.logo} cachePolicy="memory-disk" transition={0} />
+        ) : (
+          <View style={[oa.logo, oa.logoEmpty]}>
+            <Ionicons name="business" size={18} color="#bbb" />
+          </View>
+        )}
+        <View style={{ flex: 1, marginLeft: 10 }}>
+          <Text style={oa.tag}>AGENCY (official view)</Text>
+          <Text style={oa.name} numberOfLines={1}>
+            {agency.name}
+            {agency.status === "blocked" ? "  (blocked)" : ""}
+          </Text>
+        </View>
+        <Ionicons name={open ? "chevron-up" : "chevron-down"} size={18} color="#aaa" />
+      </TouchableOpacity>
+
+      {open && (
+        owner ? (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            style={oa.ownerRow}
+            onPress={() => owner.uid && onOpenUser && onOpenUser(owner.uid)}
+          >
+            {owner.dp ? (
+              <ExpoImage source={{ uri: owner.dp }} style={oa.dp} cachePolicy="memory-disk" transition={0} />
+            ) : (
+              <View style={[oa.dp, oa.logoEmpty]}>
+                <Ionicons name="person" size={16} color="#bbb" />
+              </View>
+            )}
+            <View style={{ flex: 1, marginLeft: 10 }}>
+              <Text style={oa.tag}>AGENCY OWNER</Text>
+              <Text style={oa.name} numberOfLines={1}>{owner.name || "—"}</Text>
+              <Text style={oa.user} numberOfLines={1}>{owner.username ? "@" + owner.username : "(username nahi mila)"}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#aaa" />
+          </TouchableOpacity>
+        ) : (
+          <Text style={[oa.muted, { marginTop: 10 }]}>{agency.ownerId ? "Owner loading..." : "Owner nahi mila"}</Text>
+        )
+      )}
+    </View>
+  );
+});
+
+const oa = StyleSheet.create({
+  box: { marginHorizontal: 14, marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: "#16161c", borderWidth: 1, borderColor: "#2c2c38" },
+  row: { flexDirection: "row", alignItems: "center" },
+  ownerRow: { flexDirection: "row", alignItems: "center", marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#2c2c38" },
+  logo: { width: 40, height: 40, borderRadius: 10, backgroundColor: "#2a2a2a" },
+  dp: { width: 40, height: 40, borderRadius: 20, backgroundColor: "#2a2a2a" },
+  logoEmpty: { alignItems: "center", justifyContent: "center" },
+  tag: { color: "#FFD400", fontSize: 10, fontWeight: "800", letterSpacing: 0.5 },
+  name: { color: "#fff", fontSize: 15, fontWeight: "700", marginTop: 2 },
+  user: { color: "#9aa", fontSize: 13, marginTop: 1 },
+  muted: { color: "#888", fontSize: 13 },
+});
+
 const AgencyJoinCard = memo(function AgencyJoinCard({ ownerId, agencyId }) {
   const [agency, setAgency] = useState(null);
   const [open, setOpen] = useState(false);
@@ -550,6 +689,11 @@ const AgencyJoinCard = memo(function AgencyJoinCard({ ownerId, agencyId }) {
 
 export default function UserProfile() {
   const router = useRouter();
+  const viewerOfficial = useIsOfficial() === true; // official ko agency info
+  const openAgencyOwner = useCallback(
+    (uid) => { if (uid) router.push({ pathname: "/userProfile", params: { userId: uid } }); },
+    [router]
+  );
   const { userId } = useLocalSearchParams();
 
   // INSTANT (Instagram jaisa): feed / pichli baar / pehle se load hua data PEHLE FRAME me.
@@ -1297,9 +1441,9 @@ export default function UserProfile() {
           onPress={openLive}
         />
       ) : (
-        <VideoItem item={item} onPress={openVideo} />
+        <VideoItem item={item} onPress={openVideo} showWarn={viewerOfficial || isOwnProfile} />
       ),
-    [openVideo, openLive]
+    [openVideo, openLive, viewerOfficial, isOwnProfile]
   );
 
   const profileImg = userData?.profileImg;
@@ -1522,6 +1666,11 @@ export default function UserProfile() {
             Agency na ho ya apni hi profile ho to kuch nahi dikhta. */}
         {!isOwnProfile && userData?.isAgencyOwner === true && !!userData?.agencyId && (
           <AgencyJoinCard ownerId={userId} agencyId={userData.agencyId} />
+        )}
+
+        {/* OFFICIAL ko: ye user kis agency me hai (tap -> owner ka naam + @username) */}
+        {viewerOfficial && !!userData?.agencyId && userData?.isAgencyOwner !== true && (
+          <OfficialAgencyInfo agencyId={userData.agencyId} onOpenUser={openAgencyOwner} />
         )}
 
         {/* Tabs */}
@@ -2241,6 +2390,25 @@ const styles = StyleSheet.create({
     marginTop: 30,
   },
 
+  fyWarn: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    top: 0,
+    borderWidth: 2,
+    borderColor: "#FFD400",
+    justifyContent: "flex-start",
+  },
+  fyWarnBar: {
+    backgroundColor: "#FFD400",
+    paddingVertical: 3,
+    paddingHorizontal: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  fyWarnTxt: { color: "#000", fontSize: 10, fontWeight: "800", marginLeft: 3 },
   videoCard: {
     width: ITEM_SIZE - 6,
     height: (ITEM_SIZE - 6) * 1.45,
