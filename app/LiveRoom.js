@@ -3609,7 +3609,13 @@ const initAgora = async (userRole) => {
       if (lk) {
         log("LIVEKIT: apne server par join", lk.url);
         voiceDiagnosticRef.current = { ...voiceDiagnosticRef.current, agora: "LiveKit joining..." };
-        engine = createLkEngine({ url: lk.url, token: lk.token, uid: backendUid });
+        try {
+          engine = createLkEngine({ url: lk.url, token: lk.token, uid: backendUid });
+        } catch (lkErr) {
+          lkFailedRef.current = true;
+          callApi('/live/lk-error', { roomId, msg: 'create: ' + String(lkErr?.message || lkErr).slice(0, 300) }).catch(() => {});
+          throw lkErr;
+        }
       } else {
         engine = createAgoraRtcEngine();
       }
@@ -3787,7 +3793,11 @@ const initAgora = async (userRole) => {
     } catch (error) {
       log("AGORA INIT ERROR =", error?.message || error);
       // LiveKit se judna fail -> agli koshish Agora par (live kabhi na ruke)
-      if (engine && engine.__isLivekit) lkFailedRef.current = true;
+      if (engine && engine.__isLivekit) {
+        lkFailedRef.current = true;
+        // asli wajah Render logs me ("LK FAIL ...") - andaaza nahi lagana pade
+        callApi('/live/lk-error', { roomId, msg: String(error?.message || error).slice(0, 300) }).catch(() => {});
+      }
       voiceDiagnosticRef.current = { ...voiceDiagnosticRef.current, agora: `Failed: ${error?.message || error}`, mic: false };
       try { if (engine) engine.release(); } catch (_) {}
       agoraEngineRef.current = null;

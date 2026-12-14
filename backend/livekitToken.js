@@ -125,6 +125,16 @@ module.exports = function registerLivekitToken(app, { db, verifyUser, generalLim
     }
   });
 
+  // phone par LiveKit fail hua -> wajah Render logs me
+  app.post("/live/lk-error", generalLimiter, verifyUser, (req, res) => {
+    try {
+      const msg = String((req.body && req.body.msg) || "").slice(0, 300);
+      const roomId = String((req.body && req.body.roomId) || "").slice(0, 64);
+      console.log(`LK FAIL room=${roomId} user=${req.user && req.user.uid} msg=${msg}`);
+    } catch (_) {}
+    return res.json({ success: true });
+  });
+
   console.log(`LIVEKIT: ${ready() ? "ready" : "off"} url=${URL || "-"} all=${all} forced=${forced.size}`);
 };
 

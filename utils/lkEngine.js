@@ -14,12 +14,13 @@
 
 let globalsDone = false;
 function libs() {
+  // NIYAM: registerGlobals() livekit-client se PEHLE (WebRTC / polyfills taiyaar), warna connect fail
   const rn = require('@livekit/react-native');
-  const client = require('livekit-client');
   if (!globalsDone) {
-    try { rn.registerGlobals(); } catch (_) {}
+    rn.registerGlobals();
     globalsDone = true;
   }
+  const client = require('livekit-client');
   return { rn, client };
 }
 
