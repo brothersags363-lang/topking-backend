@@ -99,6 +99,12 @@ module.exports = function registerLiveList(app, { admin, db }) {
   let unsubs = [];
   let ready = false;
   let payload = null;
+  let payloadTest = null; // testers ke liye (chhupe test room bhi)
+  let etagTest = "";
+  const testers = () => new Set(
+    (String(process.env.LIVEKIT_TESTERS || "") + "," + String(process.env.LIVEKIT_ROOMS || ""))
+      .split(",").map((x) => x.trim()).filter(Boolean)
+  );
   let etag = "";
   let builtAt = 0;
   let dirty = true;
@@ -194,18 +200,26 @@ module.exports = function registerLiveList(app, { admin, db }) {
     maps.ts.forEach((v, k) => all.set(k, v));
     maps.num.forEach((v, k) => all.set(k, v));
     const rooms = [];
-    // APNA SERVER TEST: LIVEKIT_ROOMS wale room All Live me CHHUPE (purane app wale user galti se na aayein).
-    // Tester host ki profile / share link se aata hai.
+    const testRooms = [];
+    // APNA SERVER TEST: LIVEKIT_ROOMS wale room sabse CHHUPE (purane app wale galti se na aayein).
+    // Sirf TESTERS (LIVEKIT_TESTERS + khud test host) ki list me dikhte hain -> profile / All Live se ja sakte.
     const hidden = new Set(String(process.env.LIVEKIT_ROOMS || "").split(",").map((x) => x.trim()).filter(Boolean));
     all.forEach((r, k) => {
+      if (!isAlive(r, now)) return;
       const host = String((r && (r.hostId || r.ownerId || r.userId)) || "");
-      if (isAlive(r, now) && !hidden.has(String(k)) && !(host && hidden.has(host))) rooms.push(r);
+      const isTest = hidden.has(String(k)) || (host && hidden.has(host));
+      if (!isTest) rooms.push(r);
+      testRooms.push(r);
     });
+    const crypto_ = require("crypto");
     const roomsJson = JSON.stringify(rooms);
     // BANDWIDTH: list ka "fingerprint". Phone pichhla etag bheje aur list wahi ho -> poori list
     // (10-50 KB) ki jagah ~60 byte ka jawab. (Bill me sabse bada kharcha yahi list thi.)
-    etag = require("crypto").createHash("sha1").update(roomsJson).digest("base64").slice(0, 16);
+    etag = crypto_.createHash("sha1").update(roomsJson).digest("base64").slice(0, 16);
     payload = '{"success":true,"t":' + now + ',"etag":"' + etag + '","rooms":' + roomsJson + "}";
+    const testJson = JSON.stringify(testRooms);
+    etagTest = "T" + crypto_.createHash("sha1").update(testJson).digest("base64").slice(0, 15);
+    payloadTest = '{"success":true,"t":' + now + ',"etag":"' + etagTest + '","rooms":' + testJson + "}";
     builtAt = now;
     dirty = false;
   }
@@ -252,12 +266,14 @@ module.exports = function registerLiveList(app, { admin, db }) {
         if (Date.now() - builtAt > REBUILD_MS || !payload) build();
       }
       res.set("Cache-Control", "private, max-age=5");
+      const isTester = testers().has(decoded.uid);
+      const myEtag = isTester ? etagTest : etag;
       // list badli nahi -> chhota jawab (phone apni purani list rakhta hai)
       const have = req.headers["x-list-etag"];
-      if (have && typeof have === "string" && have === etag) {
-        return res.type("application/json").send('{"success":true,"same":true,"etag":"' + etag + '"}');
+      if (have && typeof have === "string" && have === myEtag) {
+        return res.type("application/json").send('{"success":true,"same":true,"etag":"' + myEtag + '"}');
       }
-      res.type("application/json").send(payload);
+      res.type("application/json").send(isTester ? payloadTest : payload);
     } catch (err) {
       return res.status(401).json({ success: false, error: "Authentication failed" });
     }
