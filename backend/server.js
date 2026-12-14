@@ -5893,15 +5893,16 @@ app.post("/official/remove-foryou", generalLimiter, verifyUser, requireOfficialO
       // pehle se hata hua -> dobara warning nahi
       if (v.forYouRemoved === true) return { already: true, ownerId };
       const now = Date.now();
+      // FIRESTORE NIYAM: transaction me pehle SAARE read, phir write (warna "Remove failed")
+      const uRef = isValidUid(ownerId) ? db.collection("users").doc(ownerId) : null;
+      const uSnap = uRef ? await tx.get(uRef) : null;
       tx.set(
         vRef,
         { forYouRemoved: true, forYouRemovedBy: req.user.uid, forYouRemovedAt: now, fyWarning: true },
         { merge: true }
       );
-      if (!isValidUid(ownerId)) return { ownerId: "" };
-      const uRef = db.collection("users").doc(ownerId);
-      const uSnap = await tx.get(uRef);
-      const u = uSnap.exists ? uSnap.data() || {} : {};
+      if (!uRef) return { ownerId: "" };
+      const u = uSnap && uSnap.exists ? uSnap.data() || {} : {};
       const warnings = Number(u.fyWarnings || 0) + 1;
       let since = Number(u.fyWarnSinceFreeze || 0) + 1;
       let level = Number(u.fyFreezeLevel || 0);
