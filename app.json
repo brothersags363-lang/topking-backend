@@ -116,12 +116,13 @@
             "enableProguardInReleaseBuilds": true,
             "enableShrinkResourcesInReleaseBuilds": true,
             "kotlinVersion": "2.2.0",
-            "extraProguardRules": "-keep class expo.modules.livepip.** { *; }"
+            "extraProguardRules": "-keep class expo.modules.livepip.** { *; }\n-keep class org.webrtc.** { *; }\n-keep class com.livekit.** { *; }\n-keep class livekit.** { *; }"
           }
         }
       ],
       "./plugins/withLargeHeap",
-      "./plugins/withLivePip"
+      "./plugins/withLivePip",
+      "@livekit/react-native-expo-plugin"
     ],
     "experiments": {
       "typedRoutes": true

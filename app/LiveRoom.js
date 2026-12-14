@@ -123,6 +123,7 @@ import { useRoomMusic, MusicFab, MusicSheet as _MusicSheet } from '../components
 
 import { useSafeAreaInsets, SafeAreaProvider } from 'react-native-safe-area-context';
 import { callApi } from '../utils/api';
+import { createLkEngine } from '../utils/lkEngine';
 import ViewerJoinSheet from '../components/live/ViewerJoinSheet'; // listener: Tiki jaisa join sheet
 import GuestPanel from '../components/live/GuestPanel';         // Tiki jaisa: Waiting | Viewers | Friends | Family
 import JoinInviteCard from '../components/live/JoinInviteCard'; // "Invitation to connect"
@@ -420,6 +421,7 @@ const agoraInitPromiseRef = useRef(null);
 const agoraJoinStartedRef = useRef(false);
 
 const agoraEngineRef = useRef(null);
+const lkFailedRef = useRef(false); // apna server (LiveKit) fail hua -> Agora par
 const agoraKickRef = useRef(false);   // initAgora ek hi baar schedule ho
 
 // ===== AGORA MINUTES SAVER =====
@@ -3588,6 +3590,13 @@ const initAgora = async (userRole) => {
       log("AGORA INIT ROLE =", userRole, "UID =", numericUid);
       log("AGORA AUTH USER =", firebaseUser.uid);
 
+      // APNA SERVER (LiveKit): server batata hai ye room kahan chale (abhi sirf official host ka room).
+      // Agora token ke saath-saath (parallel) poochha jaata hai -> join me der nahi.
+      const lkPromise = lkFailedRef.current
+        ? Promise.resolve(null)
+        : callApi('/live/lk-token', { roomId }, { timeoutMs: 5000 })
+            .then((r) => (r && r.use && r.url && r.token ? r : null))
+            .catch(() => null);
             const tokenData = await fetchAgoraToken(numericUid, firebaseIdToken);
 
       const token = tokenData.token;
@@ -3596,7 +3605,14 @@ const initAgora = async (userRole) => {
       voiceDiagnosticRef.current = { ...voiceDiagnosticRef.current, agora: "Token OK / Joining..." };
       setMyAgoraUid(backendUid);
 
-      engine = createAgoraRtcEngine();
+      const lk = await lkPromise;
+      if (lk) {
+        log("LIVEKIT: apne server par join", lk.url);
+        voiceDiagnosticRef.current = { ...voiceDiagnosticRef.current, agora: "LiveKit joining..." };
+        engine = createLkEngine({ url: lk.url, token: lk.token, uid: backendUid });
+      } else {
+        engine = createAgoraRtcEngine();
+      }
       engine.initialize({ appId: "f75d0020d44345edb12bbf6847ef3d38" });
       // ===== MUSIC-FRIENDLY AUDIO =====
       // true  -> doosre app (Saavn/VLC/YT Music...) ka song live me bhi chalta rahe aur
@@ -3770,6 +3786,8 @@ const initAgora = async (userRole) => {
       if (exitingRef.current || roomEndedRef.current) { releaseAgora(); }
     } catch (error) {
       log("AGORA INIT ERROR =", error?.message || error);
+      // LiveKit se judna fail -> agli koshish Agora par (live kabhi na ruke)
+      if (engine && engine.__isLivekit) lkFailedRef.current = true;
       voiceDiagnosticRef.current = { ...voiceDiagnosticRef.current, agora: `Failed: ${error?.message || error}`, mic: false };
       try { if (engine) engine.release(); } catch (_) {}
       agoraEngineRef.current = null;

@@ -20,7 +20,21 @@ const RULES = [
       "Copied or re-uploaded videos will be removed and action may be taken on your account.",
     ],
     tick: "5 videos x 300+ views this month = White Tick",
-    note: "Ticks are earned every calendar month. Only videos you post in the current month count, and fake views are never counted. See the next point for the White, Grey V and Blue ticks.",
+    note: "Ticks are earned every calendar month. Only videos you post in the current month count, and fake views are never counted. See point 3 for the White, Grey V and Blue ticks.",
+  },
+  {
+    n: 2, t: "For You – Yellow Warning and Freeze",
+    p: "TopKing officials check videos in For You. If your video breaks the rules, it is removed from For You and you get a YELLOW WARNING.",
+    l: [
+      "Do not post a video made only from photos (a photo slideshow).",
+      "Do not post a video that shows the logo or watermark of any other app.",
+      "Do not post copied, downloaded or re-uploaded videos, or any content that breaks these guidelines.",
+      "A removed video gets a yellow \"Rules not followed\" mark on its thumbnail in your profile. It still plays on your profile, but never in For You again.",
+      "You can see your total warnings on your own profile.",
+      "More than 10 warnings (the 11th warning): your account is FROZEN for 15 days. During this time none of your videos will show in For You, no matter how many you post.",
+      "After that, more than 3 new warnings (the 4th warning): your account is FROZEN for 30 days. Every further 4th warning adds another 30 days.",
+    ],
+    note: "Warnings and freezes are given only by TopKing officials and cannot be removed by yourself. Post only original videos to keep your videos in For You.",
   },
   {
     n: 2, t: "Verified Ticks – White, Grey V and Blue",

@@ -7701,6 +7701,8 @@ app.post("/admin/withdrawal-status", generalLimiter, verifyUser, requireAdminDoc
 // NOTE: ye routes 404 handler se PEHLE register hone chahiye (warna /live/list aur /live/gift 404 dete the)
 // Live list: server ek baar rooms sunta hai, phones ko cache se list milti hai (Firestore reads bachte hain)
 require("./liveList")(app, { admin, db });
+// APNA LIVE SERVER (LiveKit) - test: sirf official host ke Audio Room
+require("./livekitToken")(app, { db, verifyUser, generalLimiter });
 // EK ID = EK HI LIVE: ek user 2+ live ki audience me ho to sirf sabse naye me rakho (baaki se hatao)
 try {
   require("./singleLiveGuard")({ admin, db });
