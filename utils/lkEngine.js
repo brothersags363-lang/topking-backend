@@ -84,10 +84,22 @@ export function createLkEngine({ url, token, uid }) {
     return Number.isFinite(n) ? n : 0;
   };
 
+  // AGORA JAISA: jisne song chalaya uska mic mute / seat chhodna -> song bhi doosron ke liye chup
+  // (Agora me song mic ki awaaz ke saath hi jaata tha). Unmute -> wapas pehle wali awaaz.
+  let musicSilenced = false;
+  const syncMusicMute = (micOn) => {
+    if (!iStartedMusic) return;
+    const want = !micOn;
+    if (want === musicSilenced) return;
+    musicSilenced = want;
+    music('volume', { volume: want ? 0 : mixVol });
+  };
+
   const applyMic = () => {
     micChain = micChain.then(async () => {
       if (!room || !joined || left) return;
       const on = roleB && localAudio && publish && !micMuted;
+      syncMusicMute(on);
       try {
         await room.localParticipant.setMicrophoneEnabled(on);
       } catch (e) {
@@ -267,7 +279,9 @@ export function createLkEngine({ url, token, uid }) {
         if (!conn.channelId) return -1;
         const url = await uploadSong(path);
         if (!url) return -1;
-        const r = await music('play', { url, pos: 0, volume: mixVol });
+        const micOn = roleB && localAudio && publish && !micMuted;
+        musicSilenced = !micOn;
+        const r = await music('play', { url, pos: 0, volume: micOn ? mixVol : 0 });
         if (r && r.success) { iStartedMusic = true; return 0; }
         return -1;
       } catch (_) {
@@ -277,7 +291,11 @@ export function createLkEngine({ url, token, uid }) {
     async stopAudioMixing() { iStartedMusic = false; await music('stop'); return 0; },
     async pauseAudioMixing() { await music('pause'); return 0; },
     async resumeAudioMixing() { await music('resume'); return 0; },
-    async adjustAudioMixingVolume(v) { mixVol = Math.max(0, Math.min(100, Number(v) || 0)); await music('volume', { volume: mixVol }); return 0; },
+    async adjustAudioMixingVolume(v) {
+      mixVol = Math.max(0, Math.min(100, Number(v) || 0));
+      if (!musicSilenced) await music('volume', { volume: mixVol }); // mute me ho to sirf yaad rakho
+      return 0;
+    },
     async setAudioMixingPosition(ms) { await music('seek', { pos: (Number(ms) || 0) / 1000 }); return 0; },
     async getAudioMixingDuration() { const st = await musicState(); return Math.round((st.dur || 0) * 1000); },
     async getAudioMixingCurrentPosition() { const st = await musicState(); return Math.round((st.pos || 0) * 1000); },
