@@ -8,7 +8,7 @@
 // badla hai, baaki seat / mic / mute / bolne ki chamak sab pehle jaisa.
 //
 // Agora ke numeric uid hi LiveKit identity hain (String(uid)) -> seat, mute, glow sab same.
-// Music (startAudioMixing) abhi nahi: -1 lautata hai, RoomMusic khud "fail" sambhal leta hai.
+// Music: phone ka gaana R2 par -> apne server ka music bot sabko bajata hai (startAudioMixing jaisa).
 // =====================================================================
 /* eslint-disable */
 
@@ -26,11 +26,39 @@ function libs() {
 
 const BROADCASTER = 1; // ClientRoleType.ClientRoleBroadcaster
 
+import * as FileSystem from 'expo-file-system/legacy';
+import { callApi } from './api';
+
+// phone ka gaana -> R2 (ek gaana ek hi baar upload; dobara bajane par turant)
+const uploaded = new Map(); // local path -> https url
+const TYPES = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg' };
+async function uploadSong(path) {
+  const key = String(path || '');
+  if (!key) return null;
+  if (uploaded.has(key)) return uploaded.get(key);
+  const ext = (key.split('?')[0].split('.').pop() || '').toLowerCase();
+  const contentType = TYPES[ext] || 'audio/mpeg';
+  const r = await callApi('/upload-audio-url', { contentType }, { timeoutMs: 20000 });
+  if (!r || !r.uploadUrl || !r.audioUrl) return null;
+  const fileUri = /^[a-z]+:\/\//i.test(key) ? key : 'file://' + key.split('/').map((x) => encodeURIComponent(x)).join('/');
+  const up = await FileSystem.uploadAsync(r.uploadUrl, fileUri, {
+    httpMethod: 'PUT',
+    headers: { 'Content-Type': contentType },
+    uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+  });
+  if (!up || up.status < 200 || up.status >= 300) return null;
+  uploaded.set(key, r.audioUrl);
+  if (uploaded.size > 60) uploaded.delete(uploaded.keys().next().value);
+  return r.audioUrl;
+}
+
 export function createLkEngine({ url, token, uid }) {
   const { rn, client } = libs();
   const { Room, RoomEvent } = client;
 
-  let h = {};
+  // Agora jaisa: kai handler ek saath (LiveRoom + RoomMusic). Pehle ek hi tha -> Music kholte hi
+  // LiveRoom ka (bolne ki chamak / kaun aaya) handler mit jaata tha.
+  let handlers = [];
   let room = null;
   let joined = false;
   let left = false;
@@ -46,8 +74,11 @@ export function createLkEngine({ url, token, uid }) {
 
   const conn = { channelId: '', localUid: Number(uid) || 0 };
   const call = (name, ...a) => {
-    try { if (h && typeof h[name] === 'function') h[name](...a); } catch (_) {}
+    handlers.slice().forEach((h) => {
+      try { if (h && typeof h[name] === 'function') h[name](...a); } catch (_) {}
+    });
   };
+  const isBot = (p) => String((p && p.identity) || '').startsWith('music_');
   const numOf = (p) => {
     const n = Number(p && p.identity);
     return Number.isFinite(n) ? n : 0;
@@ -87,7 +118,7 @@ export function createLkEngine({ url, token, uid }) {
     volTimer = setInterval(() => {
       if (!room || left) return;
       try {
-        const list = (room.activeSpeakers || []).map((p) => ({
+        const list = (room.activeSpeakers || []).filter((p) => !isBot(p)).map((p) => ({
           uid: p.isLocal ? 0 : numOf(p),
           volume: Math.max(40, Math.round((p.audioLevel || 0) * 255)),
         }));
@@ -97,8 +128,18 @@ export function createLkEngine({ url, token, uid }) {
   };
 
   const wire = (r) => {
-    r.on(RoomEvent.ParticipantConnected, (p) => call('onUserJoined', conn, numOf(p), 0));
-    r.on(RoomEvent.ParticipantDisconnected, (p) => call('onUserOffline', conn, numOf(p), 0));
+    r.on(RoomEvent.ParticipantConnected, (p) => { if (!isBot(p)) call('onUserJoined', conn, numOf(p), 0); });
+    r.on(RoomEvent.ParticipantDisconnected, (p) => { if (!isBot(p)) call('onUserOffline', conn, numOf(p), 0); });
+    // music bot: song khatam / fail -> RoomMusic ko Agora jaisa event (agla song wahi chalata hai)
+    r.on(RoomEvent.DataReceived, (payload, p) => {
+      if (!isBot(p)) return;
+      try {
+        const m = JSON.parse(typeof payload === 'string' ? payload : String.fromCharCode.apply(null, Array.from(payload)));
+        if (!m || m.t !== 'music') return;
+        if (m.e === 'end') call('onAudioMixingStateChanged', 713, 723); // STOPPED, ALL_LOOPS_COMPLETED
+        else if (m.e === 'fail') call('onAudioMixingStateChanged', 714, 0); // FAILED
+      } catch (_) {}
+    });
     r.on(RoomEvent.TrackSubscribed, (track, pub) => {
       if (remoteMuted) { try { pub.setSubscribed(false); } catch (_) {} }
     });
@@ -116,13 +157,26 @@ export function createLkEngine({ url, token, uid }) {
     });
   };
 
+  // ---- music helpers ----
+  let mixVol = 100;
+  let iStartedMusic = false; // is phone ne song chalaya -> room chhodte waqt band karo (bot khaali room me na baje)
+  const music = (action, extra) =>
+    callApi('/live/music', { roomId: conn.channelId, action, ...(extra || {}) }, { timeoutMs: 20000 }).catch(() => null);
+  let stateCache = { at: 0, v: { pos: 0, dur: 0 } };
+  const musicState = async () => {
+    if (Date.now() - stateCache.at < 900) return stateCache.v; // sheet ka poll halka
+    const r = await music('state');
+    stateCache = { at: Date.now(), v: r && r.success !== false ? r : { pos: 0, dur: 0 } };
+    return stateCache.v;
+  };
+
   const engine = {
     __isLivekit: true,
 
     // ---- setup (Agora wale; LiveKit me zaroorat nahi) ----
     initialize() { return 0; },
-    registerEventHandler(x) { h = x || {}; return 0; },
-    unregisterEventHandler() { h = {}; return 0; },
+    registerEventHandler(x) { if (x && handlers.indexOf(x) < 0) handlers.push(x); return 0; },
+    unregisterEventHandler(x) { handlers = x ? handlers.filter((y) => y !== x) : []; return 0; },
     enableAudio() { return 0; },
     setAudioProfile() { return 0; },
     setParameters() { return 0; },
@@ -181,7 +235,7 @@ export function createLkEngine({ url, token, uid }) {
       joined = true;
       call('onJoinChannelSuccess', conn, conn.localUid, 0);
       try {
-        room.remoteParticipants.forEach((p) => call('onUserJoined', conn, numOf(p), 0));
+        room.remoteParticipants.forEach((p) => { if (!isBot(p)) call('onUserJoined', conn, numOf(p), 0); });
       } catch (_) {}
       if (remoteMuted) applyRemote();
       await applyMic();
@@ -190,6 +244,7 @@ export function createLkEngine({ url, token, uid }) {
     },
 
     leaveChannel() {
+      if (iStartedMusic && conn.channelId) { iStartedMusic = false; music('stop'); }
       left = true;
       joined = false;
       stopVol();
@@ -201,19 +256,31 @@ export function createLkEngine({ url, token, uid }) {
     },
     release() {
       engine.leaveChannel();
-      h = {};
+      handlers = [];
       return 0;
     },
 
-    // ---- MUSIC: abhi apne server par nahi (RoomMusic -1 dekh kar khud ruk jaata hai) ----
-    startAudioMixing() { return -1; },
-    stopAudioMixing() { return 0; },
-    pauseAudioMixing() { return 0; },
-    resumeAudioMixing() { return 0; },
-    adjustAudioMixingVolume() { return 0; },
-    setAudioMixingPosition() { return 0; },
-    getAudioMixingDuration() { return 0; },
-    getAudioMixingCurrentPosition() { return 0; },
+    // ---- MUSIC (apne server ka music bot) ----
+    // Phone ka gaana R2 par upload -> bot room me sabko bajata hai (echo nahi, sab ek saath).
+    async startAudioMixing(path) {
+      try {
+        if (!conn.channelId) return -1;
+        const url = await uploadSong(path);
+        if (!url) return -1;
+        const r = await music('play', { url, pos: 0, volume: mixVol });
+        if (r && r.success) { iStartedMusic = true; return 0; }
+        return -1;
+      } catch (_) {
+        return -1;
+      }
+    },
+    async stopAudioMixing() { iStartedMusic = false; await music('stop'); return 0; },
+    async pauseAudioMixing() { await music('pause'); return 0; },
+    async resumeAudioMixing() { await music('resume'); return 0; },
+    async adjustAudioMixingVolume(v) { mixVol = Math.max(0, Math.min(100, Number(v) || 0)); await music('volume', { volume: mixVol }); return 0; },
+    async setAudioMixingPosition(ms) { await music('seek', { pos: (Number(ms) || 0) / 1000 }); return 0; },
+    async getAudioMixingDuration() { const st = await musicState(); return Math.round((st.dur || 0) * 1000); },
+    async getAudioMixingCurrentPosition() { const st = await musicState(); return Math.round((st.pos || 0) * 1000); },
   };
 
   return engine;

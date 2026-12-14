@@ -52,7 +52,12 @@ function numUid(uid) {
 }
 
 module.exports = function registerLivekitToken(app, { db, verifyUser, generalLimiter }) {
-  const URL = String(process.env.LIVEKIT_URL || "").trim();
+  // "live.topkingapp.com" likha ho to bhi "wss://live.topkingapp.com" bana do (warna phone: "Invalid URL")
+  const URL = (() => {
+    let u = String(process.env.LIVEKIT_URL || "").trim().replace(/^["']|["']$/g, "").replace(/\/+$/, "");
+    if (u && !/^wss?:\/\//i.test(u)) u = "wss://" + u.replace(/^https?:\/\//i, "");
+    return u;
+  })();
   const KEY = String(process.env.LIVEKIT_API_KEY || "").trim();
   const SECRET = String(process.env.LIVEKIT_API_SECRET || "").trim();
   const ready = () => !!(URL && KEY && SECRET) && String(process.env.LIVEKIT_ENABLED || "1") !== "0";
@@ -87,7 +92,8 @@ module.exports = function registerLivekitToken(app, { db, verifyUser, generalLim
     try {
       const r = await db.collection("rooms").doc(roomId).get();
       const hostId = r.exists ? String((r.data() || {}).hostId || roomId) : String(roomId);
-      use = await isOfficial(hostId);
+      // official host wala auto-test sirf LIVEKIT_OFFICIAL=1 par (official ka live public hai -> asli users aa jaate the)
+      use = String(process.env.LIVEKIT_OFFICIAL || "") === "1" ? await isOfficial(hostId) : false;
     } catch (_) {
       use = false;
     }
@@ -122,6 +128,72 @@ module.exports = function registerLivekitToken(app, { db, verifyUser, generalLim
       console.error("LK TOKEN ERROR:", e && e.message);
       // galti ho to Agora par chalo (live kabhi na ruke)
       return res.json({ success: true, use: false });
+    }
+  });
+
+  // ---------------- MUSIC (apne server par) ----------------
+  // App -> yahan (host / seat wala hi) -> DigitalOcean music bot (MUSIC_KEY ke saath).
+  // body: { roomId, action: play|pause|resume|seek|volume|stop|state, url?, pos?, volume? }
+  const MUSIC_API = String(process.env.MUSIC_API || "").trim().replace(/\/+$/, "");
+  const MUSIC_KEY = String(process.env.MUSIC_KEY || "").trim();
+  const ACTIONS = new Set(["play", "pause", "resume", "seek", "volume", "stop", "state"]);
+  const seatCache = new Map(); // roomId -> { ids:Set, at }
+  async function canControl(roomId, uid) {
+    const c = seatCache.get(roomId);
+    let ids = c && Date.now() - c.at < 5000 ? c.ids : null;
+    if (!ids) {
+      ids = new Set();
+      try {
+        const r = await db.collection("rooms").doc(roomId).get();
+        const d = r.exists ? r.data() || {} : {};
+        if (d.hostId) ids.add(String(d.hostId));
+        Object.values(d.seatsData || {}).forEach((st) => { if (st && st.userId) ids.add(String(st.userId)); });
+      } catch (_) {}
+      seatCache.set(roomId, { ids, at: Date.now() });
+      if (seatCache.size > 3000) seatCache.clear();
+    }
+    return ids.has(String(uid)) || String(roomId) === String(uid);
+  }
+
+  app.post("/live/music", generalLimiter, verifyUser, async (req, res) => {
+    try {
+      const uid = req.user && req.user.uid;
+      const b = req.body || {};
+      const roomId = String(b.roomId || "");
+      const action = String(b.action || "");
+      if (!MUSIC_API || !MUSIC_KEY) return res.status(503).json({ success: false, error: "Music off" });
+      if (!/^[A-Za-z0-9_-]{3,128}$/.test(roomId) || !ACTIONS.has(action)) {
+        return res.status(400).json({ success: false, error: "Bad request" });
+      }
+      if (action !== "state" && !(await canControl(roomId, uid))) {
+        return res.status(403).json({ success: false, error: "Only host / seat can play music" });
+      }
+      const payload = { room: roomId };
+      if (action === "play") {
+        const url = String(b.url || "");
+        const base = String(process.env.R2_PUBLIC_URL || "").replace(/\/+$/, "");
+        // sirf apne R2 ke music/ wale gaane (koi bahar ka link nahi)
+        const okUrl = url.startsWith("https://") && ((base && url.startsWith(base + "/music/")) || /\/music\/[A-Za-z0-9-]+\.(mp3|m4a|aac|wav|ogg)$/.test(url));
+        if (!okUrl) return res.status(400).json({ success: false, error: "Bad song" });
+        payload.url = url;
+        payload.pos = Number(b.pos) || 0;
+        if (b.volume != null) payload.volume = Number(b.volume);
+      }
+      if (action === "seek") payload.pos = Number(b.pos) || 0;
+      if (action === "volume") payload.volume = Number(b.volume);
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 15000);
+      const r = await fetch(MUSIC_API + "/" + action, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-music-key": MUSIC_KEY },
+        body: JSON.stringify(payload),
+        signal: ctrl.signal,
+      }).finally(() => clearTimeout(t));
+      const j = await r.json().catch(() => ({}));
+      return res.status(r.ok ? 200 : 502).json({ success: r.ok, ...j });
+    } catch (e) {
+      console.error("MUSIC ERROR:", e && e.message);
+      return res.status(502).json({ success: false, error: "Music server error" });
     }
   });
 
