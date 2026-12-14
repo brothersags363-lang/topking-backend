@@ -194,7 +194,13 @@ module.exports = function registerLiveList(app, { admin, db }) {
     maps.ts.forEach((v, k) => all.set(k, v));
     maps.num.forEach((v, k) => all.set(k, v));
     const rooms = [];
-    all.forEach((r) => { if (isAlive(r, now)) rooms.push(r); });
+    // APNA SERVER TEST: LIVEKIT_ROOMS wale room All Live me CHHUPE (purane app wale user galti se na aayein).
+    // Tester host ki profile / share link se aata hai.
+    const hidden = new Set(String(process.env.LIVEKIT_ROOMS || "").split(",").map((x) => x.trim()).filter(Boolean));
+    all.forEach((r, k) => {
+      const host = String((r && (r.hostId || r.ownerId || r.userId)) || "");
+      if (isAlive(r, now) && !hidden.has(String(k)) && !(host && hidden.has(host))) rooms.push(r);
+    });
     const roomsJson = JSON.stringify(rooms);
     // BANDWIDTH: list ka "fingerprint". Phone pichhla etag bheje aur list wahi ho -> poori list
     // (10-50 KB) ki jagah ~60 byte ka jawab. (Bill me sabse bada kharcha yahi list thi.)

@@ -89,14 +89,23 @@ module.exports = function registerLivekitToken(app, { db, verifyUser, generalLim
     const c = decide.get(roomId);
     if (c && Date.now() - c.at < 5 * 60 * 1000) return c.use;
     let use = false;
+    let hostId = "";
     try {
       const r = await db.collection("rooms").doc(roomId).get();
-      const hostId = r.exists ? String((r.data() || {}).hostId || roomId) : String(roomId);
+      const d = r.exists ? r.data() || {} : {};
+      hostId = String(d.hostId || d.ownerId || d.userId || (d.seatsData && d.seatsData.seat_1 && d.seatsData.seat_1.userId) || roomId);
+      // LIVEKIT_ROOMS me HOST ka user id bhi chalega (room id alag ho tab bhi)
+      if (forced.has(hostId)) {
+        console.log(`LK DECIDE room=${roomId} host=${hostId} use=true (LIVEKIT_ROOMS)`);
+        decide.set(roomId, { use: true, at: Date.now() });
+        return true;
+      }
       // official host wala auto-test sirf LIVEKIT_OFFICIAL=1 par (official ka live public hai -> asli users aa jaate the)
       use = String(process.env.LIVEKIT_OFFICIAL || "") === "1" ? await isOfficial(hostId) : false;
     } catch (_) {
       use = false;
     }
+    if (forced.size) console.log(`LK DECIDE room=${roomId} host=${hostId || "-"} use=${use}`);
     decide.set(roomId, { use, at: Date.now() });
     if (decide.size > 5000) decide.clear();
     return use;
