@@ -29,6 +29,22 @@ const BROADCASTER = 1; // ClientRoleType.ClientRoleBroadcaster
 import * as FileSystem from 'expo-file-system/legacy';
 import { callApi } from './api';
 
+// ---- TEZ ENTRY: apne server ki chaabi room kholte hi pehle se (Render US me hai, ek call ~0.3-0.5 sec) ----
+const tokCache = new Map(); // roomId -> { at, p }
+export function prefetchLkToken(roomId) {
+  const id = String(roomId || '');
+  if (!id) return Promise.resolve(null);
+  const c = tokCache.get(id);
+  if (c && Date.now() - c.at < 4 * 60 * 1000) return c.p; // token 6 ghante chalta hai
+  const p = callApi('/live/lk-token', { roomId: id }, { timeoutMs: 5000 })
+    .then((r) => (r && r.use && r.url && r.token ? r : null))
+    .catch(() => { tokCache.delete(id); return null; });
+  tokCache.set(id, { at: Date.now(), p });
+  if (tokCache.size > 30) tokCache.delete(tokCache.keys().next().value);
+  return p;
+}
+export function dropLkToken(roomId) { tokCache.delete(String(roomId || '')); }
+
 // phone ka gaana -> R2 (ek gaana ek hi baar upload; dobara bajane par turant)
 const uploaded = new Map(); // local path -> https url
 const TYPES = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg' };
@@ -229,19 +245,32 @@ export function createLkEngine({ url, token, uid }) {
       if (opts && 'publishMicrophoneTrack' in opts) publish = !!opts.publishMicrophoneTrack;
       left = false;
 
-      try {
-        await rn.AudioSession.configureAudio({
-          android: {
-            preferredOutputList: ['speaker'],
-            audioTypeOptions: (rn.AndroidAudioTypePresets && rn.AndroidAudioTypePresets.communication) || undefined,
-          },
-        });
-      } catch (_) {}
-      try { await rn.AudioSession.startAudioSession(); } catch (_) {}
+      // TEZ: phone ka audio taiyaar karna aur server se judna EK SAATH (pehle ek ke baad ek tha)
+      const audioReady = (async () => {
+        try {
+          await rn.AudioSession.configureAudio({
+            android: {
+              preferredOutputList: ['speaker'],
+              audioTypeOptions: (rn.AndroidAudioTypePresets && rn.AndroidAudioTypePresets.communication) || undefined,
+            },
+          });
+        } catch (_) {}
+        try { await rn.AudioSession.startAudioSession(); } catch (_) {}
+      })();
 
-      room = new Room({ adaptiveStream: false, dynacast: false });
+      const AP = client.AudioPresets || {};
+      room = new Room({
+        adaptiveStream: false,
+        dynacast: false,
+        // awaaz: Agora "MusicStandard" jaisi saaf (48 kbps), echo / shor / volume control ON
+        audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        publishDefaults: { audioPreset: AP.music || undefined, dtx: true, red: true },
+      });
       wire(room);
-      await room.connect(url, token, { autoSubscribe: true });
+      await Promise.all([
+        room.connect(url, token, { autoSubscribe: true, peerConnectionTimeout: 12000 }),
+        audioReady,
+      ]);
       if (left) { try { await room.disconnect(); } catch (_) {} return 0; }
 
       joined = true;

@@ -123,7 +123,7 @@ import { useRoomMusic, MusicFab, MusicSheet as _MusicSheet } from '../components
 
 import { useSafeAreaInsets, SafeAreaProvider } from 'react-native-safe-area-context';
 import { callApi } from '../utils/api';
-import { createLkEngine } from '../utils/lkEngine';
+import { createLkEngine, prefetchLkToken, dropLkToken } from '../utils/lkEngine';
 import ViewerJoinSheet from '../components/live/ViewerJoinSheet'; // listener: Tiki jaisa join sheet
 import GuestPanel from '../components/live/GuestPanel';         // Tiki jaisa: Waiting | Viewers | Friends | Family
 import JoinInviteCard from '../components/live/JoinInviteCard'; // "Invitation to connect"
@@ -495,6 +495,9 @@ loadingRef.current = loading;
 // TURANT ENTRY (TikTok jaisa): room ka doc server se bhi (1 sec). Phone ka listener kabhi 5-10 sec
 // leta tha -> "Entering Live Room..." par atakna / 2-3 baar tap. Jo pehle aaye wahi; listener baad me
 // sab taaza rakhta hai.
+// TEZ ENTRY (apna server): chaabi room kholte hi maango, join tak taiyaar
+useEffect(() => { if (roomId) prefetchLkToken(String(roomId)); }, [roomId]);
+
 useEffect(() => {
   if (!roomId) return undefined;
   // HOST (live start kar raha): server seed nahi - host ka role / setup listener se (warna pehle viewer jaisa dikhta)
@@ -3184,10 +3187,13 @@ scheduleAgoraReconnectRef.current = () => {
 useEffect(() => () => { if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current); }, []);
 
 // ---- AGORA MINUTES SAVER: sleep / wake ----
-const sleepVoice = () => {
+const sleepVoice = (why) => {
   if (exitingRef.current || roomEndedRef.current) return;
   if (currentUserRoleRef.current !== "listener") return;   // speaker/host kabhi nahi
   if (!agoraEngineRef.current) return;
+  // APNA SERVER: minute ka paisa nahi -> background me sunte raho (TikTok jaisa), wapas aane par
+  // dobara judne ka intezaar nahi. Sirf 30 min tak phone na chhua ho tab hatao.
+  if (agoraEngineRef.current.__isLivekit && why !== "idle") return;
   voiceSleepRef.current = true;
   releaseAgora();
   isJoinedRef.current = false;
@@ -3224,7 +3230,7 @@ useEffect(() => {
   const idleTimer = VOICE_IDLE_LEAVE_MS > 0 ? setInterval(() => {
     if (AppState.currentState !== "active") return;
     if (Date.now() - lastTouchRef.current > VOICE_IDLE_LEAVE_MS) {
-      sleepVoiceRef.current && sleepVoiceRef.current();
+      sleepVoiceRef.current && sleepVoiceRef.current("idle");
     }
   }, 60000) : null;
   return () => {
@@ -3592,11 +3598,7 @@ const initAgora = async (userRole) => {
 
       // APNA SERVER (LiveKit): server batata hai ye room kahan chale (abhi sirf official host ka room).
       // Agora token ke saath-saath (parallel) poochha jaata hai -> join me der nahi.
-      const lkPromise = lkFailedRef.current
-        ? Promise.resolve(null)
-        : callApi('/live/lk-token', { roomId }, { timeoutMs: 5000 })
-            .then((r) => (r && r.use && r.url && r.token ? r : null))
-            .catch(() => null);
+      const lkPromise = lkFailedRef.current ? Promise.resolve(null) : prefetchLkToken(roomId);
             const tokenData = await fetchAgoraToken(numericUid, firebaseIdToken);
 
       const token = tokenData.token;
@@ -3795,6 +3797,7 @@ const initAgora = async (userRole) => {
       // LiveKit se judna fail -> agli koshish Agora par (live kabhi na ruke)
       if (engine && engine.__isLivekit) {
         lkFailedRef.current = true;
+        dropLkToken(roomId);
         // asli wajah Render logs me ("LK FAIL ...") - andaaza nahi lagana pade
         callApi('/live/lk-error', { roomId, msg: String(error?.message || error).slice(0, 300) }).catch(() => {});
       }
