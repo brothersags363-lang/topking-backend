@@ -1,7 +1,7 @@
 import { notifyComment, notifyLike } from '../../utils/activityNotify';
 import { walletLevelOf } from '../../utils/levelProgress';
 import { openLiveRoom, useLiveHostsMap } from '../../components/liveHosts';
-import { blockIfProfane } from '../../utils/guardText';
+import { blockIfProfane, blockIfLiveText } from '../../utils/guardText';
 import { checkVideoAction, getVideoLocks } from '../../utils/videoLocks';
 import { notifyNewFollower, notifyVideoLike } from '../../utils/pushNotify';
 import PERF from '../../utils/devicePerf';
@@ -41,6 +41,7 @@ import { queueView } from '../../utils/viewQueue';
 import { db } from '../firebaseConfig';
 import { loadDiscover, loadFollow } from '../../utils/homeData';
 import useSwipeTabs from '../../utils/useSwipeTabs';
+import TapHearts from '../../components/TapHearts';
 import { onAuthStateChanged } from '@react-native-firebase/auth';
 import { isFaceVerified } from '../../components/UserTick';
 import { runAfterIdle, auth, AVATAR_FALLBACK, feedKeyExtractor, height } from '../../components/home/feedShared';
@@ -2036,22 +2037,11 @@ const handleFollow = async (targetUserId) => {
 };
 
 
-const handleDoubleTapLike = (videoId) => {
+const handleDoubleTapLike = (videoId, pos) => {
   if (!requireLogin(routerRef.current)) return; // bina login: heart nahi, login page
 
-  // Heart animation (tick badalne se popup dobara mount -> animation replay)
-  unstable_batchedUpdates(() => {
-    setHeartVideoId(videoId);
-    setHeartTick((t) => t + 1);
-  });
-
-  if (heartTimeout.current) {
-    clearTimeout(heartTimeout.current);
-  }
-
-  heartTimeout.current = setTimeout(() => {
-    setHeartVideoId(null);
-  }, 1000);
+  // INSTAGRAM JAISA: jahan ungli lagi wahin peela-gulabi dil (har tap par naya)
+  if (pos && pos.x != null) tapHeartsRef.current?.burst(pos.x, pos.y);
 
   // Agar pehle se like nahi hai tabhi like karo
   if (!localLikes[videoId]) {
@@ -2302,13 +2292,23 @@ const onGridLiveOpen = useCallback((st) => {
 
 const handleDoubleTapLikeRef = useRef(handleDoubleTapLike);
 handleDoubleTapLikeRef.current = handleDoubleTapLike;
-const onDoubleTapLike = useCallback((videoId) => handleDoubleTapLikeRef.current(videoId), []);
+const onDoubleTapLike = useCallback((videoId, pos) => handleDoubleTapLikeRef.current(videoId, pos), []);
+const tapHeartsRef = useRef(null);
+const heartModeRef = useRef(0); // double-tap ke baad jaldi-jaldi tap = aur dil (pause nahi)
 
 // Single tap = play/pause, double tap = like. lastTap/tapTimeout
 // refs hain (already stable), aur setPausedVideoId React ka setState
 // hai (hamesha stable), isliye ye callback bhi hamesha stable rehta hai.
-const onItemPress = useCallback((videoId) => {
+const onItemPress = useCallback((videoId, ev) => {
   const now = Date.now();
+  const pos = ev && ev.pageX != null ? { x: ev.pageX, y: ev.pageY } : null;
+
+  // dil ke baad lagataar tap (Instagram jaisa) -> har tap par naya dil, video pause nahi
+  if (now < heartModeRef.current) {
+    heartModeRef.current = now + 450;
+    onDoubleTapLike(videoId, pos);
+    return;
+  }
 
   if (lastTap.current && (now - lastTap.current) < 250) {
     if (tapTimeout.current) {
@@ -2316,7 +2316,8 @@ const onItemPress = useCallback((videoId) => {
       tapTimeout.current = null;
     }
     lastTap.current = null;
-    onDoubleTapLike(videoId);
+    heartModeRef.current = now + 450;
+    onDoubleTapLike(videoId, pos);
     return;
   }
 
@@ -2740,7 +2741,7 @@ const postComment = async () => {
 
   const text = commentTextRef.current.trim();
 
-  if (blockIfProfane(text)) return;
+  if (blockIfLiveText(text)) return;
   const videoId = selectedVideoId;
   if (!text || !videoId) return;
 
@@ -2824,7 +2825,7 @@ const postReply = async () => {
 
   const text = commentTextRef.current.trim();
 
-  if (blockIfProfane(text)) return;
+  if (blockIfLiveText(text)) return;
   const videoId = selectedVideoId;
   const parent = replyingTo;
   if (!text || !videoId || !parent) return;
@@ -3241,7 +3242,8 @@ disableIntervalMomentum={true}
         initialScrollIndex={initialIndexRef.current}
       />
 
-
+      {/* DOUBLE-TAP DIL (Instagram jaisa, peela -> gulabi): tap ki jagah par */}
+      <TapHearts ref={tapHeartsRef} />
 
       {/* TOP BAR: Live icon | Discover | Follow | For You (Tiki style) */}
       <FeedTopBar

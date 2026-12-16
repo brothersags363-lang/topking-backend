@@ -17,7 +17,7 @@ import { LevelPrefix } from '../components/live/UserLabel';
 import { reportVoiceAbuse } from "../utils/voiceReport";
 import _OfficialLiveTools from "../components/live/OfficialLiveTools";
 import LiveSwipeShell from '../components/live/LiveSwipeShell';
-import { blockIfProfane } from "../utils/guardText";
+import { blockIfProfane, blockIfLiveText } from "../utils/guardText";
   import React, { useEffect, useState, useRef, useCallback, useMemo, memo, forwardRef, useImperativeHandle } from 'react';
 
   import {
@@ -3823,7 +3823,7 @@ initAgoraRef.current = initAgora;
     if (ghostRef.current) return; // ghost chat nahi likhta (pehchana jayega)
     const messageText = (text || '').trim().slice(0, 200);
     if (!messageText) return;
-    if (blockIfProfane(messageText)) return;
+    if (blockIfLiveText(messageText)) return;
     // Host ne chat lock kiya ho to sirf host likh sakta hai
     if (roomData?.chatLocked && !canManage) {
       alert('The host has locked the chat 🔒');

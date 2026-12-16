@@ -11,7 +11,7 @@ import { ChatMenuSheet, ReplyChip, replyFrom } from '../components/live/ChatMenu
 import { UserLabel } from '../components/live/UserLabel';
 import { reportVoiceAbuse } from "../utils/voiceReport";
 import OfficialLiveTools from "../components/live/OfficialLiveTools";
-import { blockIfProfane } from "../utils/guardText";
+import { blockIfProfane, blockIfLiveText } from "../utils/guardText";
 // MultiGuestRoom.js  -> route: /MultiGuestRoom   (params: id)
 // VIDEO multi-guest room: host + 8 guests, sab video par baat kar sakte hain.
 // VideoLive.tsx ke saare features yahan bhi hain:
@@ -1818,7 +1818,7 @@ function MultiGuestRoom() {
     const now = Date.now();
     if (now - lastChatAtRef.current < 1200) return;
     lastChatAtRef.current = now;
-    if (blockIfProfane(t)) return;
+    if (blockIfLiveText(t)) return;
     const messageText = cleanText(t).slice(0, 200);
     const rp = replyTo;
     Keyboard.dismiss();

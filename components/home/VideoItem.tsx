@@ -94,7 +94,7 @@ export const VideoItem = memo(function VideoItem({
     <TouchableOpacity
       activeOpacity={1}
       style={{ width, height: itemHeight, backgroundColor: '#000' }}
-      onPress={() => onItemPress(item.id)}
+      onPress={(e: any) => onItemPress(item.id, e?.nativeEvent)}
     >
 
       {shouldRenderVideo ? (
@@ -127,7 +127,7 @@ export const VideoItem = memo(function VideoItem({
         pointerEvents="box-none"
         style={{ position: 'absolute', top: 0, left: 0, width, height: fullHeight }}
       >
-      {showHeart && <HeartPopup key={heartTick} />}
+      {/* Double-tap dil ab tap ki jagah par (components/TapHearts, feed screen ke upar) */}
 
       {/* PAUSE INDICATOR: tap se video ruke to beech me play icon (taaki pata chale video band hai) */}
       {isPaused && (

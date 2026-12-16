@@ -11,3 +11,13 @@ export function blockIfProfane(text) {
   Alert.alert(PROFANITY_TITLE, PROFANITY_MESSAGE);
   return true;
 }
+
+// LIVE CHAT + COMMENTS: gaali ke saath doosre apps ke naam / number-ID maangna / flirt bhi mana.
+// (Private chat / DM me ye nahi lagta - wahan sirf blockIfProfane.)
+import { findLiveBlocked, LIVE_BLOCK_TITLE, LIVE_BLOCK_MESSAGE } from "./liveWords";
+export function blockIfLiveText(text) {
+  if (blockIfProfane(text)) return true;
+  if (!findLiveBlocked(text).found) return false;
+  Alert.alert(LIVE_BLOCK_TITLE, LIVE_BLOCK_MESSAGE);
+  return true;
+}

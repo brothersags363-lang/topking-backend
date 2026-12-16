@@ -1,5 +1,5 @@
 import { notifyComment } from '../utils/activityNotify';
-import { blockIfProfane } from '../utils/guardText';
+import { blockIfProfane, blockIfLiveText } from '../utils/guardText';
 import React, { useState, useEffect, useCallback, memo } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TextInput, 
@@ -94,7 +94,7 @@ export default function CommentsScreen() {
   const postComment = useCallback(async () => {
     const user = auth.currentUser;
     if (!user || !commentText.trim()) return;
-    if (blockIfProfane(commentText)) return;
+    if (blockIfLiveText(commentText)) return;
     const textToSend = commentText;
     setCommentText(''); 
     Keyboard.dismiss();

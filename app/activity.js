@@ -29,7 +29,7 @@ import FastImage from '../components/FastImage';
 import UserTick from '../components/UserTick';
 import { CommentLike } from '../components/home/CommentLike';
 import { useLiveProfiles, goodImg } from '../utils/messages/useLiveProfiles';
-import { blockIfProfane } from '../utils/guardText';
+import { blockIfProfane, blockIfLiveText } from '../utils/guardText';
 
 const PAGE = 30;
 const DEFAULT_AVATAR = 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
@@ -248,7 +248,7 @@ export default function ActivityScreen() {
     const user = auth.currentUser;
     const text = replyText.trim();
     if (!user || !replyTo || !text) return;
-    if (blockIfProfane(text)) return;
+    if (blockIfLiveText(text)) return;
     const { item } = replyTo;
     setReplyText('');
     setReplyTo(null);

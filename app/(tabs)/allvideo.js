@@ -1,6 +1,6 @@
 import { notifyComment, notifyLike } from '../../utils/activityNotify';
 import { walletLevelOf } from '../../utils/levelProgress';
-import { blockIfProfane } from "../../utils/guardText";
+import { blockIfProfane, blockIfLiveText } from "../../utils/guardText";
 import { checkVideoAction } from "../../utils/videoLocks";
 import { notifyVideoLike } from "../../utils/pushNotify";
 import React, {
@@ -1862,7 +1862,7 @@ export default function App() {
       }
       const text = String(raw || '').trim();
       if (!text || !selectedVideoId) return false;
-      if (blockIfProfane(text)) return false;
+      if (blockIfLiveText(text)) return false;
 
       const videoId = selectedVideoId;
       const ref = doc(collection(db, 'all_videos', videoId, 'comments')); // id pehle se pata
@@ -1899,7 +1899,7 @@ export default function App() {
       const text = String(raw || '').trim();
       const targetCommentId = replyCommentId;
       if (!text || !selectedVideoId || !targetCommentId) return false;
-      if (blockIfProfane(text)) return false;
+      if (blockIfLiveText(text)) return false;
 
       const ref = doc(collection(db, 'all_videos', selectedVideoId, 'comments', targetCommentId, 'replies'));
       const data = { text, ...myIdentity(user.uid), createdAt: serverTimestamp() };

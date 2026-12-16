@@ -36,7 +36,7 @@ import { createLiveSocket } from '../utils/liveSocket';
 import { reportVoiceAbuse } from '../utils/voiceReport';
 import _OfficialLiveTools from '../components/live/OfficialLiveTools';
 import LiveSwipeShell from '../components/live/LiveSwipeShell';
-import { blockIfProfane } from '../utils/guardText';
+import { blockIfProfane, blockIfLiveText } from '../utils/guardText';
 import { notifyNewFollower } from '../utils/pushNotify';
 import React, { useEffect, useRef, useState, useCallback, memo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image, Platform, StatusBar, FlatList, Keyboard, Animated, Easing, PermissionsAndroid, ActivityIndicator, Share, AppState, Alert, Switch, TouchableWithoutFeedback } from 'react-native';
@@ -54,7 +54,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { gifts } from '../assets/giftsData';
 import { callApi } from '../utils/api';
 // @ts-ignore (JS files)
-import GuestPanel from '../components/live/GuestPanel';         // Tiki jaisa: Waiting | Viewers | Friends | Family
+import GuestPanel from '../components/live/GuestPanel';
+import TapHearts from '../components/TapHearts';                    // tap ki jagah peela-gulabi dil
 // @ts-ignore
 import JoinInviteCard from '../components/live/JoinInviteCard';
 import ViewerJoinSheet from '../components/live/ViewerJoinSheet'; // viewer: Voice call / Video call // "Invitation to connect"
@@ -3490,7 +3491,7 @@ function VideoLive() {
     const nowMs = Date.now();
     if (nowMs - lastChatAtRef.current < 600) return; // anti-spam (Tiki jaisa fast)
     lastChatAtRef.current = nowMs;
-    if (blockIfProfane(chatMessage)) return;
+    if (blockIfLiveText(chatMessage)) return;
     const messageText = cleanText(chatMessage.trim()).slice(0, 200);
     const replySnap = replyTo;
     setReplyTo(null);
@@ -3792,6 +3793,7 @@ function VideoLive() {
     },
   });
 
+  const tapHeartsRef = useRef<any>(null);
   const onScreenTap = (e?: any) => {
     Keyboard.dismiss();
     setEmojiOpen(false);
@@ -3805,6 +3807,10 @@ function VideoLive() {
           return;
         }
       }
+    }
+    // tap ki jagah peela-gulabi dil (For You jaisa)
+    if (e?.nativeEvent && e.nativeEvent.pageX != null) {
+      tapHeartsRef.current?.burst(e.nativeEvent.pageX, e.nativeEvent.pageY);
     }
     sendLike();
   };
@@ -4806,6 +4812,7 @@ function VideoLive() {
           <View style={StyleSheet.absoluteFill} />
         </TouchableWithoutFeedback>
       </View>
+      <TapHearts ref={tapHeartsRef} />
 
       {/* PK ke baad 5 sec: yellow "Start PK" (Tiki) -> tap overlay ke UPAR */}
       {isHost && pkEnded && showStartPk && (
