@@ -1,3 +1,4 @@
+import useLiveStackCollapse from '../utils/useLiveStackCollapse';
 import { useBannerSlides } from '../utils/appBanners';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, memo } from 'react';
 import { useBlockedIds } from '../utils/useBlockedIds';
@@ -694,6 +695,7 @@ const TabButton = memo(function TabButton({ label, icon, active, count, onPress 
 // ------------------------------------
 
 export default function AllLive() {
+  useLiveStackCollapse('list'); // purani All Live copy peeche ho to hata do (Back bar-bar All Live na khole)
   const router = useRouter();
   const { blocked: blockedIds } = useBlockedIds(); // BLOCK
   const focused = useScreenFocused();

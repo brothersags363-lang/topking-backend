@@ -245,10 +245,12 @@ function FeedVideo({ uri, fallbackUri, active, thumbnail, near, videoId, isCurre
       const st = stuckRef.current;
       if (Math.abs(ct - st.last) > 0.05) { st.last = ct; st.same = 0; return; } // chal rahi hai (loop bhi)
       st.same += 1;
-      if (st.same < 2 || st.stage >= 2) return; // ~3 sec bina progress
+      // ~3 sec bina progress. PEHLE 2 koshish ke baad haar (video 15+ sec atki rehti thi).
+      // Ab 6 baar tak, har ~4 sec, backup mp4 aur asli link baari-baari.
+      if (st.same < (st.stage === 0 ? 2 : 4) || st.stage >= 6) return;
       st.same = 0;
       st.stage += 1;
-      const next = st.stage === 1 && fallbackUri && fallbackUri !== uri
+      const next = st.stage % 2 === 1 && fallbackUri && fallbackUri !== uri
         ? { uri: fallbackUri, useCaching: false }
         : { uri, useCaching: false };
       try {

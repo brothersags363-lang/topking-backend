@@ -5,6 +5,35 @@ import { useRouter } from "../utils/safeRouter";
 import { doc, getDoc, getDocs, collection, query, where, onSnapshot } from "@react-native-firebase/firestore";
 import { auth, db } from "../app/firebaseConfig";
 import { syncMyFamily } from "../utils/familyUtils";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+// TEZ: kis user ki kaunsi family (naam + logo) yaad -> profile khulte hi Family turant
+// (pehle 3 Firestore read ke baad 10-30 sec me aata tha). Asli jaanch peeche, badla to update.
+const FAM_KEY = "family_cell_v1";
+const famMem = new Map(); // uid -> { id, name, logo } | null
+let famLoaded = false;
+const famReady = AsyncStorage.getItem(FAM_KEY)
+  .then((raw) => {
+    const o = raw ? JSON.parse(raw) : {};
+    Object.keys(o || {}).forEach((k) => { if (!famMem.has(k)) famMem.set(k, o[k]); });
+  })
+  .catch(() => {})
+  .finally(() => { famLoaded = true; });
+let famSaveT = null;
+function famRemember(uid, fam) {
+  const v = fam ? { id: fam.id, name: fam.name || "", logo: fam.logo || "", status: "approved" } : null;
+  const old = famMem.get(uid);
+  if (JSON.stringify(old ?? null) === JSON.stringify(v)) return;
+  famMem.set(uid, v);
+  if (famMem.size > 300) famMem.delete(famMem.keys().next().value);
+  if (famSaveT) return;
+  famSaveT = setTimeout(() => {
+    famSaveT = null;
+    const o = {};
+    famMem.forEach((val, k) => { o[k] = val; });
+    AsyncStorage.setItem(FAM_KEY, JSON.stringify(o)).catch(() => {});
+  }, 1000);
+}
 
 // Profile ke premium card (Rank | Angels | ___) ka teesra khana.
 // - User family me NAHI hai  -> `fallback` dikhata hai (Share button)
@@ -44,10 +73,20 @@ async function findFamilyId(uid, userDoc) {
 export default function FamilyCell({ userId, data, fallback = null, bar = null }) {
   const router = useRouter();
   const [own, setOwn] = useState(undefined);   // users doc (jab data prop na ho)
-  const [fid, setFid] = useState(null);
-  const [fam, setFam] = useState(null);
-
   const uid = userId || data?.uid || data?.id;
+  const [fam, setFam] = useState(() => (uid && famMem.get(uid)) || null);
+  const [fid, setFid] = useState(() => (uid && famMem.get(uid)?.id) || null);
+
+  // phone ki yaad der se khuli (app abhi khula) -> aate hi dikhao
+  useEffect(() => {
+    if (!uid || famLoaded) return;
+    let alive = true;
+    famReady.then(() => {
+      const c = famMem.get(uid);
+      if (alive && c) { setFam((f) => f || c); setFid((x) => x || c.id); }
+    });
+    return () => { alive = false; };
+  }, [uid]);
   const isMe = !!uid && uid === auth.currentUser?.uid;
 
   useEffect(() => {
@@ -66,16 +105,24 @@ export default function FamilyCell({ userId, data, fallback = null, bar = null }
   useEffect(() => {
     if (!uid || !ready) return;
     let alive = true;
-    findFamilyId(uid, userDoc).then((id) => { if (alive) setFid(id); });
+    findFamilyId(uid, userDoc).then((id) => {
+      if (!alive) return;
+      setFid(id);
+      if (!id) { setFam(null); famRemember(uid, null); }
+    });
     return () => { alive = false; };
   }, [uid, ready, userDoc?.familyId]);
 
   useEffect(() => {
-    if (!fid) { setFam(null); return; }
+    if (!fid) return;
     return onSnapshot(doc(db, "families", fid),
-      (s) => setFam(s.exists() && s.data().status === "approved" ? { id: s.id, ...s.data() } : null),
-      () => setFam(null));
-  }, [fid]);
+      (s) => {
+        const f = s.exists() && s.data().status === "approved" ? { id: s.id, ...s.data() } : null;
+        setFam(f);
+        if (uid) famRemember(uid, f);
+      },
+      () => {});
+  }, [fid, uid]);
 
   if (!fam) return fallback;
 

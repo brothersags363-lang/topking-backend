@@ -244,6 +244,7 @@ export default function ProfileScreen() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [hasAgency, setHasAgency] = useState(false);
   const [topGifters, setTopGifters] = useState([]);
+  const [bundleUser, setBundleUser] = useState<any>(null); // server se apna users doc (Family turant)
   const [giftUserCount, setGiftUserCount] = useState(0);
   const [hasStars, setHasStars] = useState(false);
   const [familyShown, setFamilyShown] = useState(false);
@@ -372,6 +373,18 @@ export default function ProfileScreen() {
   const fetchProfileStats = async (uid, totalLikes?) => {
     const b: any = await bundleQuick(uid);
     if (b && b.exists !== false && b.followers != null && b.following != null) {
+      // ANGELS + FAMILY isi server jawab se (Firestore listener kuch phones par 10-20 sec leta tha)
+      if (b.user) {
+        setBundleUser(b.user);
+        const gl = Object.values(b.user.topGifters || {})
+          .filter(Boolean)
+          .map((g: any) => ({ ...g, stars: Number(g.stars || 0) }))
+          .sort((a: any, z: any) => z.stars - a.stars);
+        if (gl.length) {
+          setTopGifters((prev) => (prev.length ? prev : gl.slice(0, ANGEL_SHOW)));
+          setGiftUserCount((x) => x || gl.length);
+        }
+      }
       if (b.likedCount != null) setLikedCount(b.likedCount);
       if (b.rank != null) setUserRank(b.rank);
       setProfileData((prev) =>
@@ -593,6 +606,10 @@ export default function ProfileScreen() {
           if (c.isAdmin) setIsAdmin(true);
           if (c.hasAgency) setHasAgency(true);
           if (c.hasStars) setHasStars(true);
+          if (Array.isArray(c.topGifters) && c.topGifters.length) {
+            setTopGifters((prev) => (prev.length ? prev : c.topGifters));
+            if (c.giftUserCount) setGiftUserCount((x) => x || c.giftUserCount);
+          }
           setLoading(false);
         }
       } catch (e) {}
@@ -686,8 +703,10 @@ export default function ProfileScreen() {
       isAdmin,
       hasAgency,
       hasStars,
+      topGifters, // ANGELS bhi turant (pehle 20-30 sec baad aate the)
+      giftUserCount,
     });
-  }, [loading, videosLoaded, profileData, videos, videoTotal, likedMeCount, likedCount, userRank, isAdmin, hasAgency, hasStars]);
+  }, [loading, videosLoaded, profileData, videos, videoTotal, likedMeCount, likedCount, userRank, isAdmin, hasAgency, hasStars, topGifters, giftUserCount]);
 
   // Edit / Followers page se wapas aane par sirf halka refresh (naam, photo, counts)
   useFocusEffect(
@@ -962,6 +981,7 @@ export default function ProfileScreen() {
           onAngelsPress={() => push('../TopGifters')}
           pill={{ label: 'Share', icon: 'share', onPress: handleShareProfile }}
           familyUserId={myUid}
+          familyData={bundleUser ? { ...bundleUser, uid: myUid } : undefined}
         />
 
         {/* FOR YOU FREEZE / WARNING (sirf apni profile) */}
@@ -1000,7 +1020,7 @@ export default function ProfileScreen() {
         </View>
       </View>
     );
-  }, [profileData, likedMeCount, userRank, topGifters, giftUserCount, hasStars, familyShown, familyChecked, activeTab, videos.length, videoTotal, likedCount, push, onTabChange]);
+  }, [profileData, likedMeCount, userRank, topGifters, giftUserCount, hasStars, familyShown, familyChecked, bundleUser, activeTab, videos.length, videoTotal, likedCount, push, onTabChange]);
 
   if (loading) {
     // Spinner ki jagah page ka dhancha (sirf pehli baar; baad me cache se turant khulta hai)

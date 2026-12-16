@@ -18,14 +18,26 @@ const FIT: Record<string, any> = {
   repeat: 'cover',
 };
 
+// BINA DP wale users: pehle bahar ki websites (avatar.iran.liara.run / ui-avatars / flaticon) se
+// nakli photo aati thi -> dheemi / India me atakti -> khaali ghera (Meetup, live, chat...).
+// Ab phone ke andar ki photo: turant, bina net.
+const LOCAL_AVATAR = require('../assets/default-avatar.png');
+const isFakeAvatar = (u: any) =>
+  typeof u === 'string' &&
+  (u.includes('avatar.iran.liara.run') || u.includes('ui-avatars.com') || u.includes('flaticon.com/512/3135/3135715'));
+const localIfFake = (x: any) => (isFakeAvatar(typeof x === 'string' ? x : x?.uri) ? LOCAL_AVATAR : x);
+
 function pickSource(uri?: string | null, source?: any, fallback?: any) {
   // require(...) / number ya object {uri}
   if (typeof source === 'number') return source;
   const fromSource =
     source && typeof source === 'object' && !Array.isArray(source) ? source.uri : undefined;
   const u = fixCdn(uri || fromSource);
-  if (typeof u === 'string' && u.trim()) return source && fromSource ? { ...source, uri: u } : u;
-  return fallback ?? AVATAR_FALLBACK;
+  if (typeof u === 'string' && u.trim()) {
+    if (isFakeAvatar(u)) return LOCAL_AVATAR;
+    return source && fromSource ? { ...source, uri: u } : u;
+  }
+  return localIfFake(fallback ?? AVATAR_FALLBACK);
 }
 
 // FIX (photo kabhi dikhta kabhi nahi): server se image aate waqt net atakne par pehle
@@ -72,7 +84,7 @@ const FastImageBase = ({
     [onError, src, tries, useFallback]
   );
 
-  const shown = useFallback ? fallback ?? AVATAR_FALLBACK : src;
+  const shown = useFallback ? localIfFake(fallback ?? AVATAR_FALLBACK) : src;
   return (
     <ExpoImage
       {...rest}

@@ -31,6 +31,7 @@ import {
 } from "react-native";
 import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from "../utils/scopedBack";
+import useSwipeTabs from "../utils/useSwipeTabs";
 
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 
@@ -689,6 +690,14 @@ const AgencyJoinCard = memo(function AgencyJoinCard({ ownerId, agencyId }) {
 
 export default function UserProfile() {
   const router = useRouter();
+  // TIKTOK JAISA: For You se right->left swipe par profile khuli -> profile par left->right swipe = wapas
+  // (pehle sirf back button se jaa sakte the, swipe par kuch nahi hota tha)
+  const swipeBack = useSwipeTabs({
+    capture: true,
+    onSwipeRight: () => {
+      try { (router.canGoBack && router.canGoBack()) ? router.back() : router.replace("/"); } catch (e) {}
+    },
+  });
   const viewerOfficial = useIsOfficial() === true; // official ko agency info
   const openAgencyOwner = useCallback(
     (uid) => { if (uid) router.push({ pathname: "/userProfile", params: { userId: uid } }); },
@@ -1622,7 +1631,7 @@ export default function UserProfile() {
             onPress={() => handleTabPress("Videos")}
           >
             <Text style={activeTab === "Videos" ? styles.activeTabText : styles.tabText}>
-              Videos {Math.max(videoTotal, videos.length)}
+              Videos{videosFetched || videos.length || videoTotal ? ` ${Math.max(videoTotal, videos.length)}` : ""}
             </Text>
             <View
               style={[
@@ -1690,7 +1699,7 @@ export default function UserProfile() {
   const topLevelTheme = levelThemeFor(userLevel || 1);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} {...swipeBack}>
       {/* Header */}
       <View style={styles.topBar}>
         <View style={styles.topLeft}>

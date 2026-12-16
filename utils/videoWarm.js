@@ -90,6 +90,8 @@ async function warmOne(job) {
     try { buf = Number(p.bufferedPosition) || 0; } catch (e) {}
     if (st === 'error') break;
     if (buf >= SECS - 0.3) { ok = true; break; }
+    // user ne swipe kiya, nayi saamne wali video load ho rahi -> uska net mat chheeno
+    if (isFeedBusy()) { queue.unshift(job); break; }
   }
   if (cur === me) releaseCur();
   else if (!me.stop) { try { p.release(); } catch (e) {} } // stop wale ko releaseCur pehle hi band kar chuka
@@ -106,9 +108,11 @@ async function pump() {
   running = true;
   try {
     while (queue.length) {
-      // samne wali video abhi shuru nahi hui -> ruko (max 4 sec)
-      const until = Date.now() + 4000;
+      // samne wali video abhi shuru nahi hui -> ruko (PEHLE sirf 4 sec, phir net me ladai = saamne
+      // wali aur atakti thi). Ab jab tak wo chal na pade (max 20 sec, phir bhi na chale to warm chhodo)
+      const until = Date.now() + 20000;
       while (isFeedBusy() && Date.now() < until) await sleep(250);
+      if (isFeedBusy()) { queue = []; break; }
       const job = queue.shift();
       if (!job || warmedById.has(job.id)) continue;
       await warmOne(job);
