@@ -411,7 +411,7 @@ module.exports = function profileApi({ app, db, admin, verifyUser, generalLimite
     if (uids.length) {
       const us = await db.getAll(...uids.map((u) => db.collection("users").doc(u)));
       // FREEZE (bahut warning): fyFreezeUntil tak is user ki koi video For You me nahi
-      us.forEach((u) => { const d = u.exists ? u.data() : null; authors[u.id] = !!d && (faceOk(d) || d.verified === true) && !(Number(d.fyFreezeUntil) > now); });
+      us.forEach((u) => { const d = u.exists ? u.data() : null; authors[u.id] = !!d && (faceOk(d) || d.verified === true) && !(Number(d.fyFreezeUntil) > now) && !d.deletePending; });
     }
     const v = { videos, authors, full: snap.docs.length >= 30 };
     put(feedCache, "first", v);
@@ -466,7 +466,7 @@ module.exports = function profileApi({ app, db, admin, verifyUser, generalLimite
         const color = d && d.verifiedColor === "yellow" ? "yellow" : d && d.verifiedColor === "blue" ? "blue" : "white";
         const v = d
           ? {
-              ok: (faceOk(d) || d.verified === true) && !(Number(d.fyFreezeUntil) > now),
+              ok: (faceOk(d) || d.verified === true) && !(Number(d.fyFreezeUntil) > now) && !d.deletePending, // delete maangi = video nahi
               v: d.verified === true,
               c: color,
               f: faceOk(d),

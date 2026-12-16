@@ -9,8 +9,8 @@ export const SESSION_MSG =
 
 export async function claimSession() {
   try {
-    await callApi('/session/claim', {});
-    return { blocked: false };
+    const r = await callApi('/session/claim', {});
+    return { blocked: false, deleteCancelled: !!(r && r.deleteCancelled) };
   } catch (e) {
     if (e && e.code === 'SESSION_ACTIVE_ELSEWHERE') return { blocked: true, message: e.message || SESSION_MSG };
     return { blocked: false, error: true };

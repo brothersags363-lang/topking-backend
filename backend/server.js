@@ -4097,6 +4097,46 @@ app.post(
   }
 );
 
+// Poori ID mitao: videos, stories, DP, profile, wallet, chats, login. (Admin delete + 7 din wali delete)
+async function deleteUserCompletely(uid) {
+  // 1) User ke saare videos
+  const vids = await db.collection("all_videos").where("userId", "==", uid).get();
+  for (const d of vids.docs) {
+    try { await deleteVideoCompletely(d.id); } catch (e) {
+      console.error("USER VIDEO DELETE ERROR:", d.id, e.message);
+    }
+  }
+
+  // 2) User ki stories (R2 media + doc)
+  const stories = await db.collection("stories").where("userId", "==", uid).get();
+  for (const d of stories.docs) {
+    const s = d.data() || {};
+    const key =
+      typeof s.storagePath === "string" && s.storagePath.startsWith(`stories/${uid}/`)
+        ? s.storagePath
+        : r2KeyFromUrl(s.mediaUrl);
+    await deleteR2Key(key);
+    await d.ref.delete().catch(() => {});
+  }
+
+  // 2b) User ki DP (R2: dp/{uid}/...)
+  await deleteR2Prefix(`dp/${uid}/`);
+
+  // 3) Profile + wallet + baaki user docs
+  await db.recursiveDelete(db.collection("users").doc(uid)).catch(async () => {
+    await db.collection("users").doc(uid).delete();
+  });
+  await db.recursiveDelete(db.collection("wallets").doc(uid)).catch(() => {});
+  await db.collection("userChats").doc(uid).delete().catch(() => {});
+
+  // 4) Login (Firebase Auth) delete
+  try {
+    await admin.auth().deleteUser(uid);
+  } catch (e) {
+    if (e.code !== "auth/user-not-found") throw e;
+  }
+}
+
 app.post(
   "/admin/delete-user",
   generalLimiter,
@@ -4123,42 +4163,7 @@ app.post(
           .json({ success: false, error: "An Admin ID can't be deleted" });
       }
 
-      // 1) User ke saare videos
-      const vids = await db.collection("all_videos").where("userId", "==", uid).get();
-      for (const d of vids.docs) {
-        try { await deleteVideoCompletely(d.id); } catch (e) {
-          console.error("USER VIDEO DELETE ERROR:", d.id, e.message);
-        }
-      }
-
-      // 2) User ki stories (R2 media + doc)
-      const stories = await db.collection("stories").where("userId", "==", uid).get();
-      for (const d of stories.docs) {
-        const s = d.data() || {};
-        const key =
-          typeof s.storagePath === "string" && s.storagePath.startsWith(`stories/${uid}/`)
-            ? s.storagePath
-            : r2KeyFromUrl(s.mediaUrl);
-        await deleteR2Key(key);
-        await d.ref.delete().catch(() => {});
-      }
-
-      // 2b) User ki DP (R2: dp/{uid}/...)
-      await deleteR2Prefix(`dp/${uid}/`);
-
-      // 3) Profile + wallet + baaki user docs
-      await db.recursiveDelete(db.collection("users").doc(uid)).catch(async () => {
-        await db.collection("users").doc(uid).delete();
-      });
-      await db.recursiveDelete(db.collection("wallets").doc(uid)).catch(() => {});
-      await db.collection("userChats").doc(uid).delete().catch(() => {});
-
-      // 4) Login (Firebase Auth) delete
-      try {
-        await admin.auth().deleteUser(uid);
-      } catch (e) {
-        if (e.code !== "auth/user-not-found") throw e;
-      }
+      await deleteUserCompletely(uid);
 
       console.log("ADMIN DELETE USER done:", uid);
       return res.json({ success: true });
@@ -4168,6 +4173,169 @@ app.post(
     }
   }
 );
+
+// =====================================================
+// PERMANENT ID DELETE (user khud, Settings se) — 7 DIN BAAD
+//  - User request kare: ID turant band (login nahi, videos For You me nahi), deleteRequests/{uid} bana
+//  - Saare Official / Admin ko push: "X ne ID delete maangi"
+//  - Official Panel -> "Delete Requests": Undelete (ID wapas chalu) / Delete Now (7 din se pehle ya baad)
+//  - 7 din poore -> server apne aap poori ID mita deta hai (har 30 min jaanch)
+// =====================================================
+const ACCOUNT_DELETE_MS = 7 * 24 * 60 * 60 * 1000;
+
+async function notifyStaffDeleteRequest(uid, username) {
+  try {
+    const [offs, adms] = await Promise.all([
+      db.collection("users").where("isOfficial", "==", true).limit(50).get(),
+      db.collection("admins").limit(20).get(),
+    ]);
+    const ids = new Set([...offs.docs.map((d) => d.id), ...adms.docs.map((d) => d.id)]);
+    ids.delete(uid);
+    const users = ids.size ? await db.getAll(...Array.from(ids).map((u) => db.collection("users").doc(u))) : [];
+    const tokens = users.map((u) => (u.exists ? u.data().fcmToken : null)).filter((t) => typeof t === "string" && t.length < 5000);
+    if (!tokens.length) return;
+    await admin.messaging().sendEachForMulticast({
+      tokens,
+      notification: {
+        title: "ID delete request",
+        body: `@${username || uid} wants to delete their ID. It will be deleted in 7 days unless they log in again. Check Official Panel → Delete Requests.`,
+      },
+      data: { type: "deleteRequest", uid },
+      android: { priority: "high" },
+    });
+  } catch (e) {
+    console.error("DELETE REQUEST PUSH ERROR:", e.message);
+  }
+}
+
+app.post("/account/delete-request", generalLimiter, verifyUser, async (req, res) => {
+  try {
+    const uid = req.user.uid;
+    if (await isStaffUser(uid)) {
+      return res.status(400).json({ success: false, error: "Admin / Official IDs can't be deleted from here" });
+    }
+    const reason = cleanText(req.body && req.body.reason, 300);
+    const uRef = db.collection("users").doc(uid);
+    const uSnap = await uRef.get();
+    const u = uSnap.exists ? uSnap.data() || {} : {};
+    const now = Date.now();
+    const deleteAt = now + ACCOUNT_DELETE_MS;
+    await db.collection("deleteRequests").doc(uid).set({
+      uid,
+      username: u.username || "",
+      name: u.name || "",
+      profileImg: u.profileImg || "",
+      reason,
+      requestedAt: now,
+      deleteAt,
+      status: "pending",
+      wasBanned: u.banned === true,
+    });
+    await uRef.set({ deletePending: { at: now, deleteAt }, session: admin.firestore.FieldValue.delete() }, { merge: true });
+    // ID BAND NAHI: sirf logout. 7 din ke andar khud login kare -> delete apne aap ruk jaata hai.
+    try {
+      await admin.auth().revokeRefreshTokens(uid);
+    } catch (e) {
+      console.error("DELETE REQUEST DISABLE ERROR:", e.code || e.message);
+    }
+    console.log(`ACCOUNT DELETE REQUEST: uid=${uid} user=${u.username || ""} deleteAt=${new Date(deleteAt).toISOString()}`);
+    notifyStaffDeleteRequest(uid, u.username);
+    return res.json({ success: true, deleteAt });
+  } catch (e) {
+    console.error("ACCOUNT DELETE REQUEST ERROR:", e);
+    return res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
+app.post("/official/delete-requests/list", generalLimiter, verifyUser, requireOfficialOrAdmin, async (req, res) => {
+  try {
+    const snap = await db.collection("deleteRequests").where("status", "==", "pending").limit(300).get();
+    const list = snap.docs.map((d) => d.data()).sort((a, b) => (a.deleteAt || 0) - (b.deleteAt || 0));
+    return res.json({ success: true, requests: list, now: Date.now() });
+  } catch (e) {
+    console.error("DELETE REQUESTS LIST ERROR:", e);
+    return res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
+app.post("/official/delete-requests/undelete", generalLimiter, verifyUser, requireOfficialOrAdmin, async (req, res) => {
+  try {
+    const uid = String((req.body && req.body.uid) || "");
+    if (!isValidUid(uid)) return res.status(400).json({ success: false, error: "Invalid user" });
+    const rRef = db.collection("deleteRequests").doc(uid);
+    const r = await rRef.get();
+    if (!r.exists || r.data().status !== "pending") {
+      return res.status(404).json({ success: false, error: "No pending delete request" });
+    }
+    const uRef = db.collection("users").doc(uid);
+    const uSnap = await uRef.get();
+    const ud = uSnap.exists ? uSnap.data() || {} : {};
+    // pehle se ban / device ban tha to band hi rehne do
+    const keepOff = r.data().wasBanned === true || ud.banned === true || ud.deviceBanned === true;
+    if (!keepOff) {
+      try { await admin.auth().updateUser(uid, { disabled: false }); } catch (e) {
+        console.error("UNDELETE ENABLE ERROR:", e.code || e.message);
+      }
+    }
+    if (uSnap.exists) await uRef.update({ deletePending: admin.firestore.FieldValue.delete() });
+    await rRef.update({ status: "cancelled", cancelledBy: req.user.uid, cancelledAt: Date.now() });
+    logModeration(req, "account_undelete", uid, {});
+    return res.json({ success: true });
+  } catch (e) {
+    console.error("UNDELETE ERROR:", e);
+    return res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
+async function runAccountDelete(uid, by) {
+  const rRef = db.collection("deleteRequests").doc(uid);
+  const r = await rRef.get();
+  if (!r.exists || r.data().status !== "pending") return false;
+  if (await isStaffUser(uid)) return false;
+  await rRef.update({ status: "deleting" });
+  try {
+    await deleteUserCompletely(uid);
+    await rRef.update({ status: "deleted", deletedBy: by || "auto", deletedAt: Date.now() });
+    console.log(`ACCOUNT DELETED: uid=${uid} by=${by || "auto (7 din)"}`);
+    return true;
+  } catch (e) {
+    await rRef.update({ status: "pending" }).catch(() => {});
+    throw e;
+  }
+}
+
+app.post("/official/delete-requests/delete-now", generalLimiter, verifyUser, requireOfficialOrAdmin, async (req, res) => {
+  try {
+    const uid = String((req.body && req.body.uid) || "");
+    if (!isValidUid(uid)) return res.status(400).json({ success: false, error: "Invalid user" });
+    const ok = await runAccountDelete(uid, req.user.uid);
+    if (!ok) return res.status(404).json({ success: false, error: "No pending delete request" });
+    logModeration(req, "account_delete_now", uid, {});
+    return res.json({ success: true });
+  } catch (e) {
+    console.error("DELETE NOW ERROR:", e);
+    return res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
+// 7 din poore -> apne aap delete (har 30 min, ek baar me max 10)
+async function autoAccountDeletes() {
+  try {
+    // sirf status par query (alag index ki zarurat nahi), samay yahin jaancho
+    const snap = await db.collection("deleteRequests").where("status", "==", "pending").limit(300).get();
+    const now = Date.now();
+    const due = snap.docs.filter((d) => Number(d.data().deleteAt) <= now).slice(0, 10);
+    for (const d of due) {
+      try { await runAccountDelete(d.id, "auto"); } catch (e) {
+        console.error("AUTO ACCOUNT DELETE ERROR:", d.id, e.message);
+      }
+    }
+  } catch (e) {
+    console.error("AUTO ACCOUNT DELETE JOB ERROR:", e.message);
+  }
+}
+setTimeout(autoAccountDeletes, 2 * 60 * 1000);
+setInterval(autoAccountDeletes, 30 * 60 * 1000);
 
 async function setUserBan(req, res, ban) {
   try {
@@ -4292,8 +4460,22 @@ app.post("/session/claim", generalLimiter, verifyUser, async (req, res) => {
       if (!mine || now - Number(ses.at || 0) > 10 * 60 * 1000) {
         tx.set(ref, { session: { dh, at: now, ...(mine && ses.since ? { since: ses.since } : { since: now }) } }, { merge: true });
       }
-      return { ok: true };
+      return { ok: true, delPending: !!(snap.exists && (snap.data() || {}).deletePending) };
     });
+    // 7 DIN SE PEHLE LOGIN = ID DELETE RUK GAYA (request khatam, videos wapas)
+    if (out.ok && out.delPending) {
+      try {
+        await ref.update({ deletePending: admin.firestore.FieldValue.delete() });
+        await db.collection("deleteRequests").doc(uid).set(
+          { status: "cancelled", cancelledBy: "login", cancelledAt: now },
+          { merge: true }
+        );
+        console.log(`ACCOUNT DELETE CANCELLED (login): uid=${uid}`);
+        return res.json({ success: true, ok: true, deleteCancelled: true });
+      } catch (e) {
+        console.error("DELETE CANCEL ON LOGIN ERROR:", e.message);
+      }
+    }
     if (!out.ok) {
       return res.status(409).json({
         success: false,

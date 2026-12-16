@@ -127,7 +127,7 @@ export default function LoginScreen() {
       } else if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
         Alert.alert('Google Play Services Not Available');
       } else if (error?.code === 'auth/user-disabled') {
-        Alert.alert('Account Banned', 'Your account has been banned by admin.');
+        Alert.alert('Account Disabled', 'This account is disabled (banned, or scheduled for deletion). Contact TopKing support.');
       } else {
         Alert.alert('Error', error?.message || 'Google Sign In Failed');
       }

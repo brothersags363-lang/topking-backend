@@ -81,7 +81,7 @@ export const friendlyAuthError = (code?: string, fallback?: string) => {
     case 'auth/app-not-authorized':
       return 'Phone login is not available on this app build. Please use Google or Username.';
     case 'auth/user-disabled':
-      return 'Your account has been banned by admin.';
+      return 'This account is disabled (banned, or scheduled for deletion). Contact TopKing support.';
     case 'auth/invalid-custom-token':
     case 'auth/custom-token-mismatch':
       return 'Login failed. Please try again.';
@@ -124,6 +124,9 @@ export const finishLogin = async (router: any, user: any, usernameSeed: string) 
     await GoogleSignin.signOut().catch(() => {});
     Alert.alert('Already logged in', ses.message || SESSION_MSG);
     return false;
+  }
+  if ((ses as any).deleteCancelled) {
+    Alert.alert('Welcome back', 'Your account delete request has been cancelled. Your ID is safe.');
   }
 
   await AsyncStorage.setItem('userId', uid);

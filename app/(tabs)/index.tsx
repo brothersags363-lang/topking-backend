@@ -950,7 +950,7 @@ const keepVerifiedAuthors = async (list) => {
             found.add(d.id);
             cache.set(ck(d.id), {
               // FREEZE: warning zyada -> fyFreezeUntil tak koi video For You me nahi
-              ok: (isFaceVerified(u) || u.verified === true) && !(Number(u.fyFreezeUntil) > t),
+              ok: (isFaceVerified(u) || u.verified === true) && !(Number(u.fyFreezeUntil) > t) && !u.deletePending, // ID delete maangi
               t,
             });
           });

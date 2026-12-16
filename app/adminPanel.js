@@ -32,6 +32,7 @@ const ITEMS = [
   { label: "Feedback", icon: "chatbox-ellipses", route: "/feedbackAdmin", bg: "#FFD700", fg: "#000" },
   { label: "Profile Details", icon: "people", route: "/profileDetails", bg: "#8e44ad", fg: "#fff" },
   { label: "Reports", icon: "flag", route: "/reportsAdmin", bg: "#e74c3c", fg: "#fff" },
+  { label: "Delete Requests", icon: "trash", route: "/deleteRequests", bg: "#b91c1c", fg: "#fff" },
   { label: "All Videos", icon: "videocam", route: "/adminVideos", bg: "#16a085", fg: "#fff" },
 ];
 

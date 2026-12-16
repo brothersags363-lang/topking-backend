@@ -13,7 +13,13 @@ import {
   BackHandler,
   Linking,
   Switch,
+  Modal,
+  TextInput,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from "react-native";
+import { callApi } from "../utils/api";
 import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from "../utils/scopedBack";
 
@@ -141,6 +147,34 @@ export default function Settings() {
       Alert.alert("Error", "Could not save the setting, please try again");
     } finally {
       setLockBusy(false);
+    }
+  };
+
+  // PERMANENT ID DELETE: 7 din baad poori ID mit jaayegi (tab tak ID band, Official wapas chalu kar sakta hai)
+  const [delOpen, setDelOpen] = useState(false);
+  const [delText, setDelText] = useState("");
+  const [delReason, setDelReason] = useState("");
+  const [delBusy, setDelBusy] = useState(false);
+  const confirmDelete = async () => {
+    if (delText.trim().toUpperCase() !== "DELETE") {
+      Alert.alert("Type DELETE", "Please type DELETE to confirm.");
+      return;
+    }
+    setDelBusy(true);
+    try {
+      await callApi("/account/delete-request", { reason: delReason.trim() });
+      setDelOpen(false);
+      try { await signOut(auth); } catch (e) {}
+      try { await GoogleSignin.signOut(); } catch (e) {}
+      Alert.alert(
+        "Delete request sent",
+        "Your ID will be permanently deleted after 7 days. If you log in again before that, the delete will be cancelled."
+      );
+      router.replace("/login");
+    } catch (e) {
+      Alert.alert("Error", e.message || "Could not send the request");
+    } finally {
+      setDelBusy(false);
     }
   };
 
@@ -369,9 +403,56 @@ export default function Settings() {
             onPress={handleLogout}
           />
 
+          {!isOfficial && (
+            <Row
+              icon="trash-outline"
+              color="#FF3B30"
+              iconColor="#ff4444"
+              label="Delete Account Permanently"
+              onPress={() => { setDelText(""); setDelReason(""); setDelOpen(true); }}
+            />
+          )}
+
         </View>
 
       </ScrollView>
+
+      <Modal visible={delOpen} transparent animationType="fade" onRequestClose={() => !delBusy && setDelOpen(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={delStyles.bg}>
+          <View style={delStyles.box}>
+            <Text style={delStyles.title}>Delete Account Permanently</Text>
+            <Text style={delStyles.text}>
+              • You will be logged out now and your ID will be permanently deleted after 7 days.{"\n"}
+              • All videos, followers, chats, stars and earnings will be lost forever.{"\n"}
+              • Changed your mind? Just log in again within 7 days and the delete will be cancelled.
+            </Text>
+            <TextInput
+              value={delReason}
+              onChangeText={setDelReason}
+              placeholder="Reason (optional)"
+              placeholderTextColor="#777"
+              maxLength={300}
+              style={delStyles.input}
+            />
+            <TextInput
+              value={delText}
+              onChangeText={setDelText}
+              placeholder="Type DELETE"
+              placeholderTextColor="#777"
+              autoCapitalize="characters"
+              style={delStyles.input}
+            />
+            <View style={delStyles.row}>
+              <TouchableOpacity style={[delStyles.btn, { backgroundColor: "#333" }]} disabled={delBusy} onPress={() => setDelOpen(false)}>
+                <Text style={delStyles.btnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[delStyles.btn, { backgroundColor: "#FF3B30", opacity: delBusy ? 0.6 : 1 }]} disabled={delBusy} onPress={confirmDelete}>
+                {delBusy ? <ActivityIndicator color="#fff" /> : <Text style={delStyles.btnText}>Delete</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
 
     </SafeAreaView>
   );
@@ -580,4 +661,15 @@ paddingTop: 22,
     paddingHorizontal: 30,
   },
 
+});
+
+const delStyles = StyleSheet.create({
+  bg: { flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "center", padding: 22 },
+  box: { backgroundColor: "#1c1c1e", borderRadius: 14, padding: 18 },
+  title: { color: "#FF3B30", fontSize: 18, fontWeight: "bold", marginBottom: 10 },
+  text: { color: "#ddd", fontSize: 13.5, lineHeight: 20, marginBottom: 12 },
+  input: { backgroundColor: "#2c2c2e", color: "#fff", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 10, fontSize: 14 },
+  row: { flexDirection: "row", justifyContent: "space-between", marginTop: 4 },
+  btn: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: "center", marginHorizontal: 4 },
+  btnText: { color: "#fff", fontWeight: "bold", fontSize: 15 },
 });
