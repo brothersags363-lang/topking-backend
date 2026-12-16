@@ -49,6 +49,7 @@ import StickerSheet from '../components/camera/StickerSheet';
 import StickerOverlay from '../components/camera/StickerOverlay';
 import { countDrafts } from '../utils/reelDrafts';
 import Svg, { Circle } from 'react-native-svg';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const FILTER_LIB = require('../constants/filterLibrary');
 const VIDEO_FX = require('../constants/videoFx');
@@ -383,6 +384,11 @@ const SpeedBar = React.memo(({ value, onChange, bottom, locked }: any) => (
 
 // Live/Audio permission cache (app chalne tak yaad rahega)
 let liveAccessCache: { uid: string; allowed: boolean } | null = null;
+// TEZ: jawab phone me bhi yaad (app band-chalu ke baad bhi camera khulte hi LIVE turant; asli jaanch peeche)
+const LIVE_ACCESS_KEY = 'live_access_v2';
+const saveLiveAccess = (v: { uid: string; allowed: boolean }) => {
+  AsyncStorage.setItem(LIVE_ACCESS_KEY, JSON.stringify(v)).catch(() => {});
+};
 
 export default function CameraPage() {
 
@@ -590,6 +596,20 @@ export default function CameraPage() {
 
     const checkHostPermission = async (uid: string) => {
 
+      // Pehli baar (app abhi khula): phone me yaad jawab turant dikhao, Firestore (door) ka intezaar nahi
+      if (!liveAccessCache) {
+        AsyncStorage.getItem(LIVE_ACCESS_KEY)
+          .then((raw) => {
+            if (!raw || liveAccessCache) return;
+            const v = JSON.parse(raw);
+            if (v && v.uid === uid && typeof v.allowed === 'boolean') {
+              liveAccessCache = { uid, allowed: v.allowed };
+              if (isMounted) setCanGoLive(v.allowed);
+            }
+          })
+          .catch(() => {});
+      }
+
       try {
 
         const userSnap = await getDoc(doc(db, 'users', uid));
@@ -598,6 +618,8 @@ export default function CameraPage() {
 
         // Live sirf inko: verified (admin tick YA chehra verify) + agency me add (member / owner).
         // Verify ke bina live NAHI. Agency se nikalne par live apne aap band.
+        // WHITE V (admin tick) = seedha Live (agency zaroori nahi). Sirf chehra verify wale ko agency chahiye.
+        const whiteV = !!data && data.verified === true;
         const isVerifiedUser =
           !!data &&
           (data.verified === true ||
@@ -617,10 +639,13 @@ export default function CameraPage() {
           ? false
           : adminGranted
             ? true
-            : isVerifiedUser && inAgency;
+            : !!data && data.isOfficial === true
+              ? true
+              : whiteV || (isVerifiedUser && inAgency);
 
         // Cache save: agli baar camera turant sahi bar dikhayega
         liveAccessCache = { uid, allowed };
+        saveLiveAccess(liveAccessCache);
 
         if (isMounted) {
           setCanGoLive(allowed);
@@ -632,6 +657,7 @@ export default function CameraPage() {
           callApi('/device/verified-check', {}).catch((e: any) => {
             if (e && e.code === 'DEVICE_ALREADY_VERIFIED') {
               liveAccessCache = { uid, allowed: false };
+              saveLiveAccess(liveAccessCache);
               if (isMounted) setCanGoLive(false);
             }
           });
