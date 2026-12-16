@@ -65,11 +65,12 @@ const fetchViaServer = (uid) => {
   return p;
 };
 
-const fetchInfo = (uid) => {
+const fetchInfo = (uid, viaServer) => {
   const c = cache.get(uid);
   if (c && Date.now() - c.t < TTL) return Promise.resolve(c);
   if (inflight.has(uid)) return inflight.get(uid);
-  if (!auth.currentUser) return fetchViaServer(uid);
+  // viaServer: lambi scroll list (live viewers) -> 30 user EK call me, server ki shared yaad se
+  if (!auth.currentUser || viaServer) return fetchViaServer(uid);
   const p = getDoc(doc(db, "users", uid))
     .then((snap) => {
       const d = snap.exists() ? snap.data() : null;
@@ -90,13 +91,13 @@ const fetchInfo = (uid) => {
 
 const isUid = (uid) => typeof uid === "string" && UID_RE.test(uid);
 
-function useUserInfo(uid) {
+function useUserInfo(uid, viaServer) {
   const valid = isUid(uid);
   const [info, setInfo] = useState(() => (valid ? cache.get(uid) || null : null));
   useEffect(() => {
     if (!valid) { setInfo(null); return; }
     let alive = true;
-    fetchInfo(uid).then((r) => alive && r && setInfo(r));
+    fetchInfo(uid, viaServer).then((r) => alive && r && setInfo(r));
     return () => { alive = false; };
   }, [uid, valid]);
   return info;
@@ -110,12 +111,13 @@ function UserTick({
   size = 17,
   whiteColor = "#ffffff",
   style,
+  viaServer = false, // lambi list: server se 30-30 ek saath (scroll halka, Firebase reads kam)
 }) {
   // ASLI RECORD SE (uid ho to hamesha): video / comment me likha tick purana ho sakta hai
   // (jaise baad me Grey V mila par video me "white" likha reh gaya -> galat White tick dikhta tha).
   // Record aane tak props wala tick (jhalak / khaali na dikhe), aate hi asli.
   const lookup = isUid(uid);
-  const info = useUserInfo(lookup ? uid : null);
+  const info = useUserInfo(lookup ? uid : null, viaServer);
   const known = lookup && !!info;
 
   const adminOn = known ? info.verified === true : !!verified;

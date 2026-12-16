@@ -12,6 +12,7 @@ import { ActivityIndicator, Alert, FlatList, Modal, Pressable, StyleSheet, Switc
 import { Image as ExpoImage } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { callApi } from '../../utils/api';
+import UserTick from '../UserTick';
 
 const DEFAULT_AVATAR = 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
 const TABS = [
@@ -37,7 +38,9 @@ const Row = memo(function Row({ item, btn, btnOff, onBtn, onReject, sub }) {
       <View style={{ flex: 1, marginLeft: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Text style={s.name} numberOfLines={1}>{item.name || item.username || 'User'}</Text>
-          {item.verified ? <Ionicons name="checkmark-circle" size={14} color="#3B82F6" style={{ marginLeft: 4 }} /> : null}
+          {/* ASLI TICK (poore app jaisa): White / Grey V / Blue + face verify ka dhal.
+              Pehle har verified ko neela tick, aur face verify walon ko kuch nahi dikhta tha. */}
+          <UserTick uid={item.uid} verified={!!item.verified} verifiedColor={item.verifiedColor} size={15} viaServer />
           {item.mode === 'video' ? <Ionicons name="videocam" size={13} color="#FFD60A" style={{ marginLeft: 6 }} /> : null}
           {item.mode === 'voice' ? <Ionicons name="mic" size={13} color="#FFD60A" style={{ marginLeft: 6 }} /> : null}
         </View>
@@ -97,6 +100,7 @@ function GuestPanel({
   const [tab, setTab] = useState(initialTab);
   const [lists, setLists] = useState({}); // friends / family
   const [loading, setLoading] = useState({});
+  const [errs, setErrs] = useState({}); // list na aaye to asli wajah (pehle chup-chap "No friends yet")
   const [sentLocal, setSentLocal] = useState({}); // turant "Invited" (server ka wait nahi)
   const loadedRef = useRef({});
 
@@ -114,9 +118,17 @@ function GuestPanel({
     try {
       const r = await callApi('/live/guest-candidates', { roomId, tab: t }, { timeoutMs: 12000 });
       setLists((p) => ({ ...p, [t]: Array.isArray(r && r.list) ? r.list : [] }));
+      setErrs((p) => ({ ...p, [t]: '' }));
     } catch (e) {
       loadedRef.current[t] = false;
       setLists((p) => ({ ...p, [t]: p[t] || [] }));
+      const m = String((e && e.message) || '');
+      setErrs((p) => ({
+        ...p,
+        [t]: /not allowed|403/i.test(m)
+          ? 'Only the host or a room moderator can invite friends.'
+          : 'Could not load the list. Check your internet and open this tab again.',
+      }));
     }
     setLoading((p) => ({ ...p, [t]: false }));
   }, [roomId]);
@@ -222,7 +234,7 @@ function GuestPanel({
     body = loading[tab] && !list ? (
       <ActivityIndicator color="#FFD60A" style={{ marginTop: 30 }} />
     ) : !list || list.length === 0 ? (
-      empty(tab === 'friends' ? 'No friends yet. Friends = you follow each other.' : 'You are not in a family yet (or it has no other members).')
+      errs[tab] ? empty(errs[tab]) : empty(tab === 'friends' ? 'No friends yet.\nFriends = people who follow you AND you follow them back.\nTo invite anyone else, use the Viewers tab (people in this live).' : 'You are not in a family yet (or it has no other members).')
     ) : (
       <FlatList
         {...LIST_PROPS}
@@ -248,7 +260,7 @@ function GuestPanel({
             {TABS.map((t) => {
               const on = tab === t.key;
               return (
-                <TouchableOpacity key={t.key} style={s.tab} onPress={() => setTab(t.key)} activeOpacity={0.7}>
+                <TouchableOpacity key={t.key} style={s.tab} onPress={() => { setTab(t.key); if (t.key === 'friends' || t.key === 'family') load(t.key); }} activeOpacity={0.7}>
                   <View>
                     <Text style={[s.tabTxt, on && s.tabOn]}>{t.label}</Text>
                     {t.key === 'waiting' && requests.length > 0 ? (

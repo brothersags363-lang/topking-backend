@@ -60,16 +60,33 @@ module.exports = function guestInvite({ app, db, admin, verifyUser, generalLimit
       let list = [];
       if (tab === "friends") {
         // FRIENDS = dono ek-doosre ko follow karte hain (Tiki / TikTok jaisa)
-        const fol = await db.collection("follows").where("followerId", "==", me).limit(150).get();
+        // FIX: pehle wapas-follow sirf doc ID (`${x}_${me}`) se dhoondhta tha -> purane app ke
+        // follow (doosri ID wale) nahi milte the => 100+ dost hone par bhi "No friends yet".
+        // Ab FIELD se: followerId in [30 ids] + followingId == me (sirf jo mile unke hi reads).
+        const fol = await db.collection("follows").where("followerId", "==", me).limit(500).get();
         const ids = Array.from(new Set(fol.docs.map((d) => String((d.data() || {}).followingId || "")).filter((x) => okId(x) && x !== me)));
-        if (ids.length) {
-          const back = await db.getAll(...ids.map((x) => db.collection("follows").doc(`${x}_${me}`)));
-          const mutual = ids.filter((x, i) => back[i] && back[i].exists);
-          if (mutual.length) {
-            const us = await db.getAll(...mutual.map((x) => db.collection("users").doc(x)));
-            list = us.filter((s) => s.exists).map((s) => userLite(s.id, s.data() || {}));
+        const mutualSet = new Set();
+        for (let i = 0; i < ids.length && mutualSet.size < 150; i += 30) {
+          const part = ids.slice(i, i + 30);
+          try {
+            const q = await db.collection("follows")
+              .where("followingId", "==", me)
+              .where("followerId", "in", part)
+              .get();
+            q.docs.forEach((d) => { const f = String((d.data() || {}).followerId || ""); if (okId(f)) mutualSet.add(f); });
+          } catch (e) {
+            // (index na ho to) purana tareeka: doc ID se
+            console.error("GUEST FRIENDS IN-QUERY:", e && e.message);
+            const back = await db.getAll(...part.map((x) => db.collection("follows").doc(`${x}_${me}`)));
+            part.forEach((x, k) => { if (back[k] && back[k].exists) mutualSet.add(x); });
           }
         }
+        const mutual = Array.from(mutualSet).slice(0, 150);
+        if (mutual.length) {
+          const us = await db.getAll(...mutual.map((x) => db.collection("users").doc(x)));
+          list = us.filter((s) => s.exists).map((s) => userLite(s.id, s.data() || {}));
+        }
+        console.log(`GUEST FRIENDS: uid=${me} following=${ids.length} friends=${list.length}`);
       } else {
         const meDoc = await db.collection("users").doc(me).get();
         const fid = meDoc.exists ? String((meDoc.data() || {}).familyId || "") : "";
