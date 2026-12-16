@@ -34,7 +34,9 @@ const oneLine = (s, n) => {
   return t.length > n ? t.slice(0, n - 1) + "…" : t;
 };
 
-module.exports = function mountAdminBroadcast({ app, db, admin, verifyUser, requireAdminDoc, limiter }) {
+module.exports = function mountAdminBroadcast({ app, db, admin, verifyUser, requireAdminDoc, requireOfficialOrAdmin, limiter }) {
+  // Announcement: Admin + Official. Payment Proof: sirf Admin.
+  const staffOnly = requireOfficialOrAdmin || requireAdminDoc;
   const FieldValue = admin.firestore.FieldValue;
 
   const BAD_TOKEN = new Set([
@@ -186,7 +188,7 @@ module.exports = function mountAdminBroadcast({ app, db, admin, verifyUser, requ
   const KEEP_ANNOUNCEMENTS = 5; // Messages > Announcements me sirf itne
 
   // Admin: bheje hue announcements ki list + delete (Admin Panel > Announcement)
-  app.post("/admin/announcements/list", verifyUser, requireAdminDoc, async (req, res) => {
+  app.post("/admin/announcements/list", verifyUser, staffOnly, async (req, res) => {
     try {
       const snap = await db.collection("announcements").orderBy("createdAtMs", "desc").limit(30).get();
       const list = snap.docs.map((d) => {
@@ -200,7 +202,7 @@ module.exports = function mountAdminBroadcast({ app, db, admin, verifyUser, requ
     }
   });
 
-  app.post("/admin/announcements/delete", verifyUser, requireAdminDoc, async (req, res) => {
+  app.post("/admin/announcements/delete", verifyUser, staffOnly, async (req, res) => {
     try {
       const id = String((req.body && req.body.id) || "");
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return res.status(400).json({ success: false, error: "Invalid id" });
@@ -216,7 +218,7 @@ module.exports = function mountAdminBroadcast({ app, db, admin, verifyUser, requ
   // 2) ANNOUNCEMENT  ->  sabhi users ko push
   // body: { title, text, imageUrl? }
   // ---------------------------------------------------------------
-  app.post("/admin/send-announcement", limiter, verifyUser, requireAdminDoc, async (req, res) => {
+  app.post("/admin/send-announcement", limiter, verifyUser, staffOnly, async (req, res) => {
     try {
       const b = req.body || {};
       const title = clip(b.title, 80) || "Announcement";

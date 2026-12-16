@@ -14,7 +14,7 @@ import { useRouter } from "../utils/safeRouter";
 import { collection, doc, getDoc, getDocs, query, limit, orderBy, startAt, endAt } from "@react-native-firebase/firestore";
 import { Ionicons } from "@expo/vector-icons";
 import { db } from "./firebaseConfig";
-import useIsAdmin from "./useIsAdmin";
+import useIsStaff from "./useIsStaff"; // Admin YA Official
 
 const PLACEHOLDER = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
 const PER_QUERY_LIMIT = 20; // har query se max itne user
@@ -70,7 +70,7 @@ async function searchUsers(text) {
 export default function ProfileDetails() {
   const router = useRouter();
   useBackStep('/profile');
-  const isAdmin = useIsAdmin();
+  const isAdmin = useIsStaff();
   const [results, setResults] = useState([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);

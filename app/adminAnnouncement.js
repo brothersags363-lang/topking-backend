@@ -15,13 +15,13 @@ import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (do
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 
-import useIsAdmin from "./useIsAdmin";
+import useIsStaff from "./useIsStaff"; // Admin YA Official
 import { callApi } from "../utils/api";
 import { uploadImage } from "../utils/uploadImage";
 
 // Admin: ghoshna likho (photo optional) -> sabhi users ko notification
 export default function AdminAnnouncement() {
-  const isAdmin = useIsAdmin();
+  const isAdmin = useIsStaff();
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [photo, setPhoto] = useState(null);

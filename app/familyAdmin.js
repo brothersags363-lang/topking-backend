@@ -9,7 +9,7 @@ import { useRouter } from "../utils/safeRouter";
 import { Ionicons } from "@expo/vector-icons";
 import { collection, onSnapshot, doc, updateDoc, serverTimestamp, increment } from "@react-native-firebase/firestore";
 import { auth, db } from "./firebaseConfig";
-import useIsAdmin from "./useIsAdmin";
+import useIsStaff from "./useIsStaff"; // Admin YA Official
 import { Y, DEFAULT_AVATAR, toMs, remainingText, fmtPoints } from "../utils/familyUtils";
 
 const TABS = [
@@ -22,7 +22,7 @@ export default function FamilyAdmin() {
   const router = useRouter();
   useBackStep('/');
   const insets = useSafeAreaInsets(); // navigation bar ke upar rakhne ke liye
-  const isAdmin = useIsAdmin();
+  const isAdmin = useIsStaff();
   const [all, setAll] = useState([]);
   const [tab, setTab] = useState("pending");
   const [loading, setLoading] = useState(true);

@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Image from "../components/FastImage";
-import useIsAdmin from "./useIsAdmin";
+import useIsStaff from "./useIsStaff"; // Admin YA Official
 import { callApi } from "../utils/api";
 
 const DEFAULT_DP = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
@@ -41,7 +41,7 @@ const Row = memo(function Row({ u, onPick }) {
 });
 
 export default function AdminPhoneUsers() {
-  const isAdmin = useIsAdmin();
+  const isAdmin = useIsStaff();
   const [list, setList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [more, setMore] = useState(false);

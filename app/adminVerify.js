@@ -14,7 +14,7 @@ import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (do
 import { collection, query, where, limit, getDocs } from "@react-native-firebase/firestore";
 import { Ionicons } from "@expo/vector-icons";
 import { db } from "./firebaseConfig";
-import useIsAdmin from "./useIsAdmin";
+import useIsStaff from "./useIsStaff"; // Admin YA Official
 
 const GREY_V = require("../assets/images/grey-v-tick.webp");
 import { callApi } from "../utils/api";
@@ -23,7 +23,7 @@ const PLACEHOLDER = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
 const COLORS = { white: "#ffffff", yellow: "#A99BD6" };
 
 export default function AdminVerify() {
-  const isAdmin = useIsAdmin();
+  const isAdmin = useIsStaff();
   const [search, setSearch] = useState("");
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
