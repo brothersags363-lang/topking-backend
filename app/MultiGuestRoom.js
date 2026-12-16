@@ -270,7 +270,7 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
       clearJoinTimer();
       joinTimer = setTimeout(() => {
         if (!mounted) return;
-        setStatus((cur) => (/^(Connecting|Reconnecting|Waking)/.test(cur) ? 'Failed: Could not reach the live server' : cur));
+        netRetry(); // 20 sec me join nahi -> "Failed" par rukna nahi, khud dobara
       }, 20000);
       const ret = engine.joinChannel(res.token || '', roomId, numericUid, {
         channelProfile: ChannelProfileType.ChannelProfileLiveBroadcasting,
@@ -289,6 +289,23 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
       if (res.token && mounted && engine) {
         try { engine.renewToken(res.token); } catch (e) { __DEV__ && console.log('RENEW TOKEN ERROR:', e); }
       }
+    };
+
+    // NET GAYA / JOIN NAHI HUA -> khud dobara judo (pehle "Failed" likh kar ruk jaata tha,
+    // user ko bahar jaakar dobara aana padta tha). 2s, 4s, 6s ... max 15s; screen khuli rahe tab tak.
+    let netRetryN = 0;
+    let netRetryTimer = null;
+    const netRetry = () => {
+      if (!mounted || !engine || netRetryTimer) return;
+      const wait = Math.min(2000 * (netRetryN + 1), 15000);
+      netRetryN++;
+      setSt("Reconnecting...");
+      netRetryTimer = setTimeout(() => {
+        netRetryTimer = null;
+        if (!mounted || !engine) return;
+        try { engine.leaveChannel(); } catch (_) {}
+        getTokenAndJoin();
+      }, wait);
     };
 
     const rejoin = () => {
@@ -313,6 +330,8 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
             if (connection?.channelId && connection.channelId !== roomId) return;
             mainLive = true;
             clearJoinTimer();
+            netRetryN = 0;
+            rejoinCount = 0;
             setSt('Live');
           },
           onUserJoined: (_c, uid) => {
@@ -347,7 +366,9 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
           },
           onConnectionStateChanged: (_c, _state, reason) => {
             if (!mounted) return;
-            if (reason === 8 || reason === 9) { if (mainLive) renewToken(); else rejoin(); }
+            if (reason === 8 || reason === 9) { if (mainLive) renewToken(); else rejoin(); return; }
+            if (_state === 5) netRetry(); // FAILED (net gaya) -> khud dobara
+            if (_state === 3 && mainLive) setSt('Live');
           },
           onTokenPrivilegeWillExpire: () => renewToken(),
           onRequestToken: () => renewToken(),
@@ -387,6 +408,7 @@ const useAgoraRoom = ({ roomId, myUid, publishing, micOn, camOn, soundMuted, onP
 
     return () => {
       mounted = false;
+      if (netRetryTimer) { clearTimeout(netRetryTimer); netRetryTimer = null; }
       clearJoinTimer();
       const eng = detachedRef.current ? null : (engineRef.current || engine);
       if (eng) {

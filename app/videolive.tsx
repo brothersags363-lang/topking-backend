@@ -2179,11 +2179,8 @@ function VideoLive() {
       clearJoinTimer();
       joinTimeoutId = setTimeout(() => {
         if (!mounted) return;
-        setAgoraStatus((cur) =>
-          cur === "Connecting..." || cur === "Connecting to live..." || cur === "Reconnecting..."
-            ? "Failed: Could not reach the live server"
-            : cur
-        );
+        // 20 sec me join nahi -> "Failed" par rukna nahi, khud dobara koshish
+        netRetry();
       }, 20000);
 
       const ret = engine.joinChannel(res.token || "", roomId, numericUid, {
@@ -2212,6 +2209,23 @@ function VideoLive() {
     };
 
     // token was rejected while joining → leave, get a new token, join again
+    // NET GAYA / JOIN NAHI HUA -> khud dobara judo (pehle "Failed" likh kar ruk jaata tha,
+    // user ko bahar jaakar dobara aana padta tha). 2s, 4s, 6s ... max 15s; screen khuli rahe tab tak.
+    let netRetryN = 0;
+    let netRetryTimer: any = null;
+    const netRetry = () => {
+      if (!mounted || !engine || netRetryTimer) return;
+      const wait = Math.min(2000 * (netRetryN + 1), 15000);
+      netRetryN++;
+      setStatus("Reconnecting...");
+      netRetryTimer = setTimeout(() => {
+        netRetryTimer = null;
+        if (!mounted || !engine) return;
+        try { engine.leaveChannel(); } catch (_) {}
+        getTokenAndJoin();
+      }, wait);
+    };
+
     const rejoin = () => {
       if (!mounted || !engine || rejoinCount >= 2) return false;
       rejoinCount++;
@@ -2306,6 +2320,8 @@ function VideoLive() {
             __DEV__ && console.log("VIDEO LIVE: joined channel", roomId, "as", isHost ? "host" : "viewer");
             mainLive = true;
             clearJoinTimer();
+            netRetryN = 0;
+            rejoinCount = 0;
             setStatus("Live");
             // viewers use this to tell the HOST's video apart from guest videos
             if (isHost && db && roomId) {
@@ -2367,7 +2383,12 @@ function VideoLive() {
             if (reason === 8 || reason === 9) {
               if (mainLive) renewMainToken();
               else rejoin();
+              return;
             }
+            // 5 = FAILED (net bahut der gaya / server se kat gaye) -> khud dobara
+            if (_state === 5) netRetry();
+            // 3 = wapas jud gaye (Agora ne khud reconnect kiya)
+            if (_state === 3 && mainLive) setStatus("Live");
           },
           onTokenPrivilegeWillExpire: (connection: any) => {
             if (connection?.channelId && connection.channelId !== roomId) return;
@@ -2464,6 +2485,7 @@ function VideoLive() {
 
     return () => {
       mounted = false;
+      if (netRetryTimer) { clearTimeout(netRetryTimer); netRetryTimer = null; }
       clearJoinTimer();
       const eng = handedOffRef.current ? null : (agoraEngineRef.current || engine);
       if (eng) {
