@@ -84,6 +84,12 @@ export const VideoItem = memo(function VideoItem({
   if (srcRef.current) srcRef.current.lock = !!isCurrent;
   const videoUri = srcRef.current ? srcRef.current.uri : undefined;
 
+  // HAR MOBILE ME SAME: icons / naam video ke NEECHE wale kinare se naape jaate hain.
+  // Pehle screen ke neeche se fixed 110 the -> jis phone ka nav bar ooncha (3-button / bada inset)
+  // wahan like / comment / share nav bar ke andar ghus jaate the.
+  const navOff = Math.max(0, (fullHeight || itemHeight) - itemHeight);
+  const iconK = Math.min(1, Math.max(0.72, (itemHeight - 112) / 410));
+
   return (
     <TouchableOpacity
       activeOpacity={1}
@@ -218,7 +224,7 @@ export const VideoItem = memo(function VideoItem({
       )}
 
       <View style={styles.overlay} />
-      <View style={styles.bottomLeft}>
+      <View style={[styles.bottomLeft, { bottom: navOff + 15 }]}>
 
         <View style={styles.userRow}>
           {/* USERNAME tap -> profile (live chal raha ho tab bhi) */}
@@ -278,7 +284,14 @@ export const VideoItem = memo(function VideoItem({
 
       </View>
 
-      <View style={styles.rightIcons}>
+      <View
+        style={[
+          styles.rightIcons,
+          { bottom: navOff + 6 },
+          // Chhoti screen: poora column thoda chhota (upar For You tab se na takraye), neeche se chipka
+          iconK < 1 && { transform: [{ scale: iconK }], transformOrigin: 'right bottom' },
+        ]}
+      >
 
         <View style={[styles.iconBox, { marginBottom: 20 }]}>
           {/* DP tap: live chal raha ho -> seedha uske live me, warna profile */}

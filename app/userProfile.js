@@ -67,7 +67,7 @@ import {
 import TopKingLogo from "../assets/images/topking-logo.webp";
 
 import AppBottomNav from "../components/AppBottomNav";
-import FamilyCell from "../components/FamilyCell";
+import ProfileStarBar from "../components/ProfileStarBar";
 import { categoryOf } from "../constants/creatorCategories";
 import { AvatarFrame } from "../components/FramedAvatar";
 import { useLiveHost, openLiveRoom } from "../components/liveHosts";
@@ -1481,7 +1481,7 @@ export default function UserProfile() {
     const showStarCard = hasStars || topGifters.length > 0;
     const isMutual = isFollowing && isFollowBack;
     // StarUp: sirf jab star mila ho (showStarCard); apni profile par nahi, aur family me join ho to bhi nahi
-    const showStarUp = showStarCard && !isOwnProfile && !familyShown;
+    const showStarUp = showStarCard && !isOwnProfile; // naya bar: Family ho tab bhi jagah hai
 
     return (
       <View style={styles.profileHeader}>
@@ -1592,75 +1592,16 @@ export default function UserProfile() {
           </View>
         )}
 
-        {/* Rank | Angels | StarUp  (Rank+Angels+StarUp sirf jab star mila ho / Angels hon) | Family alag card */}
-        <View style={styles.cardsRow}>
-          {showStarCard && (
-            <View style={[styles.premiumCard, styles.starCardInner]}>
-              {showStarCard && (
-                <View style={styles.premiumItem}>
-                  <ExpoImage source={require("../assets/star-logo.webp")} style={{ width: 24, height: 24 }} contentFit="contain" />
-                  <Text style={styles.premiumTitle}>{rankText}</Text>
-                  <Ionicons name="chevron-forward" size={14} color="#9a9a9a" />
-                </View>
-              )}
-
-              {topGifters.length > 0 && (
-                <>
-                  <View style={styles.premiumDivider} />
-                  <TouchableOpacity
-                    style={styles.premiumItem}
-                    activeOpacity={0.8}
-                    onPress={() => router.push({ pathname: "/TopGifters", params: { userId } })}
-                  >
-                    <View style={styles.memberRow}>
-                      {topGifters.slice(0, ANGEL_SHOW).map((item, index) => (
-                        <View
-                          key={item.uid || `gifter-${index}`}
-                          style={[
-                            styles.angelWrap,
-                            { marginLeft: index === 0 ? 0 : -8, zIndex: ANGEL_SHOW - index },
-                          ]}
-                        >
-                          <FastImage
-                            uri={item.profileImg}
-                            fallback={AVATAR_FALLBACK}
-                            style={styles.angelImg}
-                          />
-                        </View>
-                      ))}
-                    </View>
-                    <Text style={styles.premiumTitle}>Angels</Text>
-                    <Ionicons name="chevron-forward" size={14} color="#9a9a9a" />
-                  </TouchableOpacity>
-                </>
-              )}
-
-              <View style={{ flex: 1 }} />
-
-              {/* StarUp: wahi star-logo + "StarUp" jo index.tsx (feed) me dikhta hai */}
-              {showStarUp && (
-                <TouchableOpacity
-                  style={styles.starPill}
-                  activeOpacity={0.8}
-                  onPress={openStarUp}
-                >
-                  <Image
-                    source={require("../assets/star-logo.webp")}
-                    style={styles.starPillImg}
-                  />
-                  <Text style={styles.starPillText}>StarUp</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          )}
-
-          {/* FamilyCell khud decide karta hai: family hai to dikhta hai, warna kuch nahi (card bhi nahi) */}
-          <View style={familyShown ? [styles.premiumCard, styles.familyCard] : null}>
-            <View onLayout={(e) => setFamilyShown(e.nativeEvent.layout.height > 0)}>
-              <FamilyCell userId={userId} data={userData} fallback={null} />
-            </View>
-          </View>
-        </View>
+        {/* Rank | Angels | StarUp + Family — Tiki jaisa, har mobile me same (components/ProfileStarBar) */}
+        <ProfileStarBar
+          showStar={showStarCard}
+          rankText={userRank == null ? "--" : userRank > 500 ? "No.500+" : rankText}
+          angels={topGifters.slice(0, ANGEL_SHOW).map((g, i) => ({ key: g.uid || "g" + i, uri: g.profileImg }))}
+          onAngelsPress={() => router.push({ pathname: "/TopGifters", params: { userId } })}
+          pill={showStarUp ? { label: "StarUp", icon: "star", onPress: openStarUp } : null}
+          familyUserId={userId}
+          familyData={userData}
+        />
 
         {/* Agency owner ki profile: agency logo + naam (tap -> join request).
             Agency na ho ya apni hi profile ho to kuch nahi dikhta. */}

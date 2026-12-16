@@ -18,7 +18,6 @@ const ITEMS = [
   { label: "Agency Panel", icon: "business", route: "/agencyPanel", bg: "#00BFFF", fg: "#fff" },
   { label: "BD Panel", icon: "briefcase", route: "/bdPanel", bg: "#e67e22", fg: "#fff" },
   { label: "Official", icon: "shield-checkmark", route: "/officialAdmin", bg: "#6c5ce7", fg: "#fff" },
-  { label: "Agency Rewards", icon: "trophy", route: "/agencyRewards", bg: "#FFD700", fg: "#000" },
   { label: "Add Stars", icon: "star", route: "/addStars", bg: "#FFD700", fg: "#000" },
   { label: "Star History", icon: "time", route: "/starGrants", bg: "#27ae60", fg: "#fff" },
   { label: "Verified Tick", icon: "checkmark-circle", route: "/adminVerify", bg: "#2980b9", fg: "#fff" },

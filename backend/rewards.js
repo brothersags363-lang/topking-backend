@@ -275,6 +275,10 @@ module.exports = function mountRewards({ app, db, admin, verifyUser, rateLimit }
   app.post("/reward/claim", claimLimiter, verifyUser, async (req, res) => {
     const uid = req.user.uid;
     const type = String((req.body && req.body.type) || "");
+    // 6500 GIFT REWARD BAND (sirf live reward chalta hai)
+    if (type === "gift") {
+      return res.status(400).json({ success: false, error: "This reward is no longer available" });
+    }
     if (type !== "live" && type !== "gift") {
       return res.status(400).json({ success: false, error: "Invalid reward type" });
     }

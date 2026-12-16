@@ -125,7 +125,6 @@ const RULES = [
   ]},
   { n: 8, t: "Daily Rewards", l: [
     "Go live for 2 hours in a day to claim 150 Stars. Time in a Private or locked room does not count.",
-    "Receive 6,500 Gift Stars in a day to claim 180 Stars.",
     "Share videos to earn 5 Stars per share, up to 3 shares (15 Stars) a day.",
     "Rewards reset every night at 12 AM (Indian time). Each reward can be claimed once per day.",
     "Rewards are counted by the server. Cheating, fake viewers or fake gifts will cancel your rewards and can lead to a ban.",

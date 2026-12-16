@@ -131,7 +131,7 @@ backgroundColor:"#fff",
   rightIcons:  {
   position: 'absolute',
 
-  right: 1,
+  right: 6,     // kinare se thoda andar (kisi mobile me bahar na jaye)
 
   bottom: 110,   // video ke niche se kitna upar
 

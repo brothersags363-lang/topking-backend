@@ -393,61 +393,6 @@ liveCompleted
 </View>
 
 
-{/* GIFTS */}
-
-<View style={styles.card}>
-
-<View style={styles.row}>
-
-<MaterialIcons
-name="card-giftcard"
-size={28}
-color="#FFD700"
-/>
-
-<Text style={styles.cardTitle}>
-Daily Gifts
-</Text>
-
-</View>
-
-<View style={styles.progressBg}>
-
-<View
-style={[
-styles.progressFill,
-{
-width:`${Math.min(
-(dailyGifts/6500)*100,
-100
-)}%`
-}
-]}
-/>
-
-</View>
-
-<Text style={styles.progressText}>
-
-{Math.min(dailyGifts,6500)} / 6500 Stars
-
-</Text>
-
-<Text style={styles.status}>
-
-{
-giftCompleted
-?
-"✅ Completed"
-:
-`${Math.max(0,6500-dailyGifts)} Stars Left`
-}
-
-</Text>
-
-</View>
-
-
 {/* REWARD */}
 
 <LinearGradient
@@ -473,22 +418,6 @@ Complete 2 Hours Video Live within 24 hours
 </Text>
 
 
-<View style={styles.line}/>
-
-
-<Text style={styles.rewardTitle}>
-🎁 Gift Reward
-</Text>
-
-
-<Text style={styles.rewardSmall}>
-Complete 6500 Gifts in 1 Day
-</Text>
-
-
-<Text style={styles.rewardValue}>
-⭐ 180 Stars
-</Text>
 
 
 </LinearGradient>
@@ -537,45 +466,7 @@ claimedWithin24h
 
 
 
-<TouchableOpacity
 
-disabled={!canClaimGiftReward || claiming}
-
-onPress={claimGiftReward}
-
-style={[
-
-styles.claimBtn,
-
-!canClaimGiftReward &&
-{
-backgroundColor:"#444"
-}
-
-]}
-
->
-
-<Text style={styles.claimText}>
-
-{
-
-giftRewardClaimed
-
-?
-
-"Gift Reward Claimed ✅"
-
-:
-
-"Claim 6500 Gift Reward (180 Stars)"
-
-}
-
-</Text>
-
-
-</TouchableOpacity>
 
 
 

@@ -53,7 +53,7 @@ import SafeAreaView from '../../components/SafeView';
 import { scopedBackHandler } from '../../utils/scopedBack';
 import { callApi } from '../../utils/api';
 import TopKingLogo from '../../assets/images/topking-logo.webp';
-import FamilyCell from '../../components/FamilyCell';
+import ProfileStarBar from '../../components/ProfileStarBar';
 // @ts-ignore (JS file)
 import { categoryOf } from '../../constants/creatorCategories';
 import ProfileIdCard from '../../components/ProfileIdCard';
@@ -951,67 +951,18 @@ export default function ProfileScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Rank + Angels (sirf jab star mila ho) | Family alag card (sirf jab family me ho) */}
-        <View style={styles.cardsRow}>
-          {showStarCard && (
-            <View style={[styles.premiumCard, { flex: 1 }]}>
-              <TouchableOpacity style={styles.premiumItem} activeOpacity={0.8}>
-                <ExpoImage source={require('../../assets/star-logo.webp')} style={{ width: s(24), height: s(24) }} contentFit="contain" />
-                <View>
-                  <Text style={styles.premiumSmallText}>Rank</Text>
-                  <Text style={styles.premiumTitle}>
-                    {userRank == null ? '--' : userRank > 500 ? '500+' : `No.${userRank}`}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-
-              {topGifters.length > 0 && (
-                <TouchableOpacity style={styles.premiumItem} activeOpacity={0.8} onPress={() => push('../TopGifters')}>
-                  <View>
-                    <Text style={styles.premiumSmallText}>Angels</Text>
-                    <View style={styles.memberRow}>
-                      {topGifters.slice(0, ANGEL_SHOW).map((item, index) => {
-                        const imageUri =
-                          item.photo || item.profileImg || item.profile || item.photoURL || item.avatar || AVATAR_FALLBACK;
-
-                        return (
-                          <View
-                            key={item.uid || item.userId || `gifter-${index}`}
-                            style={[styles.angelWrap, { marginLeft: index === 0 ? 0 : -8, zIndex: ANGEL_SHOW - index }]}
-                          >
-                            <FastImage uri={imageUri} style={styles.angelImg} />
-                          </View>
-                        );
-                      })}
-                    </View>
-                  </View>
-                  <Ionicons name="chevron-forward" size={14} color="#9a9a9a" />
-                </TouchableOpacity>
-              )}
-
-              {/* Family nahi hai (ya add nahi kiya) => Share button */}
-              {familyChecked && !familyShown && (
-                <TouchableOpacity
-                  style={[styles.shareButton, { marginLeft: 'auto' }]}
-                  activeOpacity={0.8}
-                  onPress={handleShareProfile}
-                >
-                  <Ionicons name="share-social-outline" size={16} color="#1a1a1a" />
-                  <Text style={styles.shareText}>Share</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          )}
-
-          {/* Gift/star nahi mila => koi card nahi (Share sirf menu me 'Share Profile' se) */}
-
-          {/* FamilyCell khud decide karta hai: family hai to dikhta hai, warna kuch nahi (card bhi nahi) */}
-          <View style={familyShown ? [styles.premiumCard, styles.familyCard] : null}>
-            <View onLayout={(e) => setFamilyShown(e.nativeEvent.layout.height > 0)}>
-              <FamilyCell userId={myUid} fallback={null} />
-            </View>
-          </View>
-        </View>
+        {/* Rank | Angels | Share + Family — Tiki jaisa, har mobile me same (components/ProfileStarBar) */}
+        <ProfileStarBar
+          showStar={showStarCard}
+          rankText={userRank == null ? '--' : userRank > 500 ? 'No.500+' : `No.${userRank}`}
+          angels={topGifters.slice(0, ANGEL_SHOW).map((item, i) => ({
+            key: item.uid || item.userId || 'g' + i,
+            uri: item.photo || item.profileImg || item.profile || item.photoURL || item.avatar,
+          }))}
+          onAngelsPress={() => push('../TopGifters')}
+          pill={{ label: 'Share', icon: 'share', onPress: handleShareProfile }}
+          familyUserId={myUid}
+        />
 
         {/* FOR YOU FREEZE / WARNING (sirf apni profile) */}
         {Number(profileData.fyFreezeUntil) > Date.now() ? (

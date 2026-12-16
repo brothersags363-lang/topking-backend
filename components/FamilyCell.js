@@ -41,7 +41,7 @@ async function findFamilyId(uid, userDoc) {
   return null;
 }
 
-export default function FamilyCell({ userId, data, fallback = null }) {
+export default function FamilyCell({ userId, data, fallback = null, bar = null }) {
   const router = useRouter();
   const [own, setOwn] = useState(undefined);   // users doc (jab data prop na ho)
   const [fid, setFid] = useState(null);
@@ -78,6 +78,26 @@ export default function FamilyCell({ userId, data, fallback = null }) {
   }, [fid]);
 
   if (!fam) return fallback;
+
+  // PROFILE STAR BAR (Tiki jaisa): apna chhota card, har mobile me same size, lamba naam "..."
+  if (bar) {
+    const { card, small, big, z, alone } = bar;
+    return (
+      <TouchableOpacity
+        activeOpacity={0.8}
+        style={[card, { flexShrink: 0, maxWidth: alone ? "100%" : "40%" }]}
+        onPress={() => router.push({ pathname: "/familyDetail", params: { id: fam.id } })}
+      >
+        {!!fam.logo && (
+          <Image source={{ uri: fam.logo }} style={{ width: z(30), height: z(30), borderRadius: z(6), marginRight: z(7), backgroundColor: "#fff" }} />
+        )}
+        <View style={{ flexShrink: 1, minWidth: 0 }}>
+          <Text allowFontScaling={false} numberOfLines={1} style={small}>Family</Text>
+          <Text allowFontScaling={false} numberOfLines={1} style={big}>{fam.name}</Text>
+        </View>
+      </TouchableOpacity>
+    );
+  }
 
   return (
     <TouchableOpacity

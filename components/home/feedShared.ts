@@ -7,7 +7,10 @@ export const runAfterIdle = (fn: () => void) => { const t = setTimeout(fn, 80); 
 
 
 
-export const { height, width } = Dimensions.get('screen');
+export const { height } = Dimensions.get('screen');
+// CHAUDAI = app ko DIKHNE wali (window). 'screen' kuch mobile me zyada hoti hai -> For You ke
+// right icons (like / comment / share) kinare ke bahar chale jaate the.
+export const width = Math.min(Dimensions.get('window').width, Dimensions.get('screen').width);
 
 export const auth = getAuth();
 

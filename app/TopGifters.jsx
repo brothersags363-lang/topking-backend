@@ -39,6 +39,9 @@ import { seedProfile } from "../utils/profilePrefetch";
 // Neeche khinch ke refresh. Apni list par neeche "Remaining Stars".
 // =====================================================================
 
+// For You wala star logo (StarUp jaisa)
+const STAR_LOGO = require("../assets/star-logo.webp");
+
 const ROW_H = 68; // fixed -> getItemLayout -> lambi list bhi smooth
 const TABS = [
   { key: "gifters", label: "TopKing Star" },
@@ -108,7 +111,7 @@ const StarRow = memo(
             <UserTick uid={item.uid} verified={!!item.verified} verifiedColor={item.verifiedColor} size={14} />
           </View>
           <View style={styles.starRow}>
-            <Ionicons name="star" size={13} color="#FFD700" />
+            <ExpoImage source={STAR_LOGO} style={{ width: 16, height: 16 }} contentFit="contain" />
             <Text style={styles.starText}>{item.stars.toLocaleString()}</Text>
           </View>
         </View>
@@ -330,7 +333,7 @@ export default function TopGifters() {
         <TouchableOpacity style={styles.remainBar} activeOpacity={0.8} onPress={() => router.push("/wallet")}>
           <Text style={styles.remainLabel}>Remaining Stars</Text>
           <View style={styles.remainRight}>
-            <Ionicons name="star" size={14} color="#FFD700" />
+            <ExpoImage source={STAR_LOGO} style={{ width: 18, height: 18 }} contentFit="contain" />
             <Text style={styles.remainCount}>{myStars == null ? "--" : myStars.toLocaleString()}</Text>
             <Ionicons name="chevron-forward" size={16} color="#888" />
           </View>
