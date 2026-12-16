@@ -76,7 +76,9 @@ export default function LiveStart() {
   const insets = useSafeAreaInsets();
   useLiveBanGuard(true);
 
-  const [roomPhoto, setRoomPhoto] = useState(null);
+  const [roomPhoto, setRoomPhoto] = useState(null); // (ab use nahi: cover = profile DP)
+  // COVER = APNI PROFILE DP (badal nahi sakte). Turant login wali photo, phir users record wali asli DP.
+  const [myDp, setMyDp] = useState(() => auth?.currentUser?.photoURL || '');
   const [roomTitle, setRoomTitle] = useState('');
   const [roomDescription, setRoomDescription] = useState('');
   const [isUploading, setIsUploading] = useState(false); 
@@ -95,6 +97,8 @@ const [loadingButton, setLoadingButton] = useState(null);
     getDoc(doc(db, 'users', uid))
       .then((sn) => {
         const u = sn.exists() ? sn.data() || {} : {};
+        const dp = u.profileImg || u.photoURL || '';
+        if (dp) setMyDp(dp);
         if (u.familyId) setMyFamily({ id: u.familyId, name: u.familyName || '', logo: u.familyLogo || '' });
       })
       .catch(() => {});
@@ -223,11 +227,12 @@ const [loadingButton, setLoadingButton] = useState(null);
         }
       })();
       const cleanupTask = db ? clearOldSession(roomUniqueId) : Promise.resolve();
-      const uploadTask = roomPhoto ? uploadImageAsync(roomPhoto, roomUniqueId) : Promise.resolve(null);
+      // Cover upload nahi: cover hamesha profile DP (tez start, sab live me apni DP)
+      const uploadTask = Promise.resolve(null);
 
       const [, , cloudUrl] = await Promise.all([userTask, cleanupTask, uploadTask]);
 
-      let finalCover = cloudUrl || hostAvatar;
+      let finalCover = hostAvatar || myDp || DEFAULT_AVATAR;
 
       const isMultiGuest = roomLayout === 'multiguest';
       // Multi-guest: sirf 9 seats (host + 8 guests), sab khali -> koi bhi baith sakta hai.
@@ -395,14 +400,11 @@ if (roomLayout === "multiguest") {
         >
           {/* ===== Cover + Title ===== */}
           <View style={styles.coverTitleRow}>
-            <TouchableOpacity style={styles.coverBox} onPress={pickImage} activeOpacity={0.85}>
-              {roomPhoto ? (
-                <Image source={{ uri: roomPhoto }} style={styles.coverImg} resizeMode="cover" />
+            <View style={styles.coverBox}>
+              {myDp ? (
+                <Image source={{ uri: myDp }} style={styles.coverImg} resizeMode="cover" priority="high" />
               ) : null}
-              <View style={styles.coverLabelBar}>
-                <Text style={styles.coverLabelText}>Change cover</Text>
-              </View>
-            </TouchableOpacity>
+            </View>
 
             <View style={styles.titleWrap}>
               <TextInput

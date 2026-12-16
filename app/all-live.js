@@ -456,7 +456,8 @@ const LiveCard = memo(function LiveCard({ stream, onPress, opening, isTop, first
   const prof = useUserProfile(stream.hostId, focused);
   const liveHostImg = prof ? prof.img : stream.hostImg;
   const liveHostName = (prof && prof.name) || stream.host;
-  const coverUri = stream.roomCover || liveHostImg;
+  // COVER = HOST KI APNI DP (custom cover band) -> DP badli to card me turant nayi
+  const coverUri = liveHostImg || stream.hostImg || stream.roomCover;
 
   return (
     <TouchableOpacity
@@ -895,7 +896,7 @@ export default function AllLive() {
       if (!prefetchedOnceRef.current) {
         const urls = [];
         arr.slice(0, 8).forEach((st, i) => {
-          const c = st.roomCover || profileStore.get(st.hostId)?.data?.img || st.hostImg;
+          const c = profileStore.get(st.hostId)?.data?.img || st.hostImg || st.roomCover;
           if (c) urls.push(fixCdn(c));
           if (i < 2) (st.seats || []).forEach((x) => {
             const u = profileStore.get(x.uid)?.data?.img || x.img;
@@ -916,7 +917,7 @@ export default function AllLive() {
         const k = st.layout === 'multiguest' ? 'multi' : st.type === 'video' ? 'video' : 'audio';
         if (per[k] >= 6) continue;
         per[k] += 1;
-        const c = st.roomCover || profileStore.get(st.hostId)?.data?.img || st.hostImg;
+        const c = profileStore.get(st.hostId)?.data?.img || st.hostImg || st.roomCover;
         const u = c ? fixCdn(c) : null;
         if (u && !coverPrefetched.has(u)) { coverPrefetched.add(u); more.push(u); }
       }

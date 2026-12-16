@@ -182,7 +182,7 @@ export default function VideoLiveStart() {
       // TEZ: purani live band karna + cover upload EK SAATH (pehle ek ke baad ek)
       const [, coverUp] = await Promise.all([
         closeOldLives(uid),
-        coverImage ? uploadCover(coverImage, uid) : Promise.resolve(""),
+        Promise.resolve(""), // cover = profile DP (upload nahi)
       ]);
       let coverUrl = coverUp || "";
 
@@ -194,7 +194,7 @@ export default function VideoLiveStart() {
         hostImg: userData.profile || "",
 
         title: cleanText((title || "").trim()).slice(0, 60) || "Live Broadcast",
-        roomCover: coverUrl || userData.profile || "",
+        roomCover: userData.profile || coverUrl || "",
 
         type: "video",
         roomType, // "public" | "followers"
@@ -255,7 +255,6 @@ export default function VideoLiveStart() {
   const openSettings = () =>
     Alert.alert("Live settings", "", [
       { text: "Switch camera", onPress: () => setFacing((f) => (f === "front" ? "back" : "front")) },
-      { text: "Change cover", onPress: pickCover },
       { text: "Cancel", style: "cancel" },
     ]);
 
@@ -311,16 +310,13 @@ export default function VideoLiveStart() {
 
         {/* cover + title */}
         <View style={styles.topSection}>
-          <TouchableOpacity style={styles.coverBox} onPress={pickCover} disabled={starting}>
-            {coverImage ? (
-              <Image source={{ uri: coverImage }} style={styles.coverImg} />
+          <View style={styles.coverBox}>
+            {userData?.profile ? (
+              <Image source={{ uri: userData.profile }} style={styles.coverImg} priority="high" />
             ) : (
-              <>
-                <Ionicons name="image" size={26} color="#fff" />
-                <Text style={styles.coverHint}>Cover</Text>
-              </>
+              <Ionicons name="person" size={26} color="#fff" />
             )}
-          </TouchableOpacity>
+          </View>
 
           <TextInput
             value={title}
