@@ -55,7 +55,7 @@ import { notifyNewFollower } from '../utils/pushNotify';
 import { callApi } from '../utils/api';
 import { getAgoraToken } from '../utils/agoraToken';
 import { warmBackend } from '../utils/warmBackend';
-import { chargeLiveGift } from '../utils/liveGiftApi';
+import { chargeLiveGift, isGiftRefused, confirmGiftLater } from '../utils/liveGiftApi';
 import { useLiveBanGuard } from '../utils/liveBan';
 import { useBlockedIds } from '../utils/useBlockedIds';
 import { gifts } from '../assets/giftsData';
@@ -2144,8 +2144,19 @@ function MultiGuestRoom() {
       await chargeLiveGift({ roomId, giftId: item.id, taps: qty, receiverIds: [receiverId] });
     } catch (e) {
       console.warn("GIFT CHARGE FAILED:", e?.code, e?.status, e?.message);
-      showToast(e?.code === 'NO_STARS' ? 'Not enough stars' : '⚠️ Gift failed (server), please try again');
-      return;
+      if (isGiftRefused(e)) {
+        showToast(e?.code === 'NO_STARS' ? 'Not enough stars' : '⚠️ Gift failed (server), please try again');
+        return;
+      }
+      // jawab pakka nahi (net / server dheema): server par shayad ho gaya -> stars dikhao,
+      // peeche se pakka karo; baad me saaf mana ho tabhi wapas ghatao
+      confirmGiftLater(e, (e2) => {
+        showToast(e2?.code === 'NO_STARS' ? 'Not enough stars' : '⚠️ Gift failed (server), please try again');
+        updateDoc(doc(db, 'rooms', roomId), {
+          [`seatStars.${receiverId}`]: increment(-price),
+          [`roomGifters.${myUid}.stars`]: increment(-price),
+        }).catch(() => {});
+      });
     }
 
     const jobs = [

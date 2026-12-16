@@ -121,7 +121,7 @@ import { useRoomMusic, MusicFab, MusicSheet } from '../components/live/RoomMusic
 
 import { useSafeAreaInsets, SafeAreaProvider } from 'react-native-safe-area-context';
 import { callApi } from '../utils/api';
-import { chargeLiveGift } from '../utils/liveGiftApi';
+import { chargeLiveGift, isGiftRefused, confirmGiftLater } from '../utils/liveGiftApi';
 import { getAgoraToken } from '../utils/agoraToken';
 import { useLiveBanGuard } from '../utils/liveBan';
 import { useBlockedIds } from '../utils/useBlockedIds';
@@ -5283,10 +5283,15 @@ const sendGiftInBackground = async ({
     await chargeLiveGift({ roomId, giftId: item.id, taps, receiverIds: ids });
   } catch (e) {
     console.warn("GIFT CHARGE FAILED:", e?.code, e?.status, e?.message);
-    inflightSpendRef.current = Math.max(0, inflightSpendRef.current - total);
-    showToast(e?.code === "NO_STARS" ? "Not enough T coins" : "⚠️ Gift failed (server), please try again");
-    if (await roomWrite) updateDoc(roomRef, rollback).catch(() => {});
-    return;
+    const undo = async () => {
+      inflightSpendRef.current = Math.max(0, inflightSpendRef.current - total);
+      showToast(e?.code === "NO_STARS" ? "Not enough T coins" : "⚠️ Gift failed (server), please try again");
+      if (await roomWrite) updateDoc(roomRef, rollback).catch(() => {});
+    };
+    if (isGiftRefused(e)) { await undo(); return; }
+    // jawab pakka nahi (net / server dheema) -> stars mat ghatao, peeche se pakka karo.
+    // Server baad me saaf mana kare tabhi wapas ghatenge.
+    confirmGiftLater(e, (e2) => { e = e2 || e; undo(); });
   }
   if (!(await roomWrite)) {
     // paisa kat chuka hai -> room write ek baar aur (stars/animation dikhne chahiye)

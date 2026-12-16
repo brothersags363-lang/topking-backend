@@ -234,7 +234,9 @@ const GiftSheet = memo(
             {/* ===== level bar (smooth animated, gift spam par turant badhta hai) ===== */}
             <LevelBar
               totalSpent={totalSpent}
-              levelStars={levelStars}
+              // server jaisa: level wale stars balance se zyada nahi ho sakte (pehle bar aage bhaag kar
+              // baad me peeche aata tha: "2000 se Lv30" -> gift ke baad "5000")
+              levelStars={levelStars === undefined || levelStars === null ? levelStars : Math.min(Number(levelStars) || 0, Math.max(0, Number(stars) || 0))}
               walletLevel={walletLevel}
               pendingStore={pendingStore}
               onUpgrade={onUpgrade || onRecharge}

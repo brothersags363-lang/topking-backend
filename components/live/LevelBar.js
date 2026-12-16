@@ -87,7 +87,7 @@ const LevelBar = memo(function LevelBar({
         <Text style={s.sub} numberOfLines={1}>
           {info.isMax
             ? 'Max level reached'
-            : `+${withCommas(info.starsToUpgrade)} stars to upgrade Lv.${info.nextLevel}`}
+            : `+${withCommas(info.starsToUpgrade)} recharged stars to upgrade Lv.${info.nextLevel}`}
         </Text>
       </View>
 

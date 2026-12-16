@@ -58,7 +58,7 @@ import GuestPanel from '../components/live/GuestPanel';         // Tiki jaisa: W
 // @ts-ignore
 import JoinInviteCard from '../components/live/JoinInviteCard';
 import ViewerJoinSheet from '../components/live/ViewerJoinSheet'; // viewer: Voice call / Video call // "Invitation to connect"
-import { chargeLiveGift } from '../utils/liveGiftApi';
+import { chargeLiveGift, isGiftRefused, confirmGiftLater } from '../utils/liveGiftApi';
 import { useLiveBanGuard } from '../utils/liveBan';
 import { checkUsername } from '../utils/usernameGate';
 import { useBlockedIds } from '../utils/useBlockedIds';
@@ -4481,20 +4481,25 @@ function VideoLive() {
     // PAISA SERVER PAR: stars server transaction me kat-te hain (phone wallet nahi chhoota).
     try {
       await chargeLiveGift({ roomId, giftId: item.id, taps, receiverIds: [receiverId] });
-    } catch (e: any) {
+    } catch (e0: any) {
+      let e: any = e0;
       console.warn("GIFT CHARGE FAILED:", e?.code, e?.status, e?.message);
-      inflightSpendRef.current = Math.max(0, inflightSpendRef.current - price);
-      giftPendingStore.set(pendingSpendRef.current);
-      showToast(e?.code === "NO_STARS" ? "Not enough T coins" : "⚠️ Gift failed (server), please try again");
-      addPkBoost(pkSideFor(receiverId), -price); // PK display se wapas
-      if (await roomWrite) updateDoc(roomRef, rollback).catch(() => {});
-      if (oppRef && (await oppWrite)) {
-        updateDoc(oppRef, {
-          "pk.score": increment(-price),
-          [`pk.gifters.${currentUid}.stars`]: increment(-price),
-        }).catch(() => {});
-      }
-      return;
+      const undo = async () => {
+        inflightSpendRef.current = Math.max(0, inflightSpendRef.current - price);
+        giftPendingStore.set(pendingSpendRef.current);
+        showToast(e?.code === "NO_STARS" ? "Not enough T coins" : "⚠️ Gift failed (server), please try again");
+        addPkBoost(pkSideFor(receiverId), -price); // PK display se wapas
+        if (await roomWrite) updateDoc(roomRef, rollback).catch(() => {});
+        if (oppRef && (await oppWrite)) {
+          updateDoc(oppRef, {
+            "pk.score": increment(-price),
+            [`pk.gifters.${currentUid}.stars`]: increment(-price),
+          }).catch(() => {});
+        }
+      };
+      if (isGiftRefused(e)) { await undo(); return; }
+      // jawab pakka nahi (net / server dheema) -> stars / PK score mat ghatao, peeche se pakka karo
+      confirmGiftLater(e, (e2: any) => { e = e2 || e; undo(); });
     }
     if (!(await roomWrite)) {
       // paisa kat chuka -> ek baar aur (stars / animation dikhne chahiye)
