@@ -6280,6 +6280,54 @@ app.post("/official/list-live-bans", generalLimiter, verifyUser, requireOfficial
   }
 });
 
+// DEVICE BANS: jitne device ban hain (banned_devices) -> user ke hisaab se (ek user ke kai device = ek line)
+app.post("/official/list-device-bans", generalLimiter, verifyUser, requireOfficialOrAdmin, async (req, res) => {
+  try {
+    const snap = await db.collection("banned_devices").limit(500).get();
+    const byUid = new Map();
+    snap.docs.forEach((d) => {
+      const x = d.data() || {};
+      const uid = isValidUid(x.uid) ? x.uid : "";
+      if (!uid) return;
+      const at = x.createdAt && x.createdAt.toMillis ? x.createdAt.toMillis() : 0;
+      const cur = byUid.get(uid);
+      if (!cur) byUid.set(uid, { uid, devices: 1, reason: x.reason || "", bannedBy: x.bannedBy || "", at });
+      else {
+        cur.devices += 1;
+        if (at > cur.at) Object.assign(cur, { at, reason: x.reason || cur.reason, bannedBy: x.bannedBy || cur.bannedBy });
+      }
+    });
+    const list = Array.from(byUid.values());
+    const ids = Array.from(new Set([...list.map((b) => b.uid), ...list.map((b) => b.bannedBy).filter(isValidUid)]));
+    const users = new Map();
+    for (let i = 0; i < ids.length; i += 100) {
+      const part = ids.slice(i, i + 100);
+      const got = await db.getAll(...part.map((u) => db.collection("users").doc(u)));
+      got.forEach((g) => users.set(g.id, g.exists ? g.data() || {} : null));
+    }
+    const bans = list
+      .map((b) => {
+        const u = users.get(b.uid) || {};
+        const by = users.get(b.bannedBy) || {};
+        return {
+          uid: b.uid,
+          username: u.username || "(deleted)",
+          name: u.name || "",
+          profileImg: u.profileImg || "",
+          devices: b.devices,
+          reason: b.reason,
+          at: b.at,
+          bannedByName: by.username || "",
+        };
+      })
+      .sort((a, b) => b.at - a.at);
+    return res.json({ success: true, bans });
+  } catch (e) {
+    console.error("OFFICIAL LIST DEVICE BANS ERROR:", e);
+    return res.status(500).json({ success: false, error: "Server error" });
+  }
+});
+
 // =====================================================================
 // OFFICIAL LIVE TOOLS  (live me baithe-baithe: search + ID ban + DEVICE ban + live band)
 // Saari checks server par: sirf Official / Admin. Admin ya Official ko koi ban / band nahi kar sakta.

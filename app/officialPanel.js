@@ -55,6 +55,10 @@ export default function OfficialPanel() {
 
   const [bans, setBans] = useState([]);
   const [bansLoading, setBansLoading] = useState(false);
+  // DEVICE BANS: jitne device ban hain (server: /official/list-device-bans)
+  const [devBans, setDevBans] = useState([]);
+  const [devLoading, setDevLoading] = useState(false);
+  const [devBusy, setDevBusy] = useState("");
 
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -115,6 +119,41 @@ export default function OfficialPanel() {
   useEffect(() => {
     if (tab === "bans" && (isAdmin === true || isOfficial === true)) loadBans();
   }, [tab, isAdmin, isOfficial, loadBans]);
+
+  const loadDevBans = useCallback(async () => {
+    setDevLoading(true);
+    try {
+      const res = await callApi("/official/list-device-bans", {});
+      setDevBans(res.bans || []);
+    } catch (e) {
+      Alert.alert("Error", e.message || "Could not load the device ban list");
+    } finally {
+      setDevLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (tab === "devices" && (isAdmin === true || isOfficial === true)) loadDevBans();
+  }, [tab, isAdmin, isOfficial, loadDevBans]);
+
+  const unbanDevice = (item) =>
+    Alert.alert("Unban device?", `${item.username}'s device will be unbanned and the accounts on it can log in again.`, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Unban",
+        onPress: async () => {
+          setDevBusy(item.uid);
+          try {
+            await callApi("/official/unban-device", { uid: item.uid });
+            setDevBans((prev) => prev.filter((x) => x.uid !== item.uid));
+          } catch (e) {
+            Alert.alert("Error", e.message || "Unban failed");
+          } finally {
+            setDevBusy("");
+          }
+        },
+      },
+    ]);
 
   // action ke baad selected user ko taza karo
   const refreshSelected = async (uid, username) => {
@@ -291,6 +330,12 @@ export default function OfficialPanel() {
         >
           <Text style={[styles.tabText, tab === "bans" && styles.tabTextOn]}>Live Bans</Text>
         </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tab, tab === "devices" && styles.tabOn]}
+          onPress={() => setTab("devices")}
+        >
+          <Text style={[styles.tabText, tab === "devices" && styles.tabTextOn]}>Device Bans</Text>
+        </TouchableOpacity>
       </View>
 
       {tab === "users" ? (
@@ -341,6 +386,46 @@ export default function OfficialPanel() {
             />
           )}
         </>
+      ) : tab === "devices" ? (
+        devLoading && !devBans.length ? (
+          <ActivityIndicator color="#FFD700" style={{ marginTop: 30 }} />
+        ) : (
+          <FlatList initialNumToRender={10} maxToRenderPerBatch={10} windowSize={7}
+            data={devBans}
+            keyExtractor={(i) => i.uid}
+            refreshing={devLoading}
+            onRefresh={loadDevBans}
+            ListHeaderComponent={
+              devBans.length ? <Text style={styles.info}>{devBans.length} banned</Text> : null
+            }
+            ListEmptyComponent={<Text style={styles.empty}>No device bans</Text>}
+            renderItem={({ item }) => (
+              <View style={styles.card}>
+                <Image source={{ uri: item.profileImg || PLACEHOLDER }} style={styles.avatar} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.name} numberOfLines={1}>{item.username}</Text>
+                  <Text style={styles.info} numberOfLines={1}>
+                    {item.devices} device{item.devices > 1 ? "s" : ""}
+                    {item.at ? ` • ${new Date(item.at).toLocaleDateString()}` : ""}
+                    {item.bannedByName ? ` • by ${item.bannedByName}` : ""}
+                  </Text>
+                  {!!item.reason && <Text style={styles.info} numberOfLines={1}>{item.reason}</Text>}
+                </View>
+                <TouchableOpacity
+                  disabled={!!devBusy}
+                  onPress={() => unbanDevice(item)}
+                  style={{ backgroundColor: "#2ecc71", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, opacity: devBusy ? 0.5 : 1 }}
+                >
+                  {devBusy === item.uid ? (
+                    <ActivityIndicator color="#fff" size="small" />
+                  ) : (
+                    <Text style={{ color: "#fff", fontWeight: "bold", fontSize: 12 }}>Unban</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            )}
+          />
+        )
       ) : bansLoading ? (
         <ActivityIndicator color="#FFD700" style={{ marginTop: 30 }} />
       ) : (
