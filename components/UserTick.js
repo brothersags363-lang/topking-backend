@@ -2,7 +2,7 @@
 //
 // Rules:
 //  1. Admin ne verified tick (white / yellow) diya hai  -> sirf wahi tick dikhega
-//  2. Tick nahi mila par face/ID verification complete  -> chhota "person" tick dikhega (Tiki jaisa)
+//  2. Tick nahi mila par face/ID verification complete  -> dhal (shield) me insaan wala tick (ID card jaisa)
 //  3. Dono nahi -> kuch nahi
 //
 // Use:  <UserTick verified={x.verified} verifiedColor={x.verifiedColor} faceVerified={x.faceVerified} size={17} />
@@ -108,25 +108,15 @@ function UserTick({
   // 2) Face / ID verified tick — record aane tak ruko, taaki galat tick na chamke
   const faceOn = lookup ? info?.face === true : !!faceVerified;
   if (faceOn) {
-    const box = Math.round(size * 0.95);
+    // ID CARD jaisa: dhal (shield) ke andar insaan - patli line wala, halka safed-grey.
+    // Poore app me yahi ek jagah se (profile, live, comment, chat, list, ID card sab).
     return (
-      <View
-        style={[
-          {
-            marginLeft: 4,
-            width: box,
-            height: box,
-            borderRadius: Math.max(3, Math.round(box * 0.25)),
-            borderWidth: 1.5,
-            borderColor: "#c8c8cc",
-            justifyContent: "center",
-            alignItems: "center",
-          },
-          style,
-        ]}
-      >
-        <Ionicons name="person" size={Math.round(box * 0.6)} color="#c8c8cc" />
-      </View>
+      <MaterialCommunityIcons
+        name="shield-account-outline"
+        size={Math.round(size * 1.05)}
+        color="#d6d6da"
+        style={[{ marginLeft: 4 }, style]}
+      />
     );
   }
 

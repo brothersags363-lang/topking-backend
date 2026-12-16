@@ -1,6 +1,6 @@
 import { notifyComment, notifyLike } from '../../utils/activityNotify';
 import { walletLevelOf } from '../../utils/levelProgress';
-import { openLiveRoom } from '../../components/liveHosts';
+import { openLiveRoom, useLiveHostsMap } from '../../components/liveHosts';
 import { blockIfProfane } from '../../utils/guardText';
 import { checkVideoAction, getVideoLocks } from '../../utils/videoLocks';
 import { notifyNewFollower, notifyVideoLike } from '../../utils/pushNotify';
@@ -86,7 +86,7 @@ export default function BottomNav() {
   const [gridLoading, setGridLoading] = useState(false);
   const [followList, setFollowList] = useState([]);
   const [discoverList, setDiscoverList] = useState([]);
-  const [liveList, setLiveList] = useState([]);
+  const [followIds, setFollowIds] = useState([]);
   const forYouSnapRef = useRef(null);
   const gridTimeRef = useRef({ follow: 0, discover: 0 });
   const [loading, setLoading] = useState(true);
@@ -779,6 +779,36 @@ const SEEN_DWELL_MS = 1000;        // itni der dekha = "seen"
 const RESUME_REFRESH_MS = 30 * 60 * 1000; // itni der (30 min) background me raha to hi naya feed, warna wahi video resume
 
 const blockedRef = useRef([]);
+// FOLLOW TAB LIVE: jinhe follow karte ho - khud live (host) YA kisi aur ke live me seat / guest par.
+// App ka shared live listener (liveHosts) -> Firestore ka naya read nahi, live shuru / khatam hote hi apne aap.
+const liveMap = useLiveHostsMap();
+const liveList = useMemo(() => {
+  if (!followIds.length) return [];
+  const blocked = new Set(blockedRef.current || []);
+  const hosts = [];
+  const guests = [];
+  followIds.forEach((uid) => {
+    const e = liveMap[uid];
+    if (!e || blocked.has(uid) || blocked.has(e.hostId)) return;
+    const item = {
+      id: e.id + '_' + uid, // ek room me 2 followed log ho sakte hain -> alag key
+      roomId: e.id,
+      hostId: e.hostId,
+      uid,
+      host: e.asGuest ? (e.selfName || 'User') : (e.hostName || 'User'),
+      img: (e.asGuest ? e.selfImg : e.hostImg) || e.cover || AVATAR_FALLBACK,
+      type: e.type,
+      layout: e.layout || 'chat',
+      asGuest: !!e.asGuest,
+      hostImg: e.hostImg,
+      hostName: e.hostName,
+      cover: e.cover,
+      title: e.title,
+    };
+    (e.asGuest ? guests : hosts).push(item);
+  });
+  return hosts.concat(guests); // pehle khud live wale, phir jo kisi live me baithe hain
+}, [followIds, liveMap]);
 const seenRef = useRef({});
 const lastTopIdRef = useRef(null);
 const poolRef = useRef([]);             // candidates jo abhi tak dikhaye nahi
@@ -2050,7 +2080,7 @@ const loadFollowGrid = useCallback(async (force) => {
   const user = auth.currentUser;
   if (!user) {
     setFollowList([]);
-    setLiveList([]);
+    setFollowIds([]);
     return;
   }
   if (!force && Date.now() - gridTimeRef.current.follow < GRID_TTL_MS) return;
@@ -2065,24 +2095,20 @@ const loadFollowGrid = useCallback(async (force) => {
       const t = d.data()?.followingId || d.id.slice(user.uid.length + 1);
       if (t) ids.push(t);
     });
+    setFollowIds(ids); // LIVE: inme se jo bhi live ho / kisi live me baitha ho -> upar ki line (turant, apne aap)
     if (ids.length === 0) {
       setFollowList([]);
-      setLiveList([]);
       return;
     }
-    const idSet = new Set(ids);
 
-    // videos (10-10 ke chunk, bina orderBy -> naya index nahi chahiye) + live rooms ek saath
+    // videos (10-10 ke chunk, bina orderBy -> naya index nahi chahiye)
     const chunks = [];
     for (let i = 0; i < ids.length; i += 10) chunks.push(ids.slice(i, i + 10));
-    const [snaps, roomsSnap] = await Promise.all([
-      Promise.all(
-        chunks.map((c) =>
-          getDocs(query(collection(db, "all_videos"), where("userId", "in", c), limit(20))).catch(() => null)
-        )
-      ),
-      getRecentRooms(db).catch(() => null), // sirf pichhle 24 ghante ke rooms
-    ]);
+    const snaps = await Promise.all(
+      chunks.map((c) =>
+        getDocs(query(collection(db, "all_videos"), where("userId", "in", c), limit(20))).catch(() => null)
+      )
+    );
 
     const list = [];
     snaps.forEach((sn) => {
@@ -2095,30 +2121,6 @@ const loadFollowGrid = useCallback(async (force) => {
     list.sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
     setFollowList(list.slice(0, 40));
 
-    // followed logon ke live rooms (video = LIVE, audio = CHAT)
-    const lives = [];
-    const now = Date.now();
-    if (roomsSnap) {
-      roomsSnap.forEach((d) => {
-        const r = d.data();
-        const st = String(r.status || '').toLowerCase().trim();
-        if (st === 'ended' || st === 'inactive' || st === 'closed') return;
-        if ((r.roomType || 'public') !== 'public') return;
-        const hb = tsMs(r.hostHeartbeat) || tsMs(r.lastHeartbeat);
-        if (hb && now - hb > 10 * 60 * 1000) return;
-        const hostId = r.hostId || r.seatsData?.seat_1?.userId;
-        if (!hostId || !idSet.has(hostId) || blockedRef.current.includes(hostId)) return;
-        lives.push({
-          id: d.id,
-          hostId,
-          host: r.hostName || r.host || 'User',
-          img: r.hostImg || r.profileImg || AVATAR_FALLBACK,
-          type: String(r.type || 'audio').toLowerCase(),
-          layout: String(r.roomLayout || 'chat').toLowerCase(),
-        });
-      });
-    }
-    setLiveList(lives);
   } catch (e) {
     __DEV__ && console.log("Follow grid error:", e);
     gridTimeRef.current.follow = 0;
@@ -2267,13 +2269,17 @@ const onGridOpen = useCallback((list, idx) => {
 
 const onGridLiveOpen = useCallback((st) => {
   if (!requireLogin(routerRef.current)) return;
-  if (st.type === 'video') {
-    router.push({ pathname: '/videolive', params: { id: st.id, role: 'viewer' } });
-  } else if (st.layout === 'multiguest') {
-    router.push({ pathname: '/MultiGuestRoom', params: { id: st.id } });
-  } else {
-    router.push({ pathname: '/LiveRoom', params: { id: st.id, from: 'alllive', layout: st.layout } });
-  }
+  // TURANT ENTRY: host DP / cover pehle se (kaali screen nahi) - wahi jo profile / feed se khulta hai
+  openLiveRoom(router, {
+    id: st.roomId || st.id,
+    hostId: st.hostId,
+    hostImg: st.hostImg,
+    hostName: st.hostName,
+    cover: st.cover,
+    title: st.title,
+    type: st.type,
+    layout: st.layout,
+  });
 }, []);
 
 const handleDoubleTapLikeRef = useRef(handleDoubleTapLike);

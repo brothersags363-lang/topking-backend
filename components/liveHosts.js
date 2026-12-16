@@ -68,7 +68,8 @@ const sameEntry = (a, b) =>
   a && b &&
   a.id === b.id && a.type === b.type && a.layout === b.layout && a.title === b.title &&
   a.asGuest === b.asGuest && a.hostImg === b.hostImg &&
-  a.viewers === b.viewers && a.cover === b.cover && a.hostId === b.hostId;
+  a.viewers === b.viewers && a.cover === b.cover && a.hostId === b.hostId &&
+  a.selfImg === b.selfImg && a.selfName === b.selfName && a.hostName === b.hostName;
 
 const recompute = () => {
   const next = {};
@@ -99,23 +100,34 @@ const recompute = () => {
         validUrl(d.roomCover) || validUrl(d.cover) || validUrl(d.banner) ||
         validUrl(d.roomImg) || hostImg || validUrl(d.profileImg) || null,
       hostImg,
+      hostName: d.hostName || d.host || d.seatsData?.seat_1?.userName || 'User',
       asGuest: false,
+      selfImg: hostImg,
+      selfName: d.hostName || d.host || d.seatsData?.seat_1?.userName || 'User',
       _created: created,
     };
     next[hostId] = entry;
 
     // SEAT (party / multi-guest) aur GUEST (video live) par baithe log -> unki video / profile par bhi LIVE
-    const seated = new Set();
+    // uid -> us baithe insaan ki apni DP / naam (Follow tab me usi ki photo dikhe)
+    const seated = new Map();
     Object.values(d.seatsData || {}).forEach((st) => {
-      if (st && st.userId && st.userId !== hostId) seated.add(st.userId);
+      if (st && st.userId && st.userId !== hostId) seated.set(st.userId, { img: validUrl(st.userImg), name: st.userName || st.realName });
     });
     Object.keys(d.guests || {}).forEach((uid) => {
-      if (uid && uid !== hostId && d.guests[uid]) seated.add(uid);
+      const g = d.guests[uid];
+      if (uid && uid !== hostId && g) seated.set(uid, { img: validUrl(g && g.img), name: g && g.name });
     });
-    seated.forEach((uid) => {
+    seated.forEach((me, uid) => {
       const g = guestOf[uid];
       if (g && g._created >= created) return; // ek se zyada me ho -> naya wala
-      guestOf[uid] = { ...entry, asGuest: true, cover: hostImg || entry.cover };
+      guestOf[uid] = {
+        ...entry,
+        asGuest: true,
+        cover: hostImg || entry.cover,
+        selfImg: me.img || null,
+        selfName: me.name || 'User',
+      };
     });
   });
 
@@ -218,6 +230,13 @@ export function useLiveHost(hostId) {
     [hostId, blocked]
   );
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+// POORA live map (uid -> entry), jaise Follow tab: "jinhe follow karte ho unme se kaun live / kisi live me baitha"
+// Wahi ek shared listener (naya Firestore read nahi), badlav aate hi apne aap update.
+const getAll = () => liveByHost;
+export function useLiveHostsMap() {
+  return useSyncExternalStore(subscribe, getAll, getAll);
 }
 
 // all-live.js ke openLiveRoom jaisa hi navigation

@@ -189,7 +189,13 @@ export default function FamilyDetail() {
     );
   }, [isLeader, fam?.status, fid]);
 
+  // FAMILY NIYAM: sirf White V (admin tick) wale hi member ban sakte hain.
+  // Bina tick / sirf face-verify wale nahi. (Rules v7.4 bhi yahi jaanchte hain)
+  const hasWhiteV = (u) => !!u && u.verified === true;
+  const NEED_V_MSG = "Only users with the White V tick can join a family. Get the White V tick first.";
+
   const apply = async () => {
+    if (!hasWhiteV(me)) return Alert.alert("White V tick required", NEED_V_MSG);
     if (me.familyId) return Alert.alert("Already in a family", "A user can be in only one family.");
     if ((fam.memberCount || 0) >= MAX_MEMBERS) return Alert.alert("Family full", "This family is full.");
     setBusy(true);
@@ -206,6 +212,14 @@ export default function FamilyDetail() {
 
   const accept = async (r) => {
     if ((fam.memberCount || 0) >= MAX_MEMBERS) return Alert.alert("Family full");
+    // request purani ho sakti hai -> abhi ka tick dobara dekho
+    try {
+      const us = await getDoc(doc(db, "users", r.userId));
+      if (!hasWhiteV(us.exists() ? us.data() : null)) {
+        try { await updateDoc(doc(db, "familyRequests", r.id), { status: "rejected" }); } catch (_) {}
+        return Alert.alert("White V tick required", "This user doesn't have the White V tick, so they can't join the family.");
+      }
+    } catch (_) {}
     try {
       const b = writeBatch(db);
       b.set(doc(db, "families", fid, "members", r.userId), {
@@ -300,6 +314,7 @@ export default function FamilyDetail() {
       if (myReq?.status === "pending")
         action = <TouchableOpacity style={[s.cta, s.ctaGhost]} onPress={cancelApply}><Text style={[s.ctaT, { color: "#fff" }]}>Request Sent · Cancel</Text></TouchableOpacity>;
       else if (me.familyId) action = null;
+      else if (!hasWhiteV(me)) action = <TouchableOpacity style={[s.cta, s.ctaGhost]} onPress={() => Alert.alert("White V tick required", NEED_V_MSG)}><Text style={[s.ctaT, { color: "#fff" }]}>White V tick needed to join</Text></TouchableOpacity>;
       else action = <TouchableOpacity style={s.cta} onPress={apply} disabled={busy}>{busy ? <ActivityIndicator color="#000" /> : <Text style={s.ctaT}>Apply to join</Text>}</TouchableOpacity>;
     }
   }
