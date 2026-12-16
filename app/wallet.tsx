@@ -608,8 +608,9 @@ alert("Network error, try again");
 // TK -> STARS CONVERT + GIFT
 // =========================
 
-// Convert rate: 1 TK (600 Gift Stars) = 300 Stars, yani aadha (rate yaha se change kar sakte ho)
-const TK_TO_STARS = 300;
+// Convert rate: 1 TK (600 Gift Stars) = 200 Stars, yani 3 guna (pehle 300 = 2 guna tha).
+// Badalna ho to firestore.rules (wallets -> "TK -> Stars convert") me bhi wahi guna badlo.
+const TK_TO_STARS = 200;
 // 1 TK = 600 Gift Stars (withdraw wala same rate)
 const GIFT_STARS_PER_TK = 600;
 

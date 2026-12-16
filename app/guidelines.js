@@ -139,7 +139,7 @@ const RULES = [
   { n: 10, t: "Wallet, Gift Stars and Withdrawals", l: [
     "Gifts you receive become Gift Stars. 600 Gift Stars = 1 TK = ₹37.",
     "The minimum withdrawal is 25 TK (15,000 Gift Stars). You can withdraw once every 7 days, and payment takes 5–7 working days.",
-    "You can convert TK into Stars to send gifts: 1 TK = 300 Stars (minimum 1 TK).",
+    "You can convert TK into Stars to send gifts: 1 TK = 200 Stars (minimum 1 TK).",
     "Use your own correct UPI or bank details. If the same payout account is used by more than one TopKing ID, the withdrawal is flagged and may be held for checking.",
     "Withdrawals where almost all gifts came from very few people are checked more carefully.",
     "If you are in an agency, your agency owner is told when you request a withdrawal.",
