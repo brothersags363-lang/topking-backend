@@ -25,6 +25,21 @@ import { formatBanUntil, banDaysLeft } from "../utils/liveBan";
 const PLACEHOLDER = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
 const DAY_OPTIONS = [1, 3, 7, 15, 30];
 
+// Official ko ye admin tools bhi (Add Stars / Withdrawals / Payment Proof / Banners / Special Frames /
+// Category Verify / Official / Star History / All Videos sirf Admin Panel me)
+const OFFICIAL_TOOLS = [
+  { label: "BD Panel", icon: "briefcase", route: "/bdPanel", bg: "#e67e22", fg: "#fff" },
+  { label: "Agency Panel", icon: "business", route: "/agencyPanel", bg: "#00BFFF", fg: "#fff" },
+  { label: "Family Requests", icon: "people-circle", route: "/familyAdmin", bg: "#FFE500", fg: "#000" },
+  { label: "Verified Tick", icon: "checkmark-circle", route: "/adminVerify", bg: "#2980b9", fg: "#fff" },
+  { label: "Live Access", icon: "radio", route: "/adminLiveAccess", bg: "#e84393", fg: "#fff" },
+  { label: "Announcement", icon: "megaphone", route: "/adminAnnouncement", bg: "#8B5CF6", fg: "#fff" },
+  { label: "Phone → Email", icon: "call", route: "/adminPhoneUsers", bg: "#0ea5e9", fg: "#fff" },
+  { label: "Feedback", icon: "chatbox-ellipses", route: "/feedbackAdmin", bg: "#FFD700", fg: "#000" },
+  { label: "Profile Details", icon: "people", route: "/profileDetails", bg: "#8e44ad", fg: "#fff" },
+  { label: "Reports", icon: "flag", route: "/reportsAdmin", bg: "#e74c3c", fg: "#fff" },
+];
+
 // Official panel: BD add/hatao, agency do/delete, ID ban, live entry ban, live start ban.
 // Asli permission server check karta hai. Ye screen sirf UI hai.
 export default function OfficialPanel() {
@@ -250,22 +265,17 @@ export default function OfficialPanel() {
       <Text style={styles.title}>Official Panel</Text>
 
       <View style={styles.quickRow}>
-        <TouchableOpacity
-          style={[styles.quickBtn, { backgroundColor: "#e67e22" }]}
-          activeOpacity={0.8}
-          onPress={() => router.push("/bdPanel")}
-        >
-          <Ionicons name="briefcase" size={16} color="#fff" />
-          <Text style={styles.quickText}>BD Panel</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.quickBtn, { backgroundColor: "#00BFFF" }]}
-          activeOpacity={0.8}
-          onPress={() => router.push("/agencyPanel")}
-        >
-          <Ionicons name="business" size={16} color="#fff" />
-          <Text style={styles.quickText}>Agency Panel</Text>
-        </TouchableOpacity>
+        {OFFICIAL_TOOLS.map((t) => (
+          <TouchableOpacity
+            key={t.route}
+            style={[styles.quickBtn, { backgroundColor: t.bg }]}
+            activeOpacity={0.8}
+            onPress={() => router.push(t.route)}
+          >
+            <Ionicons name={t.icon} size={14} color={t.fg} />
+            <Text style={[styles.quickText, { color: t.fg }]} numberOfLines={1}>{t.label}</Text>
+          </TouchableOpacity>
+        ))}
       </View>
 
       <View style={styles.tabs}>
@@ -485,17 +495,18 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#111", paddingTop: 50, paddingHorizontal: 14 },
   center: { flex: 1, backgroundColor: "#111", justifyContent: "center", alignItems: "center" },
   title: { color: "#fff", fontSize: 22, fontWeight: "bold", marginBottom: 12 },
-  quickRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 12 },
+  quickRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", marginBottom: 6 },
   quickBtn: {
-    width: "48.5%",
-    paddingVertical: 9,
-    paddingHorizontal: 8,
+    width: "32.4%",
+    marginBottom: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
     borderRadius: 10,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
   },
-  quickText: { color: "#fff", fontSize: 13, fontWeight: "bold", marginLeft: 6 },
+  quickText: { color: "#fff", fontSize: 11.5, fontWeight: "bold", marginLeft: 4, flexShrink: 1 },
   tabs: { flexDirection: "row", marginBottom: 12 },
   tab: { flex: 1, paddingVertical: 8, alignItems: "center", backgroundColor: "#222", marginRight: 6, borderRadius: 8 },
   tabOn: { backgroundColor: "#FFD700" },

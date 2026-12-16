@@ -3659,7 +3659,9 @@ app.post(
         return res.status(400).json({ success: false, error: "Invalid kind" });
       }
 
-      if (ADMIN_ONLY_KINDS.has(folder) && !(await isAdminUser(req.user))) {
+      // Announcement photo: Official bhi (Official Panel). Payment / banner: sirf Admin.
+      if (ADMIN_ONLY_KINDS.has(folder) && !(await isAdminUser(req.user))
+          && !(folder === "announcement" && (await isOfficialUser(req.user.uid)))) {
         return res.status(403).json({ success: false, error: "Admin access required" });
       }
 
@@ -3836,7 +3838,7 @@ try {
 
 // Ek device = ek verified ID + verify ke baad hi agency (alag file: deviceVerifyRules.js)
 try {
-  require("./deviceVerifyRules")({ app, db, verifyUser, requireAdminDoc, isValidUid });
+  require("./deviceVerifyRules")({ app, db, verifyUser, requireAdminDoc: requireOfficialOrAdmin, isValidUid }); // set-verified: Official bhi
 } catch (e) {
   // Sirf "file nahi mili" ko chhodte hain, baaki har error pehle ki tarah crash karega
   if (e && e.code === "MODULE_NOT_FOUND" && String(e.message).includes("deviceVerifyRules")) {
@@ -3862,7 +3864,7 @@ require("./authRoutes")({ app, db, admin, verifyUser, deviceHash, isDeviceBanned
 // Phone login: OTP WhatsApp pe (Firebase SMS band) - backend/waOtp.js
 require("./waOtp")({ app, db, admin, deviceHash, isDeviceBanned });
 // Phone wale purane accounts: admin number hata kar email lagaye + Google login usi ID me (backend/phoneToEmail.js)
-require("./phoneToEmail")({ app, db, admin, verifyUser, requireAdminDoc, generalLimiter });
+require("./phoneToEmail")({ app, db, admin, verifyUser, requireAdminDoc: requireOfficialOrAdmin, generalLimiter }); // Official bhi
 // Explore Accounts search ab server se (phone ki Firestore query fail / atak jaati thi) - backend/userSearch.js
 require("./userSearch")({ app, db, verifyUser, generalLimiter });
 // Profile / User Profile / Live room ka pehla data server se (phone ki Firestore query atakti thi) - backend/profileApi.js
@@ -3929,7 +3931,7 @@ require("./creatorCategory")({ app, db, admin, verifyUser, generalLimiter, requi
 // ADMIN: kisi user ko Verified tick do / hatao
 // body: { uid, verified: true|false, color: "white" | "yellow" }
 const VERIFIED_COLORS = ["white", "yellow"];
-app.post("/admin/set-verified", generalLimiter, verifyUser, requireAdminDoc, async (req, res) => {
+app.post("/admin/set-verified", generalLimiter, verifyUser, requireOfficialOrAdmin, async (req, res) => {
   try {
     const uid = String((req.body && req.body.uid) || "");
     const verified = !!(req.body && req.body.verified);
@@ -3981,7 +3983,7 @@ app.post("/admin/set-verified", generalLimiter, verifyUser, requireAdminDoc, asy
 //   (field nahi) => auto: verified + agency wala purana rule
 // body: { uid, mode: "grant" | "revoke" | "clear" }
 // =====================================================
-app.post("/admin/set-live-access", generalLimiter, verifyUser, requireAdminDoc, async (req, res) => {
+app.post("/admin/set-live-access", generalLimiter, verifyUser, requireOfficialOrAdmin, async (req, res) => {
   try {
     const uid = String((req.body && req.body.uid) || "");
     const mode = String((req.body && req.body.mode) || "");
@@ -4188,10 +4190,10 @@ async function setUserBan(req, res, ban) {
   }
 }
 
-app.post("/admin/ban-user", generalLimiter, verifyUser, requireAdminDoc, (req, res) =>
+app.post("/admin/ban-user", generalLimiter, verifyUser, requireOfficialOrAdmin, (req, res) =>
   setUserBan(req, res, true)
 );
-app.post("/admin/unban-user", generalLimiter, verifyUser, requireAdminDoc, (req, res) =>
+app.post("/admin/unban-user", generalLimiter, verifyUser, requireOfficialOrAdmin, (req, res) =>
   setUserBan(req, res, false)
 );
 
@@ -7294,7 +7296,7 @@ async function notifyAgencyOwnerWithdraw(hostUid, tk, wdId, status) {
 //  - purana owner: keepOldAsHost = true -> agency me host bana rehta hai, warna agency se bahar
 //  - hosts, stars, ranking, logo sab waise hi rehte hain
 // =====================================================
-app.post("/admin/agency/change-owner", generalLimiter, verifyUser, requireAdminDoc, async (req, res) => {
+app.post("/admin/agency/change-owner", generalLimiter, verifyUser, requireOfficialOrAdmin, async (req, res) => {
   try {
     const agencyId = String((req.body && req.body.agencyId) || "");
     const raw = String((req.body && req.body.newUsername) || "").trim().replace(/^@+/, "");
@@ -7710,7 +7712,7 @@ try {
   console.error("singleLiveGuard load error:", e && e.message);
 }
 // Admin: payment proof (user ko screenshot + push) aur announcement (sabko push)
-require("./adminBroadcast")({ app, db, admin, verifyUser, requireAdminDoc, limiter: generalLimiter });
+require("./adminBroadcast")({ app, db, admin, verifyUser, requireAdminDoc, requireOfficialOrAdmin, limiter: generalLimiter });
 // Live gift: stars ka hisaab server transaction me (phone seedha wallet nahi kaat-ta)
 require("./liveGift")(app, { admin, db, verifyUser });
 // Naya mahina: jin agencies ko abhi gift nahi mila unke stars 0 (ek baar, har ghante check)
