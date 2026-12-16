@@ -916,6 +916,24 @@ const keepVerifiedAuthors = async (list) => {
     if (!c || now - c.t > AUTHOR_OK_TTL) need.push(uid);
   });
 
+  // GUEST: server se asli jaanch (publicProfiles khaali ho to pehle SABKI video dikh jaati thi - bina verify wali bhi)
+  if (need.length && col === "publicProfiles") {
+    const chunksG = [];
+    for (let i = 0; i < need.length; i += 30) chunksG.push(need.slice(i, i + 30));
+    await Promise.all(chunksG.map(async (chunk) => {
+      const t = Date.now();
+      try {
+        const r = await fetchPub('/pub/ticks?ids=' + chunk.map(encodeURIComponent).join(','), 8000, 60000);
+        const u = (r && r.u) || {};
+        chunk.forEach((uid) => cache.set(ck(uid), { ok: !!(u[uid] && u[uid].ok), t }));
+      } catch (e) {
+        // server na mile: is baar nahi dikhaate (galat video se behtar), 1 min baad dobara
+        chunk.forEach((uid) => cache.set(ck(uid), { ok: false, t: t - AUTHOR_OK_TTL + 60 * 1000 }));
+      }
+    }));
+    return list.filter((v) => cache.get(ck(v.userId))?.ok === true);
+  }
+
   if (need.length) {
     const chunks = [];
     for (let i = 0; i < need.length; i += 10) chunks.push(need.slice(i, i + 10));

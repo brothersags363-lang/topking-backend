@@ -12,7 +12,8 @@ import { View, Image } from "react-native";
 export const GREY_V_TICK = require("../assets/images/grey-v-tick.webp");
 import { MaterialCommunityIcons, Ionicons } from "@expo/vector-icons";
 import { doc, getDoc } from "@react-native-firebase/firestore";
-import { db } from "../app/firebaseConfig";
+import { db, auth } from "../app/firebaseConfig";
+import { fetchPub } from "../utils/api";
 
 // user doc (faceStatus) ya already-mapped item (faceVerified) dono se chalta hai
 export const isFaceVerified = (d) =>
@@ -31,10 +32,44 @@ const cache = new Map(); // uid -> { face, verified, color, t }
 const inflight = new Map(); // uid -> Promise<info>
 const UID_RE = /^[A-Za-z0-9]{20,40}$/; // seat_1 / host jaise fake ids pe read nahi
 
+// Login wala: users/{uid} (pehle jaisa). GUEST (logout): server /pub/ticks (ek call me kai uid, 40ms jod kar)
+// - guest ko users padhne ki ijazat nahi, pehle tick dikhta hi nahi tha / galat tha.
+const waiting = new Map(); // uid -> [resolve]  (guest: ek call me kai uid)
+let batchTimer = null;
+const flushBatch = () => {
+  batchTimer = null;
+  const ids = Array.from(waiting.keys()).slice(0, 30);
+  const resolvers = ids.map((u) => { const r = waiting.get(u); waiting.delete(u); return r; });
+  if (waiting.size) batchTimer = setTimeout(flushBatch, 40);
+  fetchPub("/pub/ticks?ids=" + ids.map(encodeURIComponent).join(","), 8000, 60000)
+    .then((r) => (r && r.u) || {})
+    .catch(() => ({}))
+    .then((u) => {
+      ids.forEach((uid, k) => {
+        const x = u[uid];
+        const info = x ? { face: !!x.f, verified: !!x.v, color: x.c || "white", t: Date.now() } : null;
+        if (info) cache.set(uid, info);
+        inflight.delete(uid);
+        resolvers[k].forEach((res) => res(info));
+      });
+    });
+};
+const fetchViaServer = (uid) => {
+  const p = new Promise((resolve) => {
+    const list = waiting.get(uid) || [];
+    list.push(resolve);
+    waiting.set(uid, list);
+  });
+  inflight.set(uid, p);
+  if (!batchTimer) batchTimer = setTimeout(flushBatch, 40);
+  return p;
+};
+
 const fetchInfo = (uid) => {
   const c = cache.get(uid);
   if (c && Date.now() - c.t < TTL) return Promise.resolve(c);
   if (inflight.has(uid)) return inflight.get(uid);
+  if (!auth.currentUser) return fetchViaServer(uid);
   const p = getDoc(doc(db, "users", uid))
     .then((snap) => {
       const d = snap.exists() ? snap.data() : null;
@@ -76,12 +111,15 @@ function UserTick({
   whiteColor = "#ffffff",
   style,
 }) {
-  // Props me admin tick already hai to record padhne ki zarurat nahi
-  const info = useUserInfo(verified ? null : uid);
-  const lookup = !verified && isUid(uid); // record se check hoga
+  // ASLI RECORD SE (uid ho to hamesha): video / comment me likha tick purana ho sakta hai
+  // (jaise baad me Grey V mila par video me "white" likha reh gaya -> galat White tick dikhta tha).
+  // Record aane tak props wala tick (jhalak / khaali na dikhe), aate hi asli.
+  const lookup = isUid(uid);
+  const info = useUserInfo(lookup ? uid : null);
+  const known = lookup && !!info;
 
-  const adminOn = !!verified || (lookup && info?.verified === true);
-  const color = verified ? verifiedColor : info?.color;
+  const adminOn = known ? info.verified === true : !!verified;
+  const color = known ? info.color : verifiedColor;
 
   // 1) Admin tick (white / yellow) — iske saath face tick KABHI nahi
   if (adminOn) {

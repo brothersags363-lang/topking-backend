@@ -442,6 +442,56 @@ module.exports = function profileApi({ app, db, admin, verifyUser, generalLimite
     }
   });
 
+  // ---------------- TICKS / VERIFY (bina login bhi): GET /pub/ticks?ids=a,b,c (max 30) ----------------
+  // Guest (logout) ke paas users/{uid} padhne ki ijazat nahi -> pehle publicProfiles copy se dekhta tha,
+  // jo khaali ho to sabki video dikh jaati thi aur tick galat. Ab server seedha asli users record se:
+  //   { u: { ok, v, c, f } }  ok = For You me dikh sakta (face/admin tick + freeze nahi)
+  //                           v = admin tick, c = white | yellow (Grey V) | blue, f = face verified
+  // 10 min yaad (har uid ka 10 min me max 1 read). Login wale bhi tick ke liye use karte hain.
+  const tickCache = new Map(); // uid -> { at, v }
+  const TICK_TTL = 10 * 60 * 1000;
+  async function ticksFor(ids) {
+    const now = Date.now();
+    const out = {};
+    const need = [];
+    ids.forEach((u) => {
+      const c = tickCache.get(u);
+      if (c && now - c.at < TICK_TTL) out[u] = c.v;
+      else need.push(u);
+    });
+    if (need.length) {
+      const us = await db.getAll(...need.map((u) => db.collection("users").doc(u)));
+      us.forEach((snap) => {
+        const d = snap.exists ? snap.data() || {} : null;
+        const color = d && d.verifiedColor === "yellow" ? "yellow" : d && d.verifiedColor === "blue" ? "blue" : "white";
+        const v = d
+          ? {
+              ok: (faceOk(d) || d.verified === true) && !(Number(d.fyFreezeUntil) > now),
+              v: d.verified === true,
+              c: color,
+              f: faceOk(d),
+            }
+          : { ok: false, v: false, c: "white", f: false };
+        tickCache.set(snap.id, { at: now, v });
+        out[snap.id] = v;
+      });
+      if (tickCache.size > 20000) tickCache.clear();
+    }
+    return out;
+  }
+  app.get("/pub/ticks", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.set("Cloudflare-CDN-Cache-Control", "no-store");
+    try {
+      const ids = Array.from(new Set(String(req.query.ids || "").split(",").map((x) => x.trim()).filter(okId))).slice(0, 30);
+      if (!ids.length) return res.json({ success: true, u: {} });
+      return res.json({ success: true, u: await ticksFor(ids) });
+    } catch (e) {
+      console.error("PUB TICKS ERROR:", e && e.message);
+      return res.status(500).json({ success: false });
+    }
+  });
+
   // ---------------- LIVE JOIN (ek call me sab): room + apni profile + wallet + "pehle aaya tha?" + upar ke viewers
   // Pehle phone 4 alag Firestore reads ek ke baad ek karta tha (America, slow net par 5-20 sec) ->
   // entry, viewers ki photos, naam sab late. Ab server (paas, tez) ek jawab me deta hai.
