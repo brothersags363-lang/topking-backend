@@ -9,6 +9,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useRouter } from "../utils/safeRouter";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync } from '../utils/pickMedia'; // purane Android par Play services me na atke
 import { doc, getDoc, updateDoc, serverTimestamp } from "@react-native-firebase/firestore";
 import { auth, db } from "./firebaseConfig";
 import { Y, DEFAULT_AVATAR } from "../utils/familyUtils";
@@ -41,7 +42,7 @@ export default function EditFamily() {
   const pick = async () => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) return Alert.alert("Permission", "Please allow gallery permission.");
-    const r = await ImagePicker.launchImageLibraryAsync({
+    const r = await launchImageLibraryAsync({
       mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.5,
     });
     if (!r.canceled) { setLogo(r.assets[0].uri); }

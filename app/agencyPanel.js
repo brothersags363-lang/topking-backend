@@ -43,6 +43,7 @@ import { AgencyPayoutModal, EMPTY_PAYOUT, PayoutForm, checkPayout, saveAgencyPay
 import { Ionicons } from "@expo/vector-icons";
 
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync } from '../utils/pickMedia'; // purane Android par Play services me na atke
 import { uploadImage } from "../utils/uploadImage";
 
 import useIsAdmin from "./useIsAdmin";
@@ -121,7 +122,7 @@ const changeOwner = () => {
 
 const pickLogo = async () => {
 
-const result = await ImagePicker.launchImageLibraryAsync({
+const result = await launchImageLibraryAsync({
 
 mediaTypes: ["images"],
 

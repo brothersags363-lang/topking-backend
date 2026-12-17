@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (downsample + cache) instead of RN Image
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync } from '../utils/pickMedia'; // purane Android par Play services me na atke
 import { Ionicons } from "@expo/vector-icons";
 
 import useIsStaff from "./useIsStaff"; // Admin YA Official
@@ -66,7 +67,7 @@ export default function AdminAnnouncement() {
         Alert.alert("Permission", "Please allow gallery permission");
         return;
       }
-      const r = await ImagePicker.launchImageLibraryAsync({
+      const r = await launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         quality: 0.9,
       });

@@ -9,6 +9,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter } from "../utils/safeRouter";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync } from '../utils/pickMedia'; // purane Android par Play services me na atke
 import {
   addDoc, collection, doc, getDoc, getDocs, query, where, serverTimestamp, Timestamp,
 } from "@react-native-firebase/firestore";
@@ -27,7 +28,7 @@ export default function BuildFamily() {
   const [done, setDone] = useState(false);
 
   const pickLogo = async () => {
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.5 });
+    const r = await launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.5 });
     if (!r.canceled) { setLogo(r.assets[0].uri); }
   };
 

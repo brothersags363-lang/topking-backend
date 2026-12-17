@@ -48,6 +48,7 @@ import {
 import SafeAreaView from '../components/SafeView';
 
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync } from '../utils/pickMedia'; // purane Android par Play services me na atke
 import * as VideoThumbnails from "expo-video-thumbnails";
 import * as Clipboard from "expo-clipboard";
 import { VideoView, useVideoPlayer } from "expo-video";
@@ -1859,7 +1860,7 @@ function ChatScreen() {
     if (guardBlocked() || requestGuard()) return;
 
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const result = await launchImageLibraryAsync({
         mediaTypes: ["images", "videos"],
         allowsMultipleSelection: true,
         selectionLimit: 5,

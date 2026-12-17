@@ -46,6 +46,7 @@ getCountFromServer,
 import { peekScreenCache, readScreenCache, writeScreenCache } from "../utils/screenCache";
 
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync } from '../utils/pickMedia'; // purane Android par Play services me na atke
 import { uploadImage } from "../utils/uploadImage";
 
 import {
@@ -390,7 +391,7 @@ loadAgency();
 
 const pickLogo=async()=>{
 
-const result=await ImagePicker.launchImageLibraryAsync({
+const result=await launchImageLibraryAsync({
 
 mediaTypes:["images"],
 

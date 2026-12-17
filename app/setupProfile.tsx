@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import { launchImageLibraryAsync } from '../utils/pickMedia'; // purane Android par Play services me na atke
 import { Stack } from 'expo-router';
 import { signOut } from '@react-native-firebase/auth';
 import { collection, doc, getDoc, getDocs, limit, query, setDoc, where } from '@react-native-firebase/firestore';
@@ -115,7 +116,7 @@ export default function SetupProfileScreen() {
   }, [username, ready]);
 
   const pickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
+    const result = await launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       aspect: [1, 1],

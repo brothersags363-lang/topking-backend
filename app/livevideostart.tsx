@@ -31,6 +31,7 @@ import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (do
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync } from '../utils/pickMedia'; // purane Android par Play services me na atke
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useRouter } from "../utils/safeRouter";
 import { useLiveBanGuard } from "../utils/liveBan";
@@ -121,7 +122,7 @@ export default function VideoLiveStart() {
 
   const pickCover = async () => {
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const result = await launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsEditing: true,
         aspect: [9, 16],

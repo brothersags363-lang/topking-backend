@@ -17,6 +17,7 @@ import Image from "../components/FastImage"; // MEMORY/CRASH FIX: expo-image (do
 import { scopedBackHandler } from "../utils/scopedBack";
 import { useRouter } from "../utils/safeRouter";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync } from '../utils/pickMedia'; // purane Android par Play services me na atke
 import { callApi } from "../utils/api";
 import { fmtRs, fmtTk, wdRupees, wdTk } from "../utils/withdrawMoney";
 import { AgencyPayoutModal, EMPTY_PAYOUT, PayoutForm, checkPayout } from "../components/agency/AgencyPayout";
@@ -104,7 +105,7 @@ export default function BDPage() {
   );
 
   const pickLogo = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
+    const result = await launchImageLibraryAsync({
       mediaTypes: ["images"],
       allowsEditing: true,
       aspect: [1, 1],

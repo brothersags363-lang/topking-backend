@@ -1,6 +1,7 @@
 import useBackStep from '../utils/useBackStep';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import { launchImageLibraryAsync } from '../utils/pickMedia'; // purane Android par Play services me na atke
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useRouter } from '../utils/safeRouter';
 import {
@@ -162,7 +163,7 @@ export default function EditProfileScreen() {
   const lock = useMemo(() => getUsernameLock(orig.usernameChangedAt), [orig.usernameChangedAt]);
 
   const pickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
+    const result = await launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       aspect: [1, 1],

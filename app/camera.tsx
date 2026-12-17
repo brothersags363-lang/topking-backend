@@ -23,6 +23,7 @@ import { scopedBackHandler } from '../utils/scopedBack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import * as ImagePicker from 'expo-image-picker';
+import { launchImageLibraryAsync } from '../utils/pickMedia'; // purane Android par Play services me na atke
 import { Audio } from '../utils/audio';
 
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -802,7 +803,7 @@ export default function CameraPage() {
 
   const pickVideo = useCallback(async () => {
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
+      const result = await launchImageLibraryAsync({
         mediaTypes: ['videos'],
         allowsEditing: true,
         quality: 1,

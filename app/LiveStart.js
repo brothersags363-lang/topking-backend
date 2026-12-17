@@ -21,6 +21,7 @@ import Image from '../components/FastImage'; // MEMORY/CRASH FIX: expo-image (do
 import SafeAreaView from '../components/SafeView';
 import { scopedBackHandler } from '../utils/scopedBack';
 import * as ImagePicker from 'expo-image-picker';
+import { launchImageLibraryAsync } from '../utils/pickMedia'; // purane Android par Play services me na atke
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from '../utils/safeRouter';
 import { useLiveBanGuard } from '../utils/liveBan';
@@ -133,7 +134,7 @@ const [loadingButton, setLoadingButton] = useState(null);
 
   const pickImage = async () => {
     try {
-      let result = await ImagePicker.launchImageLibraryAsync({
+      let result = await launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         aspect: [1, 1],

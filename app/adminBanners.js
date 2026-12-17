@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { Image as ExpoImage } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
+import { launchImageLibraryAsync } from '../utils/pickMedia'; // purane Android par Play services me na atke
 import { Ionicons } from "@expo/vector-icons";
 import useIsAdmin from "./useIsAdmin";
 import { callApi } from "../utils/api";
@@ -78,7 +79,7 @@ export default function AdminBanners() {
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) return Alert.alert("Permission", "Please allow gallery permission");
-      const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.95 });
+      const r = await launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.95 });
       if (r.canceled || !r.assets || !r.assets[0]) return;
       setBusy("upload");
       const url = await uploadImage(r.assets[0].uri, "banner");
