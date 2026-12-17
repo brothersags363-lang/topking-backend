@@ -113,7 +113,7 @@ export const SeatCell = memo(({ seatKey, index, seat, stars, isSpeaking, onPress
       <View style={[styles.seatSquare, occupied ? styles.seatSquareOccupied : (glowOn && styles.seatSquareSpeaking)]}>
         {occupied ? (
           <>
-            <FastImage uri={seat.userImg} fallback={STABLE_AVATAR} style={styles.seatAvatarImg} contentFit="cover" transition={0} />
+            <FastImage uri={seat.userImg} uid={seat.userId} fallback={STABLE_AVATAR} style={styles.seatAvatarImg} contentFit="cover" transition={0} />
             {glowOn ? <SpeakGlow /> : null}
             {SHOW_SEAT_FRAME && (seat.level >= 30 || !!seat.userId) && (
               <GuardedFrame

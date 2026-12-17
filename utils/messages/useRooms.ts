@@ -10,7 +10,7 @@ const HEARTBEAT_TIMEOUT = 10 * 60 * 1000;
 const ONE_DAY = 24 * 60 * 60 * 1000;
 const FLUSH_GAP = 1500;
 const ROOM_FALLBACK_COVER = 'https://picsum.photos/seed/livecover/400/400';
-const ROOM_FALLBACK_AVATAR = 'https://avatar.iran.liara.run/public/65';
+const ROOM_FALLBACK_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 
 // tab badalne par spinner na dikhe isliye last list yaad rakhte hain
 let roomsCache: Room[] | null = null;

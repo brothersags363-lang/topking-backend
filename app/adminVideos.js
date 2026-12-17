@@ -15,7 +15,7 @@ import { db } from "./firebaseConfig";
 import useIsAdmin from "./useIsAdmin";
 import { callApi } from "../utils/api";
 
-const PLACEHOLDER = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
+const PLACEHOLDER = "https://cdn.topkingapp.com/static/default-avatar.png";
 
 export default function AdminVideos() {
   const isAdmin = useIsAdmin();

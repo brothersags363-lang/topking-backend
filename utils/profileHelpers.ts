@@ -3,7 +3,7 @@ import { db } from '../app/firebaseConfig';
 // @ts-ignore (CommonJS file)
 import { isClean, PROFANITY_MESSAGE } from './profanity';
 
-export const AVATAR_FALLBACK = 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png';
+export const AVATAR_FALLBACK = 'https://cdn.topkingapp.com/static/default-avatar.png';
 
 // ---- Bio: Instagram jaisa FIXED size (max 4 lines, 150 chars) ----
 export const BIO_MAX_LINES = 4;

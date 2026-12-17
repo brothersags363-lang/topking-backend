@@ -74,7 +74,7 @@ const videoKeyExtractor = (item) => String(item.id);
 const videoGetItemLayout = (_, i) => ({ length: ITEM_HEIGHT, offset: ITEM_HEIGHT * i, index: i });
 const idKeyExtractor = (item) => item.id;
 
-const DEFAULT_AVATAR = 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png';
+const DEFAULT_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 
 // auth: firebaseConfig se (initializeApp ke baad bana hua). Top par getAuth() "No Firebase App" crash deta tha.
 

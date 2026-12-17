@@ -22,7 +22,7 @@ import useIsOfficial from "./useIsOfficial";
 import { Ionicons } from "@expo/vector-icons";
 import { formatBanUntil, banDaysLeft } from "../utils/liveBan";
 
-const PLACEHOLDER = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
+const PLACEHOLDER = "https://cdn.topkingapp.com/static/default-avatar.png";
 const DAY_OPTIONS = [1, 3, 7, 15, 30];
 
 // Official ko ye admin tools bhi (Add Stars / Withdrawals / Payment Proof / Banners / Special Frames /

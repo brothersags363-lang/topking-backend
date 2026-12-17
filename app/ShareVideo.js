@@ -76,7 +76,7 @@ const FriendRow = memo(
       <TouchableOpacity style={styles.row} onPress={onPress}>
         <FastImage
           uri={item.profile}
-          fallback="https://cdn-icons-png.flaticon.com/512/3135/3135715.png"
+          fallback="https://cdn.topkingapp.com/static/default-avatar.png"
           style={styles.profile}
         />
 

@@ -11,8 +11,16 @@ const CDN_BASE = 'https://cdn.topkingapp.com';
 const R2_DEV_RE = /^https?:\/\/pub-[a-z0-9]+\.r2\.dev/i;
 
 // pub-....r2.dev wala link -> cdn.topkingapp.com. Baaki har link jaisa hai waisa.
-export const fixCdn = (u) =>
-  typeof u === 'string' && R2_DEV_RE.test(u) ? u.replace(R2_DEV_RE, CDN_BASE) : u;
+// BINA DP walon ki NAKLI photo: bahar ki websites (liara / ui-avatars / flaticon) India me dheemi /
+// atakti -> DP KAALI dikhti thi. Database me pehle se likhe in links ko apne CDN ki photo se badlo.
+export const DEFAULT_DP = CDN_BASE + '/static/default-avatar.png';
+const FAKE_DP_RE = /^https?:\/\/(avatar\.iran\.liara\.run|ui-avatars\.com|cdn-icons-png\.flaticon\.com\/512\/(3135\/3135715|149\/149071))/i;
+
+export const fixCdn = (u) => {
+  if (typeof u !== 'string') return u;
+  if (FAKE_DP_RE.test(u)) return DEFAULT_DP;
+  return R2_DEV_RE.test(u) ? u.replace(R2_DEV_RE, CDN_BASE) : u;
+};
 
 // Har video ka quality-faisla PEHLI baar hi pakka: chalte-chalte source badla to video restart hoti.
 // low = true (slow phone / mobile data / atakna) -> 480p, warna 720p.

@@ -352,7 +352,7 @@ useEffect(() => {
           }}
         >
           <Image
-            source={{ uri: (selectedMusicImage || profile || "https://cdn-icons-png.flaticon.com/512/3135/3135715.png") as string }}
+            source={{ uri: (selectedMusicImage || profile || "https://cdn.topkingapp.com/static/default-avatar.png") as string }}
             style={styles.coverImg}
           />
           <View style={styles.coverPlay}>

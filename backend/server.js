@@ -3610,12 +3610,9 @@ app.post(
       const base = String(process.env.R2_PUBLIC_URL).replace(/\/+$/, "");
       res.json({ success: true, key, url: `${base}/${key}` });
 
-      // Response de diya; ab peeche se purani DP saaf karo (fail ho to koi dikkat nahi). Cover par nahi.
-      if (!isCover) {
-        cleanupOldDp(uid, key).catch((e) =>
-          console.error("DP CLEANUP ERROR:", e.message)
-        );
-      }
+      // PURANI DP AB NAHI MITATE: uska link videos / live room / comments / chat me copy hokar pada
+      // rehta hai -> file mit-ti thi to wahan DP hamesha KAALI dikhti thi. Ek DP ~50 KB, kharcha na ke barabar.
+      // (account delete par dp/{uid}/ poora saaf hota hi hai)
     } catch (e) {
       console.error("DP UPLOAD ERROR:", e);
       if (!res.headersSent) {

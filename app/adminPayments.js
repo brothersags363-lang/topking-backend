@@ -21,7 +21,7 @@ import useIsAdmin from "./useIsAdmin";
 import { callApi } from "../utils/api";
 import { uploadImage } from "../utils/uploadImage";
 
-const PLACEHOLDER = "https://cdn-icons-png.flaticon.com/512/149/149071.png";
+const PLACEHOLDER = "https://cdn.topkingapp.com/static/default-avatar.png";
 const METHODS = ["UPI", "Bank", "PhonePe", "GPay", "Paytm"];
 
 // Admin: user ko jo payment ki uska screenshot + details bhejo.

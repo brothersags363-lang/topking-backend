@@ -14,7 +14,7 @@ export const width = Math.min(Dimensions.get('window').width, Dimensions.get('sc
 
 export const auth = getAuth();
 
-export const AVATAR_FALLBACK = 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png'; 
+export const AVATAR_FALLBACK = 'https://cdn.topkingapp.com/static/default-avatar.png'; 
 
 // Count ko short form me dikhao: 813 -> 813, 76000 -> 76K, 19200 -> 19.2K, 1200000 -> 1.2M
 export const formatCount = (n) => {

@@ -13,7 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { collection, getDocs, limit, orderBy, query } from '@react-native-firebase/firestore';
 import { db } from '../../app/firebaseConfig';
 
-const DEFAULT_AVATAR = 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
+const DEFAULT_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 
 function ViewerJoinSheet({ visible, onClose, roomId, me, pending, autoAccept, onRequest, onCancel, bottomInset = 0, queue, voiceOnly = false }) {
   // queue = line pehle se room doc me hai (Video Live / Live Room) -> koi extra read nahi

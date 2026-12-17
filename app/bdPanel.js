@@ -17,7 +17,7 @@ import { callApi } from "../utils/api";
 import useIsAdmin from "./useIsAdmin";
 import useIsOfficial from "./useIsOfficial";
 
-const PLACEHOLDER = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
+const PLACEHOLDER = "https://cdn.topkingapp.com/static/default-avatar.png";
 
 // ADMIN + OFFICIAL: yahan se kisi user ko BD banao / hatao
 export default function BDPanel() {

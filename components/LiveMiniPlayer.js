@@ -38,7 +38,7 @@ try {
 // Box app ke HAR page par dikhta hai. Sirf logout (login page) par band.
 const CLOSE_ON = ["/login"];
 
-const DEFAULT_AVATAR = "https://cdn-icons-png.flaticon.com/512/149/149071.png";
+const DEFAULT_AVATAR = "https://cdn.topkingapp.com/static/default-avatar.png";
 const BOX_W = 112;
 const BOX_H = 168;
 const MARGIN = 10;

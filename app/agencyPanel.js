@@ -533,7 +533,7 @@ source={{
 
 uri:item.logo ||
 
-"https://cdn-icons-png.flaticon.com/512/3135/3135715.png"
+"https://cdn.topkingapp.com/static/default-avatar.png"
 
 }}
 

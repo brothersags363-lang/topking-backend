@@ -17,7 +17,7 @@ import { db } from "./firebaseConfig";
 import useIsStaff from "./useIsStaff"; // Admin YA Official
 import { callApi } from "../utils/api";
 
-const PLACEHOLDER = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
+const PLACEHOLDER = "https://cdn.topkingapp.com/static/default-avatar.png";
 
 // Auto rule (camera.tsx jaisa hi): verified + agency me add
 const isVerified = (u) =>

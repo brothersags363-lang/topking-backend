@@ -80,7 +80,7 @@ const BANNER_WIDTH = width - 32;
 // ------------------------------------
 
 const STABLE_DEFAULT_BANNER = 'https://picsum.photos/seed/livecover/400/400';
-const STABLE_DEFAULT_AVATAR = 'https://avatar.iran.liara.run/public/65';
+const STABLE_DEFAULT_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 
 // ------------------------------------
 // SETTINGS
@@ -155,7 +155,7 @@ const validUrl = (v) =>
 
 // Asli DP sirf wahi jo user ne khud lagayi ho. Default/random placeholder images "DP nahi" maani jaati hain
 // -> card par random photo ki jagah user (person) icon dikhega.
-const NO_DP_RE = /avatar\.iran\.liara\.run|ui-avatars\.com|picsum\.photos/i;
+const NO_DP_RE = /avatar\.iran\.liara\.run|ui-avatars\.com|picsum\.photos|flaticon\.com|static\/default-avatar\.png/i;
 const realDp = (v) => {
   const u = validUrl(v);
   return u && !NO_DP_RE.test(u) ? u : null;

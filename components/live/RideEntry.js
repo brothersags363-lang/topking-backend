@@ -28,7 +28,7 @@ const RIDES = {
 const RIDE_LABEL = { 30: 'Gold Ride', 40: 'Purple Ride', 50: 'SVIP Ride', 60: 'SVIP 2 Ride', 65: 'SVIP 3 Ride' };
 
 const { width, height } = Dimensions.get('window');
-const FALLBACK_AVATAR = 'https://avatar.iran.liara.run/public/65';
+const FALLBACK_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 
 // ---- timing knobs: yahin se speed badlo ----
 const DRIVE_IN_MS = 950; // right se beech tak

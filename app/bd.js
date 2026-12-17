@@ -22,7 +22,7 @@ import { callApi } from "../utils/api";
 import { fmtRs, fmtTk, wdRupees, wdTk } from "../utils/withdrawMoney";
 import { AgencyPayoutModal, EMPTY_PAYOUT, PayoutForm, checkPayout } from "../components/agency/AgencyPayout";
 
-const PLACEHOLDER = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
+const PLACEHOLDER = "https://cdn.topkingapp.com/static/default-avatar.png";
 
 // BD page: BD sirf apni banayi hui agencies dekh / bana / edit / block / delete kar sakta hai.
 // Access server check karta hai (/bd/* routes) - BD nahi hai to "Access Denied".

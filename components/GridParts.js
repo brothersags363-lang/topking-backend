@@ -5,7 +5,7 @@ import React, { memo, useCallback, useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 
-export const AVATAR_FALLBACK = 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png';
+export const AVATAR_FALLBACK = 'https://cdn.topkingapp.com/static/default-avatar.png';
 export const GRID_GAP = 6;
 export const GRID_PAD = 8;
 

@@ -13,7 +13,7 @@ import { onDpMagic, DP_MAGIC_MS } from '../../utils/dpMagic';
 import { getUserMini, peekUserMini } from '../../utils/userMini';
 
 const MAX_QUEUE = 3;
-const goodImg = (u) => (typeof u === 'string' && /^https:\/\//.test(u) && !/flaticon\.com|149071\.png/.test(u) ? u : '');
+const goodImg = (u) => (typeof u === 'string' && /^https:\/\//.test(u) && !/flaticon\.com|149071\.png|static\/default-avatar\.png/.test(u) ? u : '');
 
 // naam me email aa jaye (jaise rahul@gmail.com) to sirf @ se pehle wala hissa
 const cleanName = (n) => {

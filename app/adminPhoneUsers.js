@@ -14,7 +14,7 @@ import Image from "../components/FastImage";
 import useIsStaff from "./useIsStaff"; // Admin YA Official
 import { callApi } from "../utils/api";
 
-const DEFAULT_DP = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
+const DEFAULT_DP = "https://cdn.topkingapp.com/static/default-avatar.png";
 const fmtDate = (ms) =>
   ms ? new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "-";
 

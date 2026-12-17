@@ -470,8 +470,10 @@ module.exports = function profileApi({ app, db, admin, verifyUser, generalLimite
               v: d.verified === true,
               c: color,
               f: faceOk(d),
+              // taaza DP: purani DP ki file mit gayi ho (copy wale link toote) to app yahan se le
+              p: typeof d.profileImg === "string" ? d.profileImg : "",
             }
-          : { ok: false, v: false, c: "white", f: false };
+          : { ok: false, v: false, c: "white", f: false, p: "" };
         tickCache.set(snap.id, { at: now, v });
         out[snap.id] = v;
       });

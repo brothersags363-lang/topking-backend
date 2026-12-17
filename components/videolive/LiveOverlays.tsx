@@ -9,6 +9,7 @@ import { RtcSurfaceView } from 'react-native-agora';
 import UserTick from '../../components/UserTick';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image as ExpoImage } from 'expo-image';
+import FastImage from '../FastImage';
 // @ts-ignore (JS file)
 import GiftIcon from '../live/GiftIcon';
 import { STABLE_AVATAR, PK_RESULT_SHOW_MS, width, height } from './constants';
@@ -267,7 +268,7 @@ export function GuestTiles({ currentUid, followGuest, followingIds, guestCamOn, 
                 ) : (
                   <View style={styles.guestAvaWrap}>
                     <View style={styles.guestAvaRing}>
-                      <ExpoImage source={{ uri: g.img || STABLE_AVATAR }} style={styles.guestAva} cachePolicy="memory-disk" transition={0} />
+                      <FastImage uri={g.img} uid={g.uid} fallback={STABLE_AVATAR} style={styles.guestAva} transition={0} />
                     </View>
                   </View>
                 )}
@@ -308,7 +309,8 @@ export function TopHeader({ currentUid, followBusy, headerFive, hostId, hostImg,
         <View style={styles.topRow}>
           <View style={styles.hostPill}>
             <TouchableOpacity activeOpacity={0.85} onPress={openHostCard} style={styles.hostAvatarContainer}>
-              <ExpoImage source={{ uri: hostImg }} style={styles.hostAvatarImg} cachePolicy="memory-disk" transition={0} />
+              {/* DP toote (purani file mit gayi) to host ki taaza DP khud (pehle kaala gola) */}
+              <FastImage uri={hostImg} uid={hostId} fallback={STABLE_AVATAR} style={styles.hostAvatarImg} transition={0} />
               {(hostLevel >= 10 || !!hostId) && (
                 <LevelFrame square level={hostLevel} uid={hostId} lookup={false} animated={false} photo={34} style={styles.hostLevelFrame} />
               )}
@@ -362,12 +364,7 @@ export function TopHeader({ currentUid, followBusy, headerFive, hostId, hostImg,
                     })
                   }
                 >
-                  <ExpoImage
-                    source={{ uri: u.img || STABLE_AVATAR }}
-                    style={styles.topChipAva}
-                    cachePolicy="memory-disk"
-                    transition={0}
-                  />
+                  <FastImage uri={u.img} uid={u.uid} fallback={STABLE_AVATAR} style={styles.topChipAva} transition={0} />
                   {/* FRAME: har listener ka apna frame (level / SVIP / admin) - baaki app jaisa.
                       uid se asli level apne aap aata hai (gifter list me level na ho tab bhi frame dikhe). */}
                   <LevelFrame

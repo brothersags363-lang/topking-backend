@@ -55,7 +55,7 @@ export default function CommentsScreen() {
   const [loading, setLoading] = useState(true);
   const [currentUserData, setCurrentUserData] = useState({
     name: 'User',
-    photo: 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png' 
+    photo: 'https://cdn.topkingapp.com/static/default-avatar.png' 
   });
 
   // 1. User Data Fetch
@@ -69,7 +69,7 @@ export default function CommentsScreen() {
             const data = userSnap.data();
             setCurrentUserData({
               name: data.username || data.name || 'User',
-              photo: data.profileImg || 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png'
+              photo: data.profileImg || 'https://cdn.topkingapp.com/static/default-avatar.png'
             });
           }
         } catch (e) { console.log(e); }

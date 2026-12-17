@@ -26,7 +26,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { db, auth } from '../../app/firebaseConfig';
 import { callApi } from '../../utils/api';
 
-const AVATAR = 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png';
+const AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 const LINK_BASE = 'https://topking-short.vercel.app/live/';
 
 // feed (useShare.ts) jaise hi apps

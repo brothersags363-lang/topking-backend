@@ -16,7 +16,7 @@ import { useRouter } from "../utils/safeRouter";
 import { callApi } from "../utils/api";
 import useIsAdmin from "./useIsAdmin";
 
-const PLACEHOLDER = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
+const PLACEHOLDER = "https://cdn.topkingapp.com/static/default-avatar.png";
 
 // ADMIN ONLY: yahan se kisi bhi user ko Official banao / hatao
 export default function OfficialAdmin() {

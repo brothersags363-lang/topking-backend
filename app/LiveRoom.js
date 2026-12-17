@@ -4967,8 +4967,11 @@ return (
       {/* left: host pill */}
       <View style={styles.hostPillWrap}>
         <View style={styles.hostAvatarContainer}>
-          <ExpoImage cachePolicy="memory-disk" transition={0}
-            source={{ uri: roomData?.seatsData?.seat_1?.userImg || STABLE_AVATAR }}
+          {/* DP toote (purani file mit gayi) to host ki taaza DP khud (pehle kaala gola) */}
+          <FastImage transition={0}
+            uri={roomData?.seatsData?.seat_1?.userImg}
+            uid={roomData?.seatsData?.seat_1?.userId}
+            fallback={STABLE_AVATAR}
             style={styles.topHostImg}
           />
           {(roomData?.seatsData?.seat_1?.level >= 30 || !!roomData?.seatsData?.seat_1?.userId) && (
@@ -5028,8 +5031,10 @@ return (
         <TouchableOpacity activeOpacity={0.8} onPress={() => setViewersVisible(true)} style={styles.viewerContainer}>
           {topUsers.map((user, index) => (
             <View key={user.uid} style={{ marginLeft: index === 0 ? 0 : 5 }}>
-              <ExpoImage cachePolicy="memory-disk" transition={0}
-                source={{ uri: user.img || STABLE_AVATAR }}
+              <FastImage transition={0}
+                uri={user.img}
+                uid={user.uid}
+                fallback={STABLE_AVATAR}
                 style={styles.viewerAvatar}
               />
               {(user.level >= 30 || !!user.uid) && (

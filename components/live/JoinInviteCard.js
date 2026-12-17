@@ -11,7 +11,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
-const DEFAULT_AVATAR = 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
+const DEFAULT_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 
 function JoinInviteCard({ visible, img, fromName, roomName, onVideo, onVoice, onRefuse, mode = 'both' }) {
   // mode: 'both' (Chat Room) | 'voice' (Live Room - sirf aawaz) | 'video' (Video Live - camera ke saath)

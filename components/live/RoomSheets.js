@@ -12,7 +12,7 @@ import { T } from './liveTheme';
 import UserTick from '../UserTick';
 import { UserLabel } from './UserLabel';
 
-const AVATAR = 'https://avatar.iran.liara.run/public/65';
+const AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 
 // ---------- common bottom sheet ----------
 // `extraBottom` = sheet ke andar niche se kitna zyada gap chahiye (icons upar aayenge)

@@ -25,7 +25,7 @@ const CARD = '#2A2933';
 const YELLOW = '#F5D33A';
 const GREEN = '#36D1C4';
 const MUTED = '#8E8C99';
-const FALLBACK_AVATAR = 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png';
+const FALLBACK_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 const COLLAPSED_TIERS = 2; // "Fold" me itne tiers dikhte hain (apna + agla)
 
 // ---------- right side ke visuals ----------

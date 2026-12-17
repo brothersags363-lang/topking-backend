@@ -17,7 +17,7 @@ import FastImage from "./FastImage";
 import FamilyCell from "./FamilyCell";
 
 const STAR = require("../assets/star-logo.webp");
-const AVATAR_FALLBACK = "https://ui-avatars.com/api/?name=U&background=333&color=fff";
+const AVATAR_FALLBACK = "https://cdn.topkingapp.com/static/default-avatar.png";
 
 export const useBarScale = () => {
   const { width } = useWindowDimensions();

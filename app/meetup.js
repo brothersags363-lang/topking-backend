@@ -28,7 +28,7 @@ const { width } = Dimensions.get('window');
 const PAD = 14;
 const GAP = 12;
 const CARD_W = Math.floor((width - PAD * 2 - GAP) / 2);
-const DEFAULT_AVATAR = 'https://avatar.iran.liara.run/public/65';
+const DEFAULT_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 const PAGE = 40;
 
 // module level cache => dobara kholne par turant dikhta hai

@@ -47,7 +47,7 @@ import { uploadCoverToR2 } from '../utils/api';
 const { width } = Dimensions.get('window');
 // Video (camera) live start screen ka route. Agar file ka naam alag ho to sirf yahan badlo.
 const VIDEO_LIVE_ROUTE = '/livevideostart';
-const DEFAULT_AVATAR = 'https://avatar.iran.liara.run/public/65';
+const DEFAULT_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 
 // Fixed room notice (TopKing rules). Hosts cannot edit or replace it.
 const ROOM_NOTICE =

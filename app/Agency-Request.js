@@ -201,7 +201,7 @@ const rejectAgency = async (item) => {
     source={{
         uri:
         item.agencyLogo ||
-        "https://cdn-icons-png.flaticon.com/512/149/149071.png"
+        "https://cdn.topkingapp.com/static/default-avatar.png"
     }}
     style={styles.logo}
 />

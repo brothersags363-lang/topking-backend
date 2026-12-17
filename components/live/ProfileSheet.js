@@ -24,7 +24,7 @@ const flatten = (nodes) => {
   return out;
 };
 
-const AVATAR = "https://avatar.iran.liara.run/public/65";
+const AVATAR = "https://cdn.topkingapp.com/static/default-avatar.png";
 const PC_AVA = 104;
 
 // 3300 -> 3.3K, 2290000 -> 2.29M (video live jaisa)

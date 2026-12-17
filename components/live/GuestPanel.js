@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { callApi } from '../../utils/api';
 import UserTick from '../UserTick';
 
-const DEFAULT_AVATAR = 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
+const DEFAULT_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 const TABS = [
   { key: 'waiting', label: 'Waiting' },
   { key: 'viewers', label: 'Viewers' },

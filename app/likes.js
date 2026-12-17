@@ -24,7 +24,7 @@ import { setVideoListCache } from "../utils/videoListCache";
 
 const { width } = Dimensions.get("window");
 const ITEM_WIDTH = width / 3 - 2;
-const THUMB_FALLBACK = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
+const THUMB_FALLBACK = "https://cdn.topkingapp.com/static/default-avatar.png";
 const PAGE = 3; // ek baar mein 3 videos
 
 // ek chhota batch (max 3 ids, Firestore "in" limit 10 se kam hai)

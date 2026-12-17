@@ -538,7 +538,7 @@ const commentPan = useMemo(
 const [currentUserData, setCurrentUserData] = useState({
   // name shuru me KHALI: "User" default se galat naam se comment jata tha
   name: '',
-  photo: 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png',
+  photo: 'https://cdn.topkingapp.com/static/default-avatar.png',
   verified: false,
   verifiedColor: '',
   faceVerified: false,

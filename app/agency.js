@@ -130,7 +130,7 @@ const HostRow = memo(function HostRow({ item, onRemove }) {
         source={{
           uri:
             item.profileImg ||
-            "https://cdn-icons-png.flaticon.com/512/3135/3135715.png",
+            "https://cdn.topkingapp.com/static/default-avatar.png",
         }}
         style={styles.hostImage}
       />
@@ -189,7 +189,7 @@ const JoinRequestRow = memo(function JoinRequestRow({ item, busy, onAccept, onRe
         source={{
           uri:
             item.profileImg ||
-            "https://cdn-icons-png.flaticon.com/512/3135/3135715.png",
+            "https://cdn.topkingapp.com/static/default-avatar.png",
         }}
         style={styles.hostImage}
       />
@@ -261,7 +261,7 @@ const HostWithdrawalsModal = memo(function HostWithdrawalsModal({ visible, agenc
               {rows.map((r) => (
                 <View key={r.id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#2a2a2a" }}>
                   <Image
-                    source={{ uri: r.img || "https://cdn-icons-png.flaticon.com/512/3135/3135715.png" }}
+                    source={{ uri: r.img || "https://cdn.topkingapp.com/static/default-avatar.png" }}
                     style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: "#222" }}
                   />
                   <View style={{ flex: 1, marginLeft: 10 }}>
@@ -961,7 +961,7 @@ source={{
   uri:
     agency.logo ||
     agency.agencyLogo ||
-    "https://cdn-icons-png.flaticon.com/512/3135/3135715.png",
+    "https://cdn.topkingapp.com/static/default-avatar.png",
 }}
 style={styles.logo}
 />
@@ -1221,7 +1221,7 @@ onRequestClose={() => setEditVisible(false)}
         newLogo ||
         agency.logo ||
         agency.agencyLogo ||
-        "https://cdn-icons-png.flaticon.com/512/3135/3135715.png",
+        "https://cdn.topkingapp.com/static/default-avatar.png",
     }}
     style={styles.editLogoPreview}
   />

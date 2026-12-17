@@ -32,7 +32,7 @@ import { useLiveProfiles, goodImg } from '../utils/messages/useLiveProfiles';
 import { blockIfProfane, blockIfLiveText } from '../utils/guardText';
 
 const PAGE = 30;
-const DEFAULT_AVATAR = 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
+const DEFAULT_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 const TITLES = { comment: 'Comments', like: 'Likes', follow: 'Followers' };
 const EMPTY = { comment: 'No comments yet', like: 'No likes yet', follow: 'No new followers' };
 

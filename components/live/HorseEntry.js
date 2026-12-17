@@ -21,7 +21,7 @@ import { playGiftSound, stopGiftSound } from './giftSound';
 // ============================================================
 const HORSE = require('../../assets/entries/horse_fire.webp');
 const { width, height } = Dimensions.get('window');
-const FALLBACK_AVATAR = 'https://avatar.iran.liara.run/public/65';
+const FALLBACK_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 
 // ---- timing knobs ----
 const FLY_IN_MS = 1000; // door se paas aana

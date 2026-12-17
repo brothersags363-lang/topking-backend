@@ -3,6 +3,7 @@ import { pickVideoUri, fixCdn } from '../../utils/videoSource';
 import React, { memo, useCallback, useMemo, useRef } from 'react';
 import { View, Text, TouchableOpacity, FlatList, Image, Animated } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
+import FastImage from '../FastImage';
 import { Ionicons } from '@expo/vector-icons';
 import { useLiveHost } from '../liveHosts';
 import UserTick, { isFaceVerified } from '../UserTick';
@@ -260,7 +261,7 @@ export const VideoItem = memo(function VideoItem({
             ]}
           >
             <View style={styles.vinylDisc}>
-              <ExpoImage source={fixCdn(item.profile) || AVATAR_FALLBACK} style={[styles.musicCenterImage, { backgroundColor: "#2a2a2a" }]} contentFit="cover" cachePolicy="memory-disk" priority="high" transition={0} recyclingKey={item.id + "_m"} />
+              <FastImage uri={item.profile} uid={item.userId} fallback={AVATAR_FALLBACK} style={[styles.musicCenterImage, { backgroundColor: "#2a2a2a" }]} contentFit="cover" priority="high" transition={0} />
               <View style={styles.musicDot} />
             </View>
           </Animated.View>
@@ -298,7 +299,8 @@ export const VideoItem = memo(function VideoItem({
           <TouchableOpacity
             onPress={() => (hostLive && onOpenLive ? onOpenLive(hostLive) : onOpenProfile(item.userId))}
           >
-            <ExpoImage source={fixCdn(item.profile) || AVATAR_FALLBACK} style={[styles.profileImage, { backgroundColor: "#2a2a2a" }, hostLive && styles.profileImageLive]} contentFit="cover" cachePolicy="memory-disk" priority="high" transition={0} recyclingKey={item.id + "_p"} />
+            {/* FastImage: DP toote (purani file mit gayi) to us user ki TAAZA DP khud le aata hai (pehle kaala dabba) */}
+            <FastImage uri={item.profile} uid={item.userId} fallback={AVATAR_FALLBACK} style={[styles.profileImage, { backgroundColor: "#2a2a2a" }, hostLive && styles.profileImageLive]} contentFit="cover" priority="high" transition={0} />
             {/* FRAME: video banane wale ka frame (level / agency / admin / user ki choice) */}
             <AvatarFrame uid={item.userId} size={50} animated={false} />
             {hostLive && (

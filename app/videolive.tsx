@@ -55,7 +55,8 @@ import { gifts } from '../assets/giftsData';
 import { callApi } from '../utils/api';
 // @ts-ignore (JS files)
 import GuestPanel from '../components/live/GuestPanel';
-import TapHearts from '../components/TapHearts';                    // tap ki jagah peela-gulabi dil
+import TapHearts from '../components/TapHearts';
+import FastImage from '../components/FastImage';                    // tap ki jagah peela-gulabi dil
 // @ts-ignore
 import JoinInviteCard from '../components/live/JoinInviteCard';
 import ViewerJoinSheet from '../components/live/ViewerJoinSheet'; // viewer: Voice call / Video call // "Invitation to connect"
@@ -4752,10 +4753,11 @@ function VideoLive() {
             transition={0}
           />
           <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.35)" }]} />
-          <ExpoImage
-            source={{ uri: hostImg }}
+          <FastImage
+            uri={hostImg}
+            uid={roomData?.hostId || hostId}
+            fallback={STABLE_AVATAR}
             style={{ width: 84, height: 84, borderRadius: 42, borderWidth: 2, borderColor: "rgba(255,255,255,0.85)" }}
-            cachePolicy="memory-disk"
             transition={0}
           />
           {/* TIKTOK JAISA: "Connecting..." likha nahi; der lage tab hi chhota spinner */}
@@ -4789,7 +4791,7 @@ function VideoLive() {
   const pausedOverlay = (label: string, style?: any, showAvatar = true) => (
     <View pointerEvents="none" style={[styles.pausedOverlay, style]}>
       {showAvatar ? (
-        <ExpoImage source={{ uri: hostImg }} style={styles.pausedAvatar} cachePolicy="memory-disk" transition={0} />
+        <FastImage uri={hostImg} uid={roomData?.hostId || hostId} fallback={STABLE_AVATAR} style={styles.pausedAvatar} transition={0} />
       ) : (
         <View style={styles.pkBadge}>
           <Text style={styles.pkBadgeTxt}>PK</Text>

@@ -24,7 +24,7 @@ import { svipForLevel } from '../../utils/svip';
 export const HORSE_MIN_LEVEL = 50;
 
 const { width, height } = Dimensions.get('window');
-const FALLBACK_AVATAR = 'https://avatar.iran.liara.run/public/65';
+const FALLBACK_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 const TOP = height * 0.45;
 
 // ============================================================

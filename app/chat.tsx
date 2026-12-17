@@ -99,7 +99,7 @@ const PAGE_SIZE = 40; // messages loaded at a time (older ones load on scroll up
 const SWIPE_TRIGGER = 60; // px to swipe right to reply
 const REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 const DEFAULT_AVATAR =
-  "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
+  "https://cdn.topkingapp.com/static/default-avatar.png";
 
 // ==========================================
 // CHAT MESSAGE WITH CLICKABLE LINKS

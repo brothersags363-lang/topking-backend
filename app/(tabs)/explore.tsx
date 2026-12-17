@@ -63,7 +63,7 @@ import { monthEarnField, walletMonthStars, agencyMonthStars, monthlyActive } fro
 
 const { width } = Dimensions.get('window');
 const BANNER_W = width - 32;
-const DEFAULT_AVATAR = 'https://avatar.iran.liara.run/public/65';
+const DEFAULT_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 // video thumbnail missing ho to avatar icon nahi, khali dark box dikhe
 const BLANK_THUMB = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 

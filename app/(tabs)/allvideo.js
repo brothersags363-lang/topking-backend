@@ -201,7 +201,7 @@ const withLiveIdentity = (item, live, photoKey) => {
   return { ...item, username, [photoKey]: photo };
 };
 
-const DEFAULT_AVATAR = 'https://cdn-icons-png.flaticon.com/512/3135/3135715.png';
+const DEFAULT_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 
 // Count ko short form me dikhao (index.tsx jaisa): 813 -> 813, 76000 -> 76K, 1200000 -> 1.2M
 const formatCount = (n) => {

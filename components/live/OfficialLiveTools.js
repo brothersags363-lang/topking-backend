@@ -33,7 +33,7 @@ import { callApi } from "../../utils/api";
 import { doc, getDoc } from "@react-native-firebase/firestore";
 import { db } from "../../app/firebaseConfig";
 
-const AVATAR = "https://cdn-icons-png.flaticon.com/512/149/149071.png";
+const AVATAR = "https://cdn.topkingapp.com/static/default-avatar.png";
 const DAYS = [1, 3, 7, 15, 30]; // Official / Admin
 const BD_DAYS = [3, 7, 30]; // BD sirf itne din laga sakta hai
 

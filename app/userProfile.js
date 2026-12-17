@@ -84,9 +84,9 @@ import { SkeletonGrid } from "../components/Skeleton";
 const { width } = Dimensions.get("window");
 const ITEM_SIZE = width / 3;
 
-const AVATAR_FALLBACK = "https://avatar.iran.liara.run/public/65";
+const AVATAR_FALLBACK = "https://cdn.topkingapp.com/static/default-avatar.png";
 const THUMB_FALLBACK =
-  "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
+  "https://cdn.topkingapp.com/static/default-avatar.png";
 
 
 // Batched "get many docs by id": 30 ids per query instead of 1 read round-trip

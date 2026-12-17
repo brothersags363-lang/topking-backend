@@ -9,7 +9,7 @@ export const { width, height } = Dimensions.get("window");
 
 export const AGORA_APP_ID = "f75d0020d44345edb12bbf6847ef3d38";
 export const TOKEN_ENDPOINT = "https://topking-backend.onrender.com/token";
-export const STABLE_AVATAR = "https://avatar.iran.liara.run/public/65";
+export const STABLE_AVATAR = "https://cdn.topkingapp.com/static/default-avatar.png";
 // ===== Same as LiveRoom.js: tick sirf jab verified === true; color sirf yellow/white =====
 export const isVerified = (v: any) => v === true || v === "true";
 export const normTickColor = (c: any) => (c === "yellow" ? "yellow" : c === "blue" ? "blue" : "white");

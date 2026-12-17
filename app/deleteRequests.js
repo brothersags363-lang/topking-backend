@@ -21,7 +21,7 @@ import { useRouter } from "../utils/safeRouter";
 import { callApi } from "../utils/api";
 import useIsStaff from "./useIsStaff";
 
-const PLACEHOLDER = "https://ui-avatars.com/api/?name=U&background=333&color=fff";
+const PLACEHOLDER = "https://cdn.topkingapp.com/static/default-avatar.png";
 const DAY = 24 * 60 * 60 * 1000;
 
 const leftText = (deleteAt, now) => {

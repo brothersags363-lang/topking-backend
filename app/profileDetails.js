@@ -16,7 +16,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { db } from "./firebaseConfig";
 import useIsStaff from "./useIsStaff"; // Admin YA Official
 
-const PLACEHOLDER = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
+const PLACEHOLDER = "https://cdn.topkingapp.com/static/default-avatar.png";
 const PER_QUERY_LIMIT = 20; // har query se max itne user
 const MAX_RESULTS = 40; // screen par max itne
 const DEBOUNCE_MS = 400;

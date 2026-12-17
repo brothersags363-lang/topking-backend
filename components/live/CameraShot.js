@@ -15,7 +15,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 // (CarGiftRide.js se chalta hai: popup ke neeche, ek ke baad ek)
 // ============================================================
 const { width, height } = Dimensions.get('window');
-const FALLBACK_AVATAR = 'https://avatar.iran.liara.run/public/65';
+const FALLBACK_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 const CAMERA_IMG = require('../../assets/gifts/camera.webp');
 
 // ---- timing knobs: yahin se speed badlo ----

@@ -8,7 +8,7 @@ import { uploadImage } from "./uploadImage";
 export const REVIEW_HOURS = 72;     // family request review time
 export const MAX_MEMBERS = 100;     // ek family me max members
 export const Y = "#FFE500";         // Tiki yellow
-export const DEFAULT_AVATAR = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
+export const DEFAULT_AVATAR = "https://cdn.topkingapp.com/static/default-avatar.png";
 
 // ---- Family sirf Grey V (verifiedColor "yellow" = Grey V) ya Blue V bana sakta hai ----
 // White tick wale family nahi bana sakte.

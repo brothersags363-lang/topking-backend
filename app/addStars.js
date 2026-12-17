@@ -40,7 +40,7 @@ async function grantStars({ uid, username, stars, amount, level: manualLevel }) 
   return res;
 }
 
-const PLACEHOLDER = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
+const PLACEHOLDER = "https://cdn.topkingapp.com/static/default-avatar.png";
 
 export default function AddStars() {
   const isAdmin = useIsAdmin();

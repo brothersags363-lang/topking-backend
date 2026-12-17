@@ -42,7 +42,7 @@ import { monthEarnField, walletMonthStars, monthlyActive } from '../utils/monthS
 /*  baseline (star_baseline/<mahina>)                                   */
 /* ------------------------------------------------------------------ */
 
-const DEFAULT_AVATAR = 'https://avatar.iran.liara.run/public/65';
+const DEFAULT_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 const BASE_SIZE = 50; // explore.tsx jaisa hi snapshot size
 const LIST_SIZE = 100; // kitne wallets compare karne hain
 const FIELD = 'receivedStars';

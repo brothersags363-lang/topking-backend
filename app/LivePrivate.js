@@ -159,7 +159,7 @@ const WELCOME_TEXT = "Welcome to Tiki Live, where you can interact with hosts an
 // Join animation: 'auto' (level se) | 'slide' | 'lv10' | 'lv20' | 'lv30' | 'lv40' | 'lv50'
 const JOIN_ANIM_VARIANT = 'auto';
 const log = __DEV__ ? console.log.bind(console) : () => {};
-const STABLE_AVATAR = 'https://avatar.iran.liara.run/public/65';
+const STABLE_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 const SEAT_KEYS = Array.from({ length: 12 }, (_, i) => `seat_${i + 1}`);
 const SEAT_OPTIONS = [9, 12]; // host 9 se 12 seat kar sakta hai (9 = 3-3-3, 12 = 4-4-4-4)
 const EMPTY_SEAT = {};

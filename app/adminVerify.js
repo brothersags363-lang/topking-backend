@@ -19,7 +19,7 @@ import useIsStaff from "./useIsStaff"; // Admin YA Official
 const GREY_V = require("../assets/images/grey-v-tick.webp");
 import { callApi } from "../utils/api";
 
-const PLACEHOLDER = "https://cdn-icons-png.flaticon.com/512/3135/3135715.png";
+const PLACEHOLDER = "https://cdn.topkingapp.com/static/default-avatar.png";
 const COLORS = { white: "#ffffff", yellow: "#A99BD6" };
 
 export default function AdminVerify() {

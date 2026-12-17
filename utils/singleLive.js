@@ -26,7 +26,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import useLiveStackCollapse from './useLiveStackCollapse';
 
 const STORE_KEY = 'tk_single_live_v1';
-const STABLE_AVATAR = 'https://cdn-icons-png.flaticon.com/512/149/149071.png';
+const STABLE_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 
 let fb = null;
 const getFb = () => {

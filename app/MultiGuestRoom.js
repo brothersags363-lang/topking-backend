@@ -115,7 +115,7 @@ function visibleSeatCount(seats) {
   return 4;
 }
 const SEAT_INVITE_TTL_MS = 60 * 1000; // host ka invite 60 sec tak
-const DEFAULT_AVATAR = 'https://avatar.iran.liara.run/public/65';
+const DEFAULT_AVATAR = 'https://cdn.topkingapp.com/static/default-avatar.png';
 const YELLOW = '#fff200';
 const SEAT_KEYS = Array.from({ length: 9 }, (_, i) => `seat_${i + 1}`);
 const EMPTY_SEAT = {
