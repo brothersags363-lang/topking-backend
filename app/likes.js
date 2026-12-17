@@ -18,7 +18,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
 import { useLocalSearchParams } from "expo-router";
 import { useRouter } from "../utils/safeRouter";
-import { collection, getDocs, documentId, query, where } from "@react-native-firebase/firestore";
+import { collection, getDocs, documentId, query, where, orderBy, limit } from "@react-native-firebase/firestore";
 import { db } from "./firebaseConfig";
 import { setVideoListCache } from "../utils/videoListCache";
 
@@ -90,7 +90,10 @@ export default function LikesScreen() {
     (async () => {
       if (!userId) return setLoading(false);
       try {
-        const snap = await getDocs(collection(db, "userLikes", String(userId), "likedVideos"));
+        // BAJAT: pehle SAARE liked (1000 like = 1000 + 1000 video reads har baar). Ab latest 60.
+        const snap = await getDocs(
+          query(collection(db, "userLikes", String(userId), "likedVideos"), orderBy("createdAt", "desc"), limit(60))
+        );
 
         // latest liked pehle (agar likedAt / createdAt saved ho)
         const ids = snap.docs

@@ -70,6 +70,7 @@ import { queueView } from '../../utils/viewQueue';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { db, auth } from '../firebaseConfig';
+import TapHearts from '../../components/TapHearts';
 import { callApi } from '../../utils/api';
 import { videoLink } from '../../utils/shareLinks';
 import StarToastView from '../../utils/StarToastView';
@@ -141,9 +142,21 @@ const ITEM_HEIGHT = height - 77.2;
 // Yahan hum `users` collection se asli (latest) naam + dp laate hain
 // (30 ids per query) aur screen par wahi dikhate hain.
 // ======================================================
+// BAJAT: pehle har focus / har "load more" par SAB authors dobara padhte the
+// (READMETER: /allvideo get users). Ab 15 min tak yaad -> sirf naye users padhe jaate hain.
+const liveUserMem = new Map(); // uid -> { at, v }
+const LIVE_USER_TTL = 15 * 60 * 1000;
 const fetchLiveUsers = async (ids) => {
-  const unique = [...new Set((ids || []).filter(Boolean))];
+  const now = Date.now();
   const out = {};
+  const unique = [];
+  [...new Set((ids || []).filter(Boolean))].forEach((id) => {
+    const c = liveUserMem.get(id);
+    if (c && now - c.at < LIVE_USER_TTL) out[id] = c.v;
+    else unique.push(id);
+  });
+  if (!unique.length) return out;
+  if (liveUserMem.size > 3000) liveUserMem.clear();
   const parts = [];
 
   for (let i = 0; i < unique.length; i += 30) {
@@ -152,6 +165,8 @@ const fetchLiveUsers = async (ids) => {
 
   const put = (id, data) => {
     out[id] = { username: data.username, profile: data.profileImg };
+    // apna naam/DP yaad nahi (profile edit karke lautne par turant naya dikhe)
+    if (id !== auth?.currentUser?.uid) liveUserMem.set(id, { at: Date.now(), v: out[id] });
   };
 
   await Promise.all(
@@ -570,7 +585,7 @@ const VideoItem = React.memo(
       <TouchableOpacity
         activeOpacity={1}
         style={StyleSheet.absoluteFill}
-        onPress={() => actions.onPress(item.id)}
+        onPress={(e) => actions.onPress(item.id, e?.nativeEvent)}
       >
         <VideoPlayerItem
           uri={pickVideoUri(item, PERF.quality())}
@@ -582,11 +597,7 @@ const VideoItem = React.memo(
         />
       </TouchableOpacity>
 
-      {showHeart && (
-        <View style={styles.heartPopup} pointerEvents="none">
-          <Ionicons name="heart" size={140} color="#ff004f" />
-        </View>
-      )}
+      {/* Double-tap dil ab tap ki jagah par (For You jaisa, components/TapHearts) */}
 
       {showStar && <StarBurst anims={anims} count={starCount} />}
 
@@ -1609,9 +1620,19 @@ export default function App() {
   // pehle ho chuka ho to wapas play kar deta he (pehle 260ms me chhoot jata tha)
   const tapFiredRef = useRef(false);
 
+  const tapHeartsRef = useRef(null);
+  const heartModeRef = useRef(0); // dil ke baad jaldi-jaldi tap = aur dil (pause nahi)
   const handleItemPress = useCallback(
-    (videoId) => {
+    (videoId, ev) => {
       const now = Date.now();
+      const pos = ev && ev.pageX != null ? { x: ev.pageX, y: ev.pageY } : null;
+
+      // INSTAGRAM JAISA: dil ke turant baad aur tap -> har tap par naya dil
+      if (now < heartModeRef.current) {
+        heartModeRef.current = now + 450;
+        if (pos) tapHeartsRef.current?.burst(pos.x, pos.y);
+        return;
+      }
 
       // Double tap
       if (lastTap.current && now - lastTap.current.t < DOUBLE_TAP_MS && lastTap.current.id === videoId) {
@@ -1627,9 +1648,9 @@ export default function App() {
         tapFiredRef.current = false;
         lastTap.current = null;
 
-        setHeartVideoId(videoId);
-        if (heartTimeout.current) clearTimeout(heartTimeout.current);
-        heartTimeout.current = setTimeout(() => setHeartVideoId(null), 1000);
+        // peela-gulabi dil tap ki jagah (For You jaisa)
+        heartModeRef.current = now + 450;
+        if (pos) tapHeartsRef.current?.burst(pos.x, pos.y);
 
         // Pehle se like nahi hai tabhi like karo.
         // Status abhi load nahi hua ho to pehle check (warna pehle se liked video dobara ginti).
@@ -2196,6 +2217,9 @@ export default function App() {
         bounces={false}
         overScrollMode="never"
       />
+
+      {/* DOUBLE-TAP DIL (Instagram jaisa, peela -> gulabi) */}
+      <TapHearts ref={tapHeartsRef} />
 
       {/* COMMENTS */}
       {showComments && (

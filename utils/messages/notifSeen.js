@@ -40,3 +40,19 @@ export function onSeenChange(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
+
+// Server (users/{uid}.notifSeen) se aaya samay jodo - bada wala rakho
+// (app dobara install / doosra phone: purani unread ginti wapas na aaye)
+export function mergeSeen(uid, obj) {
+  if (!uid || !obj || typeof obj !== 'object') return;
+  const cur = { ...(mem[uid] || {}) };
+  let changed = false;
+  Object.keys(obj).forEach((t) => {
+    const v = Number(obj[t]) || 0;
+    if (v > (Number(cur[t]) || 0)) { cur[t] = v; changed = true; }
+  });
+  if (!changed) return;
+  mem[uid] = cur;
+  AsyncStorage.setItem(KEY(uid), JSON.stringify(cur)).catch(() => {});
+  listeners.forEach((l) => { try { l(uid); } catch (e) {} });
+}

@@ -11,13 +11,16 @@ import {
   query,
   where,
   writeBatch,
+  getDoc,
+  updateDoc,
+  Timestamp,
 } from '@react-native-firebase/firestore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MessageRow, NOTIF_ROWS, timeAgo, toMillis } from '../../components/messages/data';
 // @ts-ignore (JS file)
 import { peekScreenCache, readScreenCache, writeScreenCache } from '../screenCache';
 // @ts-ignore (JS file)
-import { loadSeen, markSeen, onSeenChange, peekSeen } from './notifSeen';
+import { loadSeen, markSeen, mergeSeen, onSeenChange, peekSeen } from './notifSeen';
 
 export function useNotifications(uid: string | undefined) {
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -69,6 +72,10 @@ export function useNotifications(uid: string | undefined) {
     if (!uid) { setSeen({}); return; }
     let alive = true;
     loadSeen(uid).then((v: any) => { if (alive) setSeen({ ...(v || {}) }); });
+    // server par rakha "kab dekha" (doosra phone / app dobara install)
+    getDoc(doc(getFirestore(), 'users', uid))
+      .then((snap: any) => { const ns = snap.exists() ? (snap.data() || {}).notifSeen : null; if (ns) mergeSeen(uid, ns); })
+      .catch(() => {});
     const off = onSeenChange((u: string) => { if (u === uid) setSeen({ ...(peekSeen(uid) || {}) }); });
     return () => { alive = false; off(); };
   }, [uid]);
@@ -77,10 +84,14 @@ export function useNotifications(uid: string | undefined) {
     const db = getFirestore();
     const types = NOTIF_ROWS.map((c) => c.notifType);
     try {
+      const seenNow: Record<string, number> = { ...((await loadSeen(uid)) || {}) };
       const res = await Promise.all(
         types.map((t) =>
           getCountFromServer(
-            query(collection(db, 'users', uid, 'notifications'), where('type', '==', t), where('isRead', '==', false))
+            // BAJAT: dekh liya -> sirf uske BAAD aayi (har doc par isRead likhne ki zarurat nahi)
+            seenNow[t]
+              ? query(collection(db, 'users', uid, 'notifications'), where('type', '==', t), where('createdAt', '>', Timestamp.fromMillis(Number(seenNow[t]))))
+              : query(collection(db, 'users', uid, 'notifications'), where('type', '==', t), where('isRead', '==', false))
           )
             .then((c) => c.data().count || 0)
             .catch(() => null)
@@ -133,20 +144,12 @@ export function useNotifications(uid: string | undefined) {
       if (!uid) return;
       markSeen(uid, type); // count turant 0 (aur restart ke baad bhi 0)
       setServerUnread((p) => ({ ...(p || {}), [type]: 0 }));
-      const db = getFirestore();
+      // BAJAT: PEHLE har unread notification padh kar us par isRead likhte the (400 x 5 round =
+      // ek click me 2000 reads + 2000 writes!). AB: sirf "kab dekha" ka samay, 1 write.
       try {
-      for (let round = 0; round < 5; round += 1) {
-        const snap = await getDocs(
-          query(collection(db, 'users', uid, 'notifications'), where('type', '==', type), where('isRead', '==', false), limit(400))
-        );
-        if (snap.empty) break;
-        const batch = writeBatch(db);
-        snap.docs.forEach((d) => batch.update(d.ref, { isRead: true }));
-        await batch.commit();
-        if (snap.size < 400) break;
-      }
+        await updateDoc(doc(getFirestore(), 'users', uid), { [`notifSeen.${type}`]: Date.now() });
       } catch (e) {
-        __DEV__ && console.log('MARK READ ERROR', (e as any)?.message);
+        __DEV__ && console.log('MARK SEEN ERROR', (e as any)?.message);
       }
     },
     [uid]
