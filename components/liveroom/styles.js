@@ -93,6 +93,7 @@ export const styles = StyleSheet.create({
   seatSpeakRing: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: SEAT_RADIUS, borderWidth: 2, borderColor: '#fff200' },
   // zIndex/elevation frame (zIndex 10) se zyada -> mute logo frame ke UPAR dikhega
   seatMuteBadge: { position: 'absolute', right: 2, bottom: 2, width: 18, height: 18, borderRadius: 9, backgroundColor: '#e74c3c', justifyContent: 'center', alignItems: 'center', zIndex: 20, elevation: 20 },
+  seatMicCorner: { position: 'absolute', right: -2, bottom: -2, zIndex: 20, elevation: 20 },
   seatEmoji: { position: 'absolute', top: -6, right: -6, fontSize: 22 },
   seatHostPill: { position: 'absolute', bottom: SEAT_FRAME_OFFSET - 4, zIndex: 30, elevation: 30, backgroundColor: '#2f7bf5', borderRadius: 9, paddingHorizontal: 8, paddingVertical: 1 },
   seatHostPillTxt: { color: '#fff', fontSize: 9, fontWeight: '800' },

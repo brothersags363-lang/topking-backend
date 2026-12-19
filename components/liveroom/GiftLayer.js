@@ -7,6 +7,7 @@ import { gifts } from '../../assets/giftsData';
 import { GuardedFrame } from './SharedUI';
 import { STABLE_AVATAR, height } from './constants';
 import CarGiftRide, { isRideGift, rideTopBelowPopup } from '../live/CarGiftRide';
+import { GiftFlyLayer, giftFly } from '../live/GiftFly';
 
 // ============================================================
 // GIFT (NO ANIMATION): gift bhejne ke baad Tiki jaisa chhota PNG row left side me dikhta hai
@@ -86,6 +87,8 @@ export const GiftLayer = memo(forwardRef(function GiftLayer({ comboTop, comboBot
     playDeferred() {},
     showCombo(data, onEnd, ms = 2200) {
       maybeDpMagic(data); // DP Magic gift -> 11 sec full screen (root player)
+      // Tiki jaisa: gift jisko bheja usi ki seat par udkar jaata hai
+      if (data && data.giftId) giftFly({ giftId: data.giftId, toUid: data.receiverId, toUids: data.receiverIds, fromUid: data.senderId });
       if (isRideGift(data && data.giftId) && rideRef.current) rideRef.current.push(data); // Sports Car gift
       const key = String((data && data.senderName) || "user") + "_" + String((data && data.giftId) || "g"); // har gift ki apni row
       const entry = { key, data };
@@ -109,6 +112,7 @@ export const GiftLayer = memo(forwardRef(function GiftLayer({ comboTop, comboBot
 
   return (
     <>
+    <GiftFlyLayer />
     <CarGiftRide ref={rideRef} top={rideTop != null ? rideTop : rideTopBelowPopup(comboTop, comboBottom)} />
     {combos.length ? (
     <View

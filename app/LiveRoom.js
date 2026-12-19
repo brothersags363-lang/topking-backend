@@ -124,6 +124,7 @@ import { useRoomMusic, MusicFab, MusicSheet as _MusicSheet } from '../components
 import { useSafeAreaInsets, SafeAreaProvider } from 'react-native-safe-area-context';
 import { callApi } from '../utils/api';
 import { createLkEngine, prefetchLkToken, dropLkToken, getLkDecision } from '../utils/lkEngine';
+import { LiveAwaySync } from '../components/live/LiveAway'; // live chhoda -> seat par pattiyan
 import ViewerJoinSheet from '../components/live/ViewerJoinSheet'; // listener: Tiki jaisa join sheet
 import GuestPanel from '../components/live/GuestPanel';         // Tiki jaisa: Waiting | Viewers | Friends | Family
 import JoinInviteCard from '../components/live/JoinInviteCard'; // "Invitation to connect"
@@ -5180,6 +5181,7 @@ return (
 
 
 <GiftLayer ref={giftLayerRef} comboBottom={Math.round(height * 0.45)} />
+<LiveAwaySync roomId={roomId} room={roomData} myUid={currentUid} onSeat={currentUserRole === 'host' || currentUserRole === 'speaker'} />
 
 {/* ================= JOIN ENTRY ANIMATION ================= */}
 {joinBanner && (

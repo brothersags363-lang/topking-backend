@@ -20,6 +20,29 @@ import { SEAT_COL, SEAT_BADGE, PkSeats, PkWaiting, PkTicker } from './PkSeats';
 import { PkBarSparks, PkFirstBlood, PkLoserBlackout, PkWinnerSparks } from './PkFx';
 import { styles, TOP_CHIP_AVA } from './styles';
 import { gifts } from '../../assets/giftsData';
+import SpeakMic, { useTalking } from '../live/SpeakMic';
+import { uidToNum } from '../liveroom/helpers';
+import { useGiftSpot } from '../live/GiftFly';
+import { AwayStripes } from '../live/LiveAway';
+
+// guest tile: gift yahin aakar girta hai + bolne par peela mic (Tiki jaisa)
+function GuestFx({ uid, aid, micOff, hostMuted }: any) {
+  const spot = useGiftSpot(uid);
+  const talking = useTalking(aid);
+  return (
+    <>
+      <View ref={spot} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill} />
+      <AwayStripes uid={uid} />
+      <SpeakMic speaking={talking && !micOff} muted={micOff} hostMuted={hostMuted} size={20} style={{ position: 'absolute', top: 5, right: 5 }} />
+    </>
+  );
+}
+
+// host ka video: beech me gift utarne ki jagah
+export function HostGiftSpot({ hostId }: any) {
+  const spot = useGiftSpot(hostId);
+  return <View ref={spot} collapsable={false} pointerEvents="none" style={{ position: 'absolute', left: '22%', right: '22%', top: '30%', height: '24%' }} />;
+}
 // bottom bar ka ek-tap gulab (Tiki jaisa)
 const ROSE: any = gifts.find((g: any) => String(g.id).toLowerCase() === 'rose');
 
@@ -248,7 +271,8 @@ export function GuestTiles({ currentUid, followGuest, followingIds, guestCamOn, 
         >
           {guestList.map((g: any) => {
             const isMe = g.uid === currentUid;
-            const aid = Number(g.agoraUid || 0);
+            // agoraUid khaali ho (dheema phone) to wahi formula jo server deta hai (sha256 uid)
+            const aid = Number(g.agoraUid || 0) || uidToNum(g.uid);
             const videoOn = isMe ? guestCamOn && guestPublishingRef.current : !!aid && remoteVideoOn[aid] === true;
             const micOff = isMe ? hostMutedMe || !guestMicOn : !!g.hostMuted;
             const followed = followingIds.has(g.uid) || guestFollowed.has(g.uid) || (g.uid === hostId && isFollowing);
@@ -272,11 +296,7 @@ export function GuestTiles({ currentUid, followGuest, followingIds, guestCamOn, 
                     </View>
                   </View>
                 )}
-                {micOff && (
-                  <View style={styles.guestMicOff}>
-                    <Ionicons name="mic-off" size={11} color="#fff" />
-                  </View>
-                )}
+                <GuestFx uid={g.uid} aid={isMe ? 0 : aid} micOff={micOff} hostMuted={!isMe && !!g.hostMuted} />
                 <View style={styles.guestNameRow}>
                   <Text numberOfLines={1} style={styles.guestNameTxt}>
                     {isMe ? "You" : g.name || "Guest"}

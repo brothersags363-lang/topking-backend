@@ -81,6 +81,9 @@ import JoinInviteCard from '../components/live/JoinInviteCard';  // "Invitation 
 import ViewerJoinSheet from '../components/live/ViewerJoinSheet'; // viewer: Voice call / Video call
 import { useRoomMusic, MusicSheet } from '../components/live/RoomMusic'; // Live Room jaisa song
 import { exitToAllLive } from '../utils/liveExit'; // live band -> All Live
+import { GiftFlyLayer, giftFly, useGiftSpot } from '../components/live/GiftFly'; // gift jisko bheja usi tile par
+import SpeakMic from '../components/live/SpeakMic'; // bolne par peela mic
+import { AwayStripes, LiveAwaySync } from '../components/live/LiveAway'; // live chhoda -> seat par pattiyan
 
 let db = null;
 let auth = null;
@@ -666,9 +669,10 @@ const Tile = memo(function Tile({ index, seatKey, seat, score, extraGifters, min
   const micOff = !!(seat?.isMuted || seat?.hostMuted);
   const speaking = speakingRaw && !micOff;
   const gifters = index === 0 ? (extraGifters || []) : topGifterImgs(seat?.gifters);
+  const spot = useGiftSpot(taken ? seat.userId : '');
 
   return (
-    <TouchableOpacity activeOpacity={0.9} style={[styles.tile, size]} onPress={() => onPressKey(seatKey)}>
+    <TouchableOpacity ref={spot} collapsable={false} activeOpacity={0.9} style={[styles.tile, size]} onPress={() => onPressKey(seatKey)}>
       {taken && !showVideo ? (
         <>
           <Image source={{ uri: seat.userImg || DEFAULT_AVATAR }} style={styles.tileBlur} blurRadius={18} />
@@ -688,6 +692,7 @@ const Tile = memo(function Tile({ index, seatKey, seat, score, extraGifters, min
         </View>
       )}
 
+      {taken ? <AwayStripes uid={seat.userId} /> : null}
       {taken && speaking && showVideo ? <View style={styles.speakBorder} pointerEvents="none" /> : null}
       {mine ? <View style={styles.mineBorder} pointerEvents="none" /> : null}
 
@@ -697,13 +702,12 @@ const Tile = memo(function Tile({ index, seatKey, seat, score, extraGifters, min
         <Text style={styles.seatNo}>{index}</Text>
       )}
 
-      {taken && micOff ? (
-        <View style={[styles.micBadge, seat.hostMuted && { backgroundColor: '#ff4d6d' }]}>
-          <Ionicons name="mic-off" size={11} color={seat.hostMuted ? '#fff' : '#000'} />
-        </View>
+      {/* Tiki jaisa: bolne par kone me peela mic + lehrein, mute par kata mic */}
+      {taken ? (
+        <SpeakMic speaking={speaking} muted={micOff} hostMuted={!!seat.hostMuted} size={20} style={styles.micCorner} />
       ) : null}
       {taken && seat.isCamOff ? (
-        <View style={[styles.micBadge, { right: micOff ? 28 : 5, backgroundColor: 'rgba(0,0,0,0.6)' }]}>
+        <View style={[styles.micBadge, { right: (micOff || speaking) ? 28 : 5, backgroundColor: 'rgba(0,0,0,0.6)' }]}>
           <Ionicons name="videocam-off" size={11} color="#fff" />
         </View>
       ) : null}
@@ -1353,6 +1357,7 @@ function MultiGuestRoom() {
       senderName: gift.senderName, senderImg: gift.senderImg, receiverName: gift.receiverName,
       giftId: gift.giftId, giftName: gift.giftName, count: gift.comboCount || 1,
     });
+    giftFly({ giftId: gift.giftId, toUid: gift.receiverId, fromUid: gift.senderId });
     maybeDpMagic({ giftId: gift.giftId, senderId: gift.senderId, senderName: gift.senderName, senderImg: gift.senderImg, receiverId: gift.receiverId, receiverName: gift.receiverName });
     lastGiftRef.current = { senderId: gift.senderId, giftId: gift.giftId, time: Date.now() };
     if (comboTimeoutRef.current) clearTimeout(comboTimeoutRef.current);
@@ -2099,6 +2104,7 @@ function MultiGuestRoom() {
       senderName: senderDisplay, senderImg: currentAvatar || DEFAULT_AVATAR, receiverName,
       giftId: item.id, giftName: item.name, count: comboCount,
     });
+    giftFly({ giftId: item.id, toUid: receiverId, fromUid: myUid });
     maybeDpMagic({ giftId: item.id, senderId: myUid, senderName: senderDisplay, senderImg: currentAvatar, receiverId, receiverName, receiverImg: receiver?.img });
     comboTimeoutRef.current = setTimeout(() => {
       setGiftCombo(null); lastGiftRef.current = null; comboCountRef.current = 0;
@@ -2503,6 +2509,8 @@ function MultiGuestRoom() {
       </SafeAreaView>
 
       <HeartsLayer ref={heartsRef} bottom={bottomPad + 52} />
+      <GiftFlyLayer />
+      <LiveAwaySync roomId={roomId} room={room} myUid={myUid} onSeat={!!mySeatKey} />
 
       {giftCombo && (
         <View
@@ -3140,6 +3148,7 @@ const styles = StyleSheet.create({
   hostTag: { position: 'absolute', top: 0, left: 0, backgroundColor: '#ff7a1a', paddingHorizontal: 7, paddingVertical: 2, borderBottomRightRadius: 8 },
   hostTagText: { color: '#fff', fontSize: 11, fontWeight: '900' },
   seatNo: { position: 'absolute', top: 4, left: 6, color: 'rgba(255,255,255,0.9)', fontSize: 12, fontWeight: '700' },
+  micCorner: { position: 'absolute', top: 5, right: 5 },
   micBadge: { position: 'absolute', top: 5, right: 5, width: 20, height: 20, borderRadius: 10, backgroundColor: YELLOW, justifyContent: 'center', alignItems: 'center' },
   nameShade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 46 },
   bottomInfo: { position: 'absolute', left: 6, right: 6, bottom: 4, flexDirection: 'row', alignItems: 'flex-end' },

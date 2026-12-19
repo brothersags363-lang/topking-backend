@@ -39,7 +39,7 @@ import LiveSwipeShell from '../components/live/LiveSwipeShell';
 import { blockIfProfane, blockIfLiveText } from '../utils/guardText';
 import { notifyNewFollower } from '../utils/pushNotify';
 import React, { useEffect, useRef, useState, useCallback, memo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image, Platform, StatusBar, FlatList, Keyboard, Animated, Easing, PermissionsAndroid, ActivityIndicator, Share, AppState, Alert, Switch, TouchableWithoutFeedback } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Image, Platform, StatusBar, FlatList, Keyboard, Animated, Easing, PermissionsAndroid, ActivityIndicator, Share, AppState, Alert, Switch, TouchableWithoutFeedback, Linking } from 'react-native';
 import { runAfterInteractions } from '../utils/afterInteractions';
 import { scopedBackHandler } from '../utils/scopedBack';
 import { peekLivePreview } from "../utils/livePreview";
@@ -78,6 +78,9 @@ import { Image as ExpoImage } from 'expo-image';
 import { AGORA_APP_ID, STABLE_AVATAR, isVerified, normTickColor, cleanVerified, JOIN_ANIM_VARIANT, HEARTBEAT_INTERVAL, PK_DURATION_SEC, PK_RESULT_SHOW_MS, PK_INVITE_TTL, PK_UID_OFFSET, PK_FRIEND_MODE, PK_FRIEND_LIMIT, VIDEO_PROFILE, VIDEO_PROFILE_LOW, MAX_GUESTS, GUEST_REQUEST_TTL, GUEST_JOIN_GRACE_MS, GUEST_TILE_W, pkPanelHFixed, PK_BAR_H, MATCH_TIMEOUT_SEC, WELCOME_TEXT, uidToNum, fmtK, FILTERS, RECHARGE_ROUTE, GIFT_WRITE_GAP, width, height } from '../components/videolive/constants';
 import { QUICK_EMOJIS, cleanText, VOICE_ABUSE_REASON, getLevelTheme, warmUpBackend, fetchAgoraToken } from '../components/videolive/helpers';
 import { GiftLayer, giftPendingStore, ChatBoxInput } from '../components/videolive/LiveWidgets';
+import { talkStore } from '../components/live/SpeakMic';
+import { LiveAwaySync } from '../components/live/LiveAway';
+import { HostGiftSpot } from '../components/videolive/LiveOverlays';
 import { ComboButton, HeartsLayer, ChatItem, chatKeyExtractor } from '../components/videolive/ComboHearts';
 import { PkTimerPill } from '../components/videolive/PkWidgets';
 import { styles } from '../components/videolive/styles';
@@ -483,7 +486,8 @@ function VideoLive() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const hostMutedMe = !!myGuestEntry?.hostMuted;
-  const guestAgoraIds = new Set<number>(guestList.map((g: any) => Number(g.agoraUid || 0)).filter(Boolean));
+  // agoraUid khaali ho to server wala formula (warna guest ka video host samajh liya jaata tha)
+  const guestAgoraIds = new Set<number>(guestList.map((g: any) => Number(g.agoraUid || 0) || uidToNum(g.uid)).filter(Boolean));
   // The HOST's camera uid. remoteUsers can now also hold guests, so remoteUsers[0] is no longer safe.
   const wantedHostUid = Number(roomData?.hostAgoraUid || 0);
   const hostRemoteUid: number | null = wantedHostUid
@@ -2275,8 +2279,15 @@ function VideoLive() {
           channelProfile: ChannelProfileType.ChannelProfileLiveBroadcasting,
         });
         agoraEngineRef.current = engine; // set early so cleanup + tools can always reach it
+        // BOLNE KA NISHAAN: har 400ms kaun bol raha hai (guest tile par peela mic)
+        try { engine.enableAudioVolumeIndication(400, 3, true); } catch (_) {}
 
         engine.registerEventHandler({
+          onAudioVolumeIndication: (_c: any, speakers: any[]) => {
+            try {
+              talkStore.set((speakers || []).filter((sp: any) => Number(sp?.volume) > 15).map((sp: any) => Number(sp?.uid) || 0));
+            } catch (_) {}
+          },
           // CAMERA LOCK: host ka camera kisi bhi wajah se ruk jaye (doosre app ne camera liya,
           // camera atka, error) to app khula ho to turant khud wapas chalu.
           // state: 0 Stopped, 1 Capturing, 2 Encoding, 3 Failed
@@ -3050,6 +3061,33 @@ function VideoLive() {
     updateDoc(doc(db, "rooms", roomId), { [`guestReq.${currentUid}`]: deleteField() }).catch(() => {});
   };
 
+  // GUEST CALL FIX: permission PEHLE (request bhejne se pehle). Kuch phones par user ne pehle
+  // "Don't allow / dobara mat poochho" dabaya ho to Android dibba hi nahi dikhata -> pehle accept ke
+  // baad chupchap seat chhoot jaati thi. Ab saaf batao + Settings ka button.
+  const ensureCallPerms = async (video: boolean) => {
+    if (Platform.OS !== "android") return true;
+    const want = [PermissionsAndroid.PERMISSIONS.RECORD_AUDIO, ...(video ? [PermissionsAndroid.PERMISSIONS.CAMERA] : [])];
+    try {
+      const res: any = await PermissionsAndroid.requestMultiple(want as any);
+      const bad = want.filter((p) => res[p] !== PermissionsAndroid.RESULTS.GRANTED);
+      if (!bad.length) return true;
+      const names = bad.map((p) => (p === PermissionsAndroid.PERMISSIONS.CAMERA ? "Camera" : "Microphone")).join(" + ");
+      const blocked = bad.some((p) => res[p] === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN);
+      Alert.alert(
+        `${names} permission needed`,
+        blocked
+          ? `Call join karne ke liye ${names} chahiye. Settings > Permissions me jaakar ${names} ko Allow karo.`
+          : `Call join karne ke liye ${names} ko Allow karo.`,
+        blocked
+          ? [{ text: "Cancel", style: "cancel" }, { text: "Open Settings", onPress: () => { Linking.openSettings().catch(() => {}); } }]
+          : [{ text: "OK" }]
+      );
+      return false;
+    } catch (_) {
+      return false;
+    }
+  };
+
   const sendGuestRequest = async (mode: any = "voice") => {
   const joinMode = mode === "video" ? "video" : "voice"; // Tiki: Voice call / Video call
     if (ghostRef.current) { ghostNotice(); return; } // Hidden ID: ye kaam band
@@ -3069,6 +3107,7 @@ function VideoLive() {
       showToast("All guest seats are full");
       return;
     }
+    if (!myReqPending && !(await ensureCallPerms(joinMode === "video"))) return;
     if (myReqPending) {
       Alert.alert("Join request", "Your request is waiting for the host.", [
         { text: "Keep waiting", style: "cancel" },
@@ -3174,11 +3213,10 @@ function VideoLive() {
       setGuestCamOn(false);
       (async () => {
         try {
-          if (Platform.OS === "android") {
-            const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
-            if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-              throw new Error("Mic permission denied");
-            }
+          if (!(await ensureCallPerms(false))) {
+            guestPublishingRef.current = false;
+            leaveGuestSeat();
+            return;
           }
           engine.enableAudio();
           // guest = AUDIO ONLY: camera never opens
@@ -3207,6 +3245,18 @@ function VideoLive() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [amGuest, agoraReady, isHost]);
+
+  // GUEST VIDEO FIX: dheeme phone par request bhejte waqt video connection pura nahi juda hota ->
+  // agoraUid null / purana chala jaata tha aur host ko guest ka video kabhi nahi dikhta tha.
+  // Seat milne + judne ke baad apna asli uid khud likh do.
+  const myGuestAid = roomData?.guests?.[currentUid as string]?.agoraUid;
+  useEffect(() => {
+    if (isHost || !amGuest || !agoraReady || !db || !roomId || !currentUid) return;
+    const mine = Number(myAgoraUidRef.current) || 0;
+    if (!mine || Number(myGuestAid) === mine) return;
+    updateDoc(doc(db, "rooms", roomId), { [`guests.${currentUid}.agoraUid`]: mine }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHost, amGuest, agoraReady, myGuestAid, roomId, currentUid]);
 
   // guest: apply my mic switch + the host's "mute" together
   useEffect(() => {
@@ -3240,15 +3290,7 @@ function VideoLive() {
 
   const toggleGuestCam = async () => {
     if (!amGuest) return;
-    if (!guestCamOn && Platform.OS === "android") {
-      try {
-        const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA);
-        if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-          showToast("Camera permission needed");
-          return;
-        }
-      } catch (_) { return; }
-    }
+    if (!guestCamOn && !(await ensureCallPerms(true))) return;
     setGuestCamOn((v) => !v);
   };
 
@@ -3417,7 +3459,7 @@ function VideoLive() {
       Object.values(guests).forEach((g: any) => {
         if (!g?.uid) return;
         if (Date.now() - Number(g.at || 0) < GUEST_JOIN_GRACE_MS) return;
-        const aid = Number(g.agoraUid || 0);
+        const aid = Number(g.agoraUid || 0); // yahan andaaza nahi (galat guest hat jaata)
         if (aid && !remoteUsersRef.current.includes(aid)) {
           updateDoc(doc(db, "rooms", roomId), { [`guests.${g.uid}`]: deleteField() }).catch(() => {});
         }
@@ -4997,6 +5039,9 @@ function VideoLive() {
           </View>
         </View>
       )}
+
+      {!showPk && hostId ? <HostGiftSpot hostId={hostId} /> : null}
+      <LiveAwaySync roomId={roomId} room={roomData} myUid={currentUid} onSeat={!isHost && amGuest} />
 
       {/* ================= GIFT ANIMATION + BANNERS ================= */}
       <GiftLayer

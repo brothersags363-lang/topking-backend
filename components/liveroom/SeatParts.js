@@ -11,6 +11,10 @@ import { GuardedFrame } from './SharedUI';
 import { SEAT_CELL_W, SEAT_FRAME_ANIM_MODE, SEAT_FRAME_OFFSET, SEAT_FRAME_SIZE, SEAT_FRAME_STYLE, SHOW_SEAT_FRAME, SPEAK_HOLD_MS, STABLE_AVATAR } from './constants';
 import { fmtCount, seatEqual, uidToNum, useSettled } from './helpers';
 import { styles } from './styles';
+import { useGiftSpot } from '../live/GiftFly';
+import SpeakMic from '../live/SpeakMic';
+import { AwayStripes } from '../live/LiveAway';
+import { SEAT_RADIUS } from './constants';
 
 export const speakingStore = {
   map: {},
@@ -104,13 +108,14 @@ export const SeatCell = memo(({ seatKey, index, seat, stars, isSpeaking, onPress
   // Host ka frame laga hai ya nahi (level>=30). Frame ho tabhi "Host" label dikhega
   const hostHasFrame = isHostSeat && occupied && (seat.level >= 30 || !!getAdminFrameKey(seat.userId));
   const emoji = typeof seat.reaction === 'string' ? seat.reaction : seat.reaction?.e;
+  const spot = useGiftSpot(occupied ? seat.userId : ''); // gift isi seat par udkar aata hai
   return (
     <TouchableOpacity
       activeOpacity={0.8}
       style={[styles.seatCell, { width: cellW }, emoji ? { zIndex: 50, elevation: 50 } : null]}
       onPress={() => onPress && onPress(seatKey, seat)}
     >
-      <View style={[styles.seatSquare, occupied ? styles.seatSquareOccupied : (glowOn && styles.seatSquareSpeaking)]}>
+      <View ref={spot} collapsable={false} style={[styles.seatSquare, occupied ? styles.seatSquareOccupied : (glowOn && styles.seatSquareSpeaking)]}>
         {occupied ? (
           <>
             <FastImage uri={seat.userImg} uid={seat.userId} fallback={STABLE_AVATAR} style={styles.seatAvatarImg} contentFit="cover" transition={0} />
@@ -124,11 +129,10 @@ export const SeatCell = memo(({ seatKey, index, seat, stars, isSpeaking, onPress
                 style={SEAT_FRAME_STYLE}
               />
             )}
-            {seat.isMuted ? (
-              <View style={styles.seatMuteBadge}>
-                <Ionicons name="mic-off" size={10} color="#fff" />
-              </View>
-            ) : null}
+            {/* Tiki jaisa: bolne par peela mic + lehrein, mute par kata mic */}
+            <SpeakMic speaking={glowOn} muted={!!seat.isMuted} size={18} style={styles.seatMicCorner} />
+            {/* user live chhodkar kahin aur gaya -> pattiyan */}
+            <AwayStripes uid={seat.userId} compact radius={SEAT_RADIUS} />
             {emoji && !isGifReaction(emoji) ? <Text style={styles.seatEmoji}>{emoji}</Text> : null}
           </>
         ) : (

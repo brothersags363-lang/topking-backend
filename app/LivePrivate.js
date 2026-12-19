@@ -131,6 +131,9 @@ import ProfileSheet, { SheetChip } from '../components/live/ProfileSheet';
 import CarGiftRide, { isRideGift, rideTopBelowPopup } from '../components/live/CarGiftRide';
 import { useMiniHeal, healAud, fixJoinLine, getUserMini, mergeLine, isPlaceholder } from '../utils/userMini';
 import { exitToAllLive } from '../utils/liveExit'; // live band -> All Live
+import { GiftFlyLayer, giftFly, useGiftSpot } from '../components/live/GiftFly'; // gift jisko bheja usi seat par
+import SpeakMic from '../components/live/SpeakMic'; // bolne par peela mic
+import { AwayStripes, LiveAwaySync } from '../components/live/LiveAway'; // live chhoda -> seat par pattiyan
 // Sunne wale (audience) ka buffer: LowLatency (1) -> awaaz ruk-ruk ke nahi aati
 const AUDIENCE_SMOOTH = { audienceLatencyLevel: 1 };
 
@@ -523,13 +526,14 @@ const SeatCell = memo(({ seatKey, index, seat, stars, isSpeaking, onPress, cellW
   // Host ka frame laga hai ya nahi (level>=30). Frame ho tabhi "Host" label dikhega
   const hostHasFrame = isHostSeat && occupied && hasVisibleFrame(seat.userId, seat.level);
   const emoji = typeof seat.reaction === 'string' ? seat.reaction : seat.reaction?.e;
+  const spot = useGiftSpot(occupied ? seat.userId : ''); // gift isi seat par udkar aata hai
   return (
     <TouchableOpacity
       activeOpacity={0.8}
       style={[styles.seatCell, { width: cellW }, emoji ? { zIndex: 50, elevation: 50 } : null]}
       onPress={() => onPress && onPress(seatKey, seat)}
     >
-      <View style={[styles.seatSquare, occupied ? styles.seatSquareOccupied : (glowOn && styles.seatSquareSpeaking)]}>
+      <View ref={spot} collapsable={false} style={[styles.seatSquare, occupied ? styles.seatSquareOccupied : (glowOn && styles.seatSquareSpeaking)]}>
         {occupied ? (
           <>
             <FastImage uri={seat.userImg} fallback={STABLE_AVATAR} style={styles.seatAvatarImg} contentFit="cover" transition={0} />
@@ -543,11 +547,10 @@ const SeatCell = memo(({ seatKey, index, seat, stars, isSpeaking, onPress, cellW
                 style={SEAT_FRAME_STYLE}
               />
             )}
-            {seat.isMuted ? (
-              <View style={styles.seatMuteBadge}>
-                <Ionicons name="mic-off" size={10} color="#fff" />
-              </View>
-            ) : null}
+            {/* Tiki jaisa: bolne par peela mic + lehrein, mute par kata mic */}
+            <SpeakMic speaking={glowOn} muted={!!seat.isMuted} size={18} style={styles.seatMicCorner} />
+            {/* user live chhodkar kahin aur gaya -> pattiyan */}
+            <AwayStripes uid={seat.userId} compact radius={18} />
             {emoji && !isGifReaction(emoji) ? <Text style={styles.seatEmoji}>{emoji}</Text> : null}
           </>
         ) : (
@@ -716,6 +719,8 @@ const GiftLayer = memo(forwardRef(function GiftLayer({ comboTop, comboBottom, ri
     playDeferred() {},
     showCombo(data, onEnd, ms = 2200) {
       maybeDpMagic(data); // DP Magic gift -> 11 sec full screen (root player)
+      // Tiki jaisa: gift jisko bheja usi ki seat par udkar jaata hai
+      if (data && data.giftId) giftFly({ giftId: data.giftId, toUid: data.receiverId, toUids: data.receiverIds, fromUid: data.senderId });
       if (isRideGift(data && data.giftId) && rideRef.current) rideRef.current.push(data); // Sports Car gift
       const key = String((data && data.senderName) || "user") + "_" + String((data && data.giftId) || "g"); // har gift ki apni row
       const entry = { key, data };
@@ -739,6 +744,7 @@ const GiftLayer = memo(forwardRef(function GiftLayer({ comboTop, comboBottom, ri
 
   return (
     <>
+    <GiftFlyLayer />
     <CarGiftRide ref={rideRef} top={rideTop != null ? rideTop : rideTopBelowPopup(comboTop, comboBottom)} />
     {combos.length ? (
     <View
@@ -5691,6 +5697,7 @@ return (
 
 
 <GiftLayer ref={giftLayerRef} comboBottom={Math.round(height * 0.42)} />
+<LiveAwaySync roomId={roomId} room={roomData} myUid={currentUid} onSeat={currentUserRole === 'host' || currentUserRole === 'speaker'} />
 
 {/* ================= JOIN ENTRY ANIMATION ================= */}
 {joinBanner && (
@@ -6645,6 +6652,7 @@ const styles = StyleSheet.create({
   seatSpeakRing: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: SEAT_RADIUS, borderWidth: 2, borderColor: '#fff200' },
   // zIndex/elevation frame (zIndex 10) se zyada -> mute logo frame ke UPAR dikhega
   seatMuteBadge: { position: 'absolute', right: 2, bottom: 2, width: 18, height: 18, borderRadius: 9, backgroundColor: '#e74c3c', justifyContent: 'center', alignItems: 'center', zIndex: 20, elevation: 20 },
+  seatMicCorner: { position: 'absolute', right: -2, bottom: -2, zIndex: 20, elevation: 20 },
   seatEmoji: { position: 'absolute', top: -6, right: -6, fontSize: 22 },
   seatHostPill: { position: 'absolute', bottom: SEAT_FRAME_OFFSET - 4, zIndex: 30, elevation: 30, backgroundColor: '#2f7bf5', borderRadius: 9, paddingHorizontal: 8, paddingVertical: 1 },
   seatHostPillTxt: { color: '#fff', fontSize: 9, fontWeight: '800' },
