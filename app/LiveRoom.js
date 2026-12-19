@@ -123,7 +123,7 @@ import { useRoomMusic, MusicFab, MusicSheet as _MusicSheet } from '../components
 
 import { useSafeAreaInsets, SafeAreaProvider } from 'react-native-safe-area-context';
 import { callApi } from '../utils/api';
-import { createLkEngine, prefetchLkToken, dropLkToken } from '../utils/lkEngine';
+import { createLkEngine, prefetchLkToken, dropLkToken, getLkDecision } from '../utils/lkEngine';
 import ViewerJoinSheet from '../components/live/ViewerJoinSheet'; // listener: Tiki jaisa join sheet
 import GuestPanel from '../components/live/GuestPanel';         // Tiki jaisa: Waiting | Viewers | Friends | Family
 import JoinInviteCard from '../components/live/JoinInviteCard'; // "Invitation to connect"
@@ -3571,6 +3571,15 @@ const initAgora = async (userRole) => {
         }
       }
 
+      // BLUETOOTH FIX: Android 12+ par is permission ke bina live ki awaaz Bluetooth headset me nahi jaati
+      if (Platform.OS === "android" && Platform.Version >= 31 && !global.__tkBtAsked) {
+        global.__tkBtAsked = true;
+        try {
+          const BT = PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT;
+          if (BT && !(await PermissionsAndroid.check(BT))) await PermissionsAndroid.request(BT);
+        } catch (_) {}
+      }
+
       const firebaseUser = auth?.currentUser;
       if (!firebaseUser) throw new Error("Firebase user not available");
             // no forced refresh: getIdToken() already refreshes when expired and saves a network round-trip
@@ -3598,28 +3607,35 @@ const initAgora = async (userRole) => {
 
       // APNA SERVER (LiveKit): server batata hai ye room kahan chale (abhi sirf official host ka room).
       // Agora token ke saath-saath (parallel) poochha jaata hai -> join me der nahi.
-      const lkPromise = lkFailedRef.current ? Promise.resolve(null) : prefetchLkToken(roomId);
-            const tokenData = await fetchAgoraToken(numericUid, firebaseIdToken);
-
-      const token = tokenData.token;
-      const backendUid = Number(tokenData.uid) || numericUid;
-      log("AGORA TOKEN OK = true, UID =", backendUid);
-      voiceDiagnosticRef.current = { ...voiceDiagnosticRef.current, agora: "Token OK / Joining..." };
-      setMyAgoraUid(backendUid);
-
-      const lk = await lkPromise;
-      if (lk) {
-        log("LIVEKIT: apne server par join", lk.url);
+      // APNA SERVER PEHLE: pehle apne server (LiveKit) se poochho. Agora token (Render /token)
+      // sirf tab jab server khud "use:false" kahe (kill switch). Pehle har join par Agora token
+      // pehle aata tha -> Render dheema ho to apna server bhi nahi judta tha.
+      const lk = await getLkDecision(roomId);
+      let token = "";
+      let backendUid = numericUid;
+      if (lk && lk.use) {
+        backendUid = Number(lk.uid) || numericUid;
+        log("LIVEKIT: apne server par join", lk.url, "UID =", backendUid);
         voiceDiagnosticRef.current = { ...voiceDiagnosticRef.current, agora: "LiveKit joining..." };
+        setMyAgoraUid(backendUid);
         try {
           engine = createLkEngine({ url: lk.url, token: lk.token, uid: backendUid });
         } catch (lkErr) {
-          lkFailedRef.current = true;
           callApi('/live/lk-error', { roomId, msg: 'create: ' + String(lkErr?.message || lkErr).slice(0, 300) }).catch(() => {});
           throw lkErr;
         }
-      } else {
+      } else if (lk && lk.use === false) {
+        // sirf emergency: server par LIVEKIT_ENABLED=0
+        const tokenData = await fetchAgoraToken(numericUid, firebaseIdToken);
+        token = tokenData.token;
+        backendUid = Number(tokenData.uid) || numericUid;
+        log("AGORA TOKEN OK = true, UID =", backendUid);
+        voiceDiagnosticRef.current = { ...voiceDiagnosticRef.current, agora: "Token OK / Joining..." };
+        setMyAgoraUid(backendUid);
         engine = createAgoraRtcEngine();
+      } else {
+        // net / server ka jawab nahi -> thodi der me dobara (reconnect scheduler)
+        throw new Error("Live server se jawab nahi aaya");
       }
       engine.initialize({ appId: "f75d0020d44345edb12bbf6847ef3d38" });
       // ===== MUSIC-FRIENDLY AUDIO =====
@@ -3726,12 +3742,14 @@ const initAgora = async (userRole) => {
         },
                 // Token 1 ghante me expire hota hai -> expire se pehle chupchap renew.
         onTokenPrivilegeWillExpire: async () => {
+          if (engine && engine.__isLivekit) return;
           try {
             const fresh = await fetchAgoraToken(numericUid, null, true); // renew => taaza token
             if (engine && fresh?.token) engine.renewToken(fresh.token);
           } catch (e) { log("Token renew failed:", e?.message || e); }
         },
         onRequestToken: async () => {
+          if (engine && engine.__isLivekit) return;
           try {
             const fresh = await fetchAgoraToken(numericUid, null, true); // renew => taaza token
             if (engine && fresh?.token) engine.renewToken(fresh.token);
@@ -3795,8 +3813,8 @@ const initAgora = async (userRole) => {
     } catch (error) {
       log("AGORA INIT ERROR =", error?.message || error);
       // LiveKit se judna fail -> agli koshish Agora par (live kabhi na ruke)
+      // LiveKit fail -> dobara APNE server par hi koshish (Agora par nahi bhaagte)
       if (engine && engine.__isLivekit) {
-        lkFailedRef.current = true;
         dropLkToken(roomId);
         // asli wajah Render logs me ("LK FAIL ...") - andaaza nahi lagana pade
         callApi('/live/lk-error', { roomId, msg: String(error?.message || error).slice(0, 300) }).catch(() => {});

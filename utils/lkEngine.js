@@ -31,17 +31,43 @@ import { callApi } from './api';
 
 // ---- TEZ ENTRY: apne server ki chaabi room kholte hi pehle se (Render US me hai, ek call ~0.3-0.5 sec) ----
 const tokCache = new Map(); // roomId -> { at, p }
+// jawab: { use:true, url, token, uid } | { use:false } (server ne khud Agora kaha) | null (net fail)
+const norm = (r) => {
+  if (r && r.use && r.url && r.token) return r;
+  if (r && r.success !== false && r.use === false) return { use: false };
+  return null;
+};
 export function prefetchLkToken(roomId) {
   const id = String(roomId || '');
   if (!id) return Promise.resolve(null);
   const c = tokCache.get(id);
   if (c && Date.now() - c.at < 4 * 60 * 1000) return c.p; // token 6 ghante chalta hai
-  const p = callApi('/live/lk-token', { roomId: id }, { timeoutMs: 5000 })
-    .then((r) => (r && r.use && r.url && r.token ? r : null))
+  const p = callApi('/live/lk-token', { roomId: id, v: 2 }, { timeoutMs: 6000 })
+    .then((r) => {
+      const n = norm(r);
+      if (!n) tokCache.delete(id);
+      return n;
+    })
     .catch(() => { tokCache.delete(id); return null; });
   tokCache.set(id, { at: Date.now(), p });
   if (tokCache.size > 30) tokCache.delete(tokCache.keys().next().value);
   return p;
+}
+
+// v:2 = naya (crash-fix wala) engine -> server saare rooms apne server par deta hai
+// APNA SERVER PEHLE: jab tak server saaf "use:false" na kahe, LiveKit hi.
+// Net/server ki chhoti dikkat par 3 baar koshish (Agora par nahi bhaagte).
+export async function getLkDecision(roomId) {
+  const id = String(roomId || '');
+  if (!id) return null;
+  let r = await prefetchLkToken(id);
+  for (let i = 0; !r && i < 3; i++) {
+    await new Promise((ok) => setTimeout(ok, 600 * (i + 1)));
+    const p = callApi('/live/lk-token', { roomId: id, v: 2 }, { timeoutMs: 8000 + i * 4000 }).then(norm).catch(() => null);
+    r = await p;
+    if (r) tokCache.set(id, { at: Date.now(), p: Promise.resolve(r) });
+  }
+  return r;
 }
 export function dropLkToken(roomId) { tokCache.delete(String(roomId || '')); }
 
@@ -68,6 +94,11 @@ async function uploadSong(path) {
   return r.audioUrl;
 }
 
+// CRASH FIX (2.5.9, libjingle SIGABRT): pichhla room pura band hone tak naya room mat kholo.
+// Sab LiveRoom/engine milkar ek hi teardown ka intezar karte hain.
+let globalTeardown = Promise.resolve();
+const withTimeout = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
+
 export function createLkEngine({ url, token, uid }) {
   const { rn, client } = libs();
   const { Room, RoomEvent } = client;
@@ -87,6 +118,7 @@ export function createLkEngine({ url, token, uid }) {
   let micMuted = false;
   let remoteMuted = false;
   let micChain = Promise.resolve();
+  let opChain = Promise.resolve(); // join / leave ek ke baad ek
 
   const conn = { channelId: '', localUid: Number(uid) || 0 };
   const call = (name, ...a) => {
@@ -113,13 +145,16 @@ export function createLkEngine({ url, token, uid }) {
 
   const applyMic = () => {
     micChain = micChain.then(async () => {
-      if (!room || !joined || left) return;
+      const r = room;
+      if (!r || !joined || left) return;
       const on = roleB && localAudio && publish && !micMuted;
       syncMusicMute(on);
       try {
-        await room.localParticipant.setMicrophoneEnabled(on);
+        // band ho rahe / band ho chuke room par mic mat chhedo (WebRTC abort karta hai)
+        if (r.state && r.state !== 'connected') return;
+        await r.localParticipant.setMicrophoneEnabled(on);
       } catch (e) {
-        call('onError', 'mic: ' + String((e && e.message) || e));
+        if (r === room && !left) call('onError', 'mic: ' + String((e && e.message) || e));
       }
     }).catch(() => {});
     return micChain;
@@ -173,12 +208,14 @@ export function createLkEngine({ url, token, uid }) {
     });
     r.on(RoomEvent.Reconnecting, () => call('onConnectionStateChanged', conn, 4, 0));
     r.on(RoomEvent.Reconnected, () => {
+      if (r !== room) return;
       call('onConnectionStateChanged', conn, 3, 0);
       call('onRejoinChannelSuccess', conn, conn.localUid, 0);
       applyMic();
       applyRemote();
     });
     r.on(RoomEvent.Disconnected, (reason) => {
+      if (r !== room) return; // purane (band kiye) room ka event
       joined = false;
       stopVol();
       if (!left) call('onConnectionStateChanged', conn, 5, Number(reason) || 0); // app khud dobara jodega
@@ -198,6 +235,104 @@ export function createLkEngine({ url, token, uid }) {
     return stateCache.v;
   };
 
+  // Asli join (opChain me, ek waqt me ek hi)
+  const doJoin = async () => {
+    if (left) return 0;
+    // pichhla live (doosra engine ho ya yahi) pura band hone do
+    await withTimeout(globalTeardown, 8000);
+    if (left) return 0;
+    // isi engine ka purana room bacha ho (reconnect) to pehle use band karo
+    if (room) {
+      const old = room;
+      room = null;
+      joined = false;
+      stopVol();
+      await withTimeout(micChain, 3000);
+      try { await withTimeout(old.disconnect(), 5000); } catch (_) {}
+    }
+
+    // NIYAM (LiveKit): audio session PEHLE, phir connect
+    try {
+      await rn.AudioSession.configureAudio({
+        android: {
+          preferredOutputList: ['bluetooth', 'headset', 'speaker'],
+          audioTypeOptions: (rn.AndroidAudioTypePresets && rn.AndroidAudioTypePresets.communication) || undefined,
+        },
+      });
+    } catch (_) {}
+    try { await rn.AudioSession.startAudioSession(); } catch (_) {}
+    if (left) return 0;
+
+    const AP = client.AudioPresets || {};
+    const r = new Room({
+      adaptiveStream: false,
+      dynacast: false,
+      // awaaz: Agora "MusicStandard" jaisi saaf (48 kbps), echo / shor / volume control ON
+      audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      publishDefaults: { audioPreset: AP.music || undefined, dtx: true, red: true },
+    });
+    room = r;
+    wire(r);
+    try {
+      await r.connect(url, token, { autoSubscribe: true, peerConnectionTimeout: 12000 });
+    } catch (e) {
+      if (room === r) room = null;
+      try { await withTimeout(r.disconnect(), 5000); } catch (_) {}
+      throw e;
+    }
+    if (left || room !== r) { try { await withTimeout(r.disconnect(), 5000); } catch (_) {} return 0; }
+
+    joined = true;
+    call('onJoinChannelSuccess', conn, conn.localUid, 0);
+    try {
+      r.remoteParticipants.forEach((p) => { if (!isBot(p)) call('onUserJoined', conn, numOf(p), 0); });
+    } catch (_) {}
+    if (remoteMuted) applyRemote();
+    await applyMic();
+    startVol();
+    lastRoute = '';
+    applyRoute(true);
+    startRouteWatch();
+    return 0;
+  };
+
+  // ---- awaaz kahan bajegi (Bluetooth / earphone / speaker) ----
+  let wantSpeaker = true;
+  let lastRoute = '';
+  let routeTimer = null;
+  let routeBusy = false;
+  const pickRoute = async () => {
+    let outs = [];
+    try {
+      if (rn.AudioSession && rn.AudioSession.getAudioOutputs) outs = (await rn.AudioSession.getAudioOutputs()) || [];
+    } catch (_) {}
+    const list = outs.map((o) => String(o).toLowerCase());
+    if (list.some((o) => o.includes('bluetooth'))) return 'bluetooth';
+    if (list.some((o) => o.includes('headset') || o.includes('wired'))) return 'headset';
+    return wantSpeaker ? 'speaker' : 'earpiece';
+  };
+  // force=false: sirf tab badlo jab device badla ho (baar-baar chhedne se awaaz kat-ti hai)
+  const applyRoute = async (force) => {
+    if (routeBusy) return;
+    routeBusy = true;
+    try {
+      const r = await pickRoute();
+      if (r !== lastRoute || (force && !lastRoute)) {
+        lastRoute = r;
+        if (rn.AudioSession && rn.AudioSession.selectAudioOutput) await rn.AudioSession.selectAudioOutput(r);
+      }
+    } catch (_) {
+    } finally {
+      routeBusy = false;
+    }
+  };
+  // live ke beech Bluetooth lagaya / hataya -> 3 sec me khud sahi jagah
+  const startRouteWatch = () => {
+    stopRouteWatch();
+    routeTimer = setInterval(() => { if (joined && !left) applyRoute(false); }, 3000);
+  };
+  const stopRouteWatch = () => { if (routeTimer) { clearInterval(routeTimer); routeTimer = null; } };
+
   const engine = {
     __isLivekit: true,
 
@@ -212,12 +347,11 @@ export function createLkEngine({ url, token, uid }) {
     enableAudioVolumeIndication() { return 0; },
     renewToken() { return 0; }, // LiveKit judne ke baad token khud taaza karta hai
 
+    // BLUETOOTH FIX: pehle har baar zabardasti 'speaker' -> Bluetooth/earphone lagane par bhi
+    // awaaz speaker par jaati thi, seat lete hi aati-jaati thi. Ab: Bluetooth > earphone > speaker.
     async setEnableSpeakerphone(on) {
-      try {
-        if (rn.AudioSession && rn.AudioSession.selectAudioOutput) {
-          await rn.AudioSession.selectAudioOutput(on ? 'speaker' : 'earpiece');
-        }
-      } catch (_) {}
+      wantSpeaker = on !== false;
+      await applyRoute(true);
       return 0;
     },
 
@@ -238,50 +372,16 @@ export function createLkEngine({ url, token, uid }) {
     muteAllRemoteAudioStreams(m) { remoteMuted = !!m; applyRemote(); return 0; },
 
     // ---- join / leave ----
-    async joinChannel(_agoraToken, channelId, localUid, opts) {
+    joinChannel(_agoraToken, channelId, localUid, opts) {
       conn.channelId = String(channelId || '');
       if (localUid) conn.localUid = Number(localUid);
       if (opts && opts.clientRoleType != null) roleB = Number(opts.clientRoleType) === BROADCASTER;
       if (opts && 'publishMicrophoneTrack' in opts) publish = !!opts.publishMicrophoneTrack;
       left = false;
-
-      // TEZ: phone ka audio taiyaar karna aur server se judna EK SAATH (pehle ek ke baad ek tha)
-      const audioReady = (async () => {
-        try {
-          await rn.AudioSession.configureAudio({
-            android: {
-              preferredOutputList: ['speaker'],
-              audioTypeOptions: (rn.AndroidAudioTypePresets && rn.AndroidAudioTypePresets.communication) || undefined,
-            },
-          });
-        } catch (_) {}
-        try { await rn.AudioSession.startAudioSession(); } catch (_) {}
-      })();
-
-      const AP = client.AudioPresets || {};
-      room = new Room({
-        adaptiveStream: false,
-        dynacast: false,
-        // awaaz: Agora "MusicStandard" jaisi saaf (48 kbps), echo / shor / volume control ON
-        audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        publishDefaults: { audioPreset: AP.music || undefined, dtx: true, red: true },
-      });
-      wire(room);
-      await Promise.all([
-        room.connect(url, token, { autoSubscribe: true, peerConnectionTimeout: 12000 }),
-        audioReady,
-      ]);
-      if (left) { try { await room.disconnect(); } catch (_) {} return 0; }
-
-      joined = true;
-      call('onJoinChannelSuccess', conn, conn.localUid, 0);
-      try {
-        room.remoteParticipants.forEach((p) => { if (!isBot(p)) call('onUserJoined', conn, numOf(p), 0); });
-      } catch (_) {}
-      if (remoteMuted) applyRemote();
-      await applyMic();
-      startVol();
-      return 0;
+      // fail ho to error aage jaaye (LiveRoom phir Agora par jaata hai)
+      const job = opChain.then(() => doJoin());
+      opChain = job.then(() => {}, () => {});
+      return job;
     },
 
     leaveChannel() {
@@ -289,10 +389,18 @@ export function createLkEngine({ url, token, uid }) {
       left = true;
       joined = false;
       stopVol();
+      stopRouteWatch();
+      lastRoute = '';
       const r = room;
       room = null;
-      if (r) { try { r.disconnect(); } catch (_) {} }
-      try { rn.AudioSession.stopAudioSession(); } catch (_) {}
+      // Pehle mic ka kaam khatam -> phir room pura band -> phir audio session band (ek ke baad ek)
+      const down = opChain.then(async () => {
+        await withTimeout(micChain, 3000);
+        if (r) { try { await withTimeout(r.disconnect(), 5000); } catch (_) {} }
+        if (!room) { try { await rn.AudioSession.stopAudioSession(); } catch (_) {} }
+      }).catch(() => {});
+      opChain = down;
+      globalTeardown = globalTeardown.then(() => withTimeout(down, 8000));
       return 0;
     },
     release() {

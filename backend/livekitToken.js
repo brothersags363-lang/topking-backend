@@ -13,7 +13,8 @@
 //   LIVEKIT_API_SECRET  ...
 //   LIVEKIT_ENABLED     "0" = turant sab wapas Agora par (kill switch). Khaali / "1" = chalu
 //   LIVEKIT_ROOMS       (optional) comma se room id jo zabardasti LiveKit par chalein
-//   LIVEKIT_ALL         (baad me) "1" = saare Audio Room LiveKit par
+//   LIVEKIT_ALL         "1" = saare Audio Room apne server par (naya app 2.5.10 zyada logon tak
+//                       pahunch jaaye tab lagao). Khaali / "0" = sirf LIVEKIT_ROOMS / official test
 //
 // Koi naya npm package nahi: token (JWT HS256) node ke crypto se banta hai.
 // =====================================================================
@@ -135,7 +136,9 @@ module.exports = function registerLivekitToken(app, { db, verifyUser, generalLim
       return res.json({ success: true, use: true, url: URL, token, uid: n });
     } catch (e) {
       console.error("LK TOKEN ERROR:", e && e.message);
-      // galti ho to Agora par chalo (live kabhi na ruke)
+      // sab rooms apne server par hon to galti par "use:false" (Agora) nahi -> phone dobara poochhega
+      // (warna ek room ke kuch log Agora, kuch LiveKit par -> ek doosre ko sun nahi paate)
+      if (ready() && all) return res.status(503).json({ success: false, error: "retry" });
       return res.json({ success: true, use: false });
     }
   });
