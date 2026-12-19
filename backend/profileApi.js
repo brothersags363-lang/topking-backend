@@ -315,10 +315,22 @@ module.exports = function profileApi({ app, db, admin, verifyUser, generalLimite
     }
   });
 
+  // ---------------- APP CONFIG: zabardasti update (Firebase 0) ----------------
+  // Render env: MIN_VERSION_CODE (isse purana -> app band, sirf Update), LATEST_VERSION_CODE (chhota popup)
+  app.get("/app/config", (req, res) => {
+    res.set("Cache-Control", "public, max-age=300");
+    return res.json({
+      success: true,
+      minVersionCode: Number(process.env.MIN_VERSION_CODE || 0) || 0,
+      latestVersionCode: Number(process.env.LATEST_VERSION_CODE || 0) || 0,
+    });
+  });
+
   // ---------------- READMETER (bajat jaanch): ~20% phones apne Firestore reads ginkar bhejte hain ----------------
   // POST /debug/reads { counts: { "route | kind collection": n } }  -> har 15 min Logs me top list. Firebase 0.
   const meter = new Map();
   const meterUsers = new Set();
+  const meterByVer = new Map(); // versionCode -> reads ("old" = version na bhejne wale purane app)
   let meterSince = Date.now();
   app.post("/debug/reads", generalLimiter, verifyUser, (req, res) => {
     try {
@@ -331,6 +343,8 @@ module.exports = function profileApi({ app, db, admin, verifyUser, generalLimite
           if (!Number.isFinite(n) || n <= 0 || n > 1e6) continue;
           const key = String(k).slice(0, 90);
           meter.set(key, (meter.get(key) || 0) + n);
+          const ver = Number(req.body.v) > 0 ? String(Number(req.body.v)) : "old";
+          meterByVer.set(ver, (meterByVer.get(ver) || 0) + n);
         }
         if (req.user && req.user.uid) meterUsers.add(req.user.uid);
         if (meter.size > 3000) meter.clear();
@@ -351,9 +365,11 @@ module.exports = function profileApi({ app, db, admin, verifyUser, generalLimite
       rows.forEach(([k, n]) => { const c = k.split(" | ")[1] || k; byColl.set(c, (byColl.get(c) || 0) + n); });
       console.log("READMETER by collection: " + Array.from(byColl.entries()).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, n]) => `${k}=${n}`).join(", "));
       rows.slice(0, 25).forEach(([k, n]) => console.log(`READMETER ${n}  ${k}`));
+      console.log("READMETER by version: " + Array.from(meterByVer.entries()).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k}=${n}`).join(", "));
     } catch (e) {}
     meter.clear();
     meterUsers.clear();
+    meterByVer.clear();
     meterSince = Date.now();
   }, 15 * 60 * 1000).unref();
 

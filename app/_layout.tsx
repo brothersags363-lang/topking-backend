@@ -30,6 +30,8 @@ import { doc, setDoc } from '@react-native-firebase/firestore';
 import { Image as ExpoImage } from 'expo-image';
 import { AVATAR_FALLBACK } from '../utils/profileHelpers';
 import LiveMiniPlayer from '../components/LiveMiniPlayer';
+// @ts-ignore (JS file)
+import ForceUpdate from '../components/ForceUpdate';
 import ScreenDepthGate from '../components/ScreenDepthGate';
 import ResumeReconnect from '../components/ResumeReconnect';
 import { LiveProvider } from '../context/LiveContext';
@@ -470,6 +472,8 @@ export default function RootLayout() {
       <GiftWarmup />
       {/* Friends / Family ne live seat par bulaya -> app me kahin bhi popup */}
       <LiveCallPopup />
+      {/* purana version -> Update (Render env MIN_VERSION_CODE / LATEST_VERSION_CODE) */}
+      <ForceUpdate />
 
     </LiveProvider>
 

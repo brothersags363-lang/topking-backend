@@ -69,7 +69,9 @@ function send() {
   if (!Object.keys(body).length) return;
   try {
     const { callApi } = require('./api');
-    callApi('/debug/reads', { counts: body }).catch(() => {});
+    let v = 0;
+    try { v = Number(require('expo-application').nativeBuildVersion || 0) || 0; } catch (e) {}
+    callApi('/debug/reads', { counts: body, v }).catch(() => {});
   } catch (e) {}
 }
 
